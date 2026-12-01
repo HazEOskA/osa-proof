@@ -1,11 +1,13 @@
 import { verifyMastraOsaMissionRecord } from "../integrations/mastra/verify-mission";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Mission, TeamGraph } from "../packages/contracts/src";
-import { digest, sealProofReceipt, verifyCompletedMission, verifyMissionExecution } from "../packages/proof-core/src";
+import { createAgentKeyPair, signTrustPayload } from "../packages/identity/src/agent-crypto";
+import { digest, receiptProvenancePayload, sealProofReceipt, verifyCompletedMission, verifyMissionExecution } from "../packages/proof-core/src";
 import { ExecutorRegistry, FileMissionStore, MemoryMissionStore, MissionKernel, OsaRuntime } from "../packages/runtime/src";
 
 const graph: TeamGraph = {
@@ -231,4 +233,73 @@ test("Mastra bridge verifies a real completed MissionRecord and rejects tamperin
   const changedEvidence = structuredClone(record);
   changedEvidence.run!.evidence[0].data.status = "wrong";
   assert.throws(() => verifyMastraOsaMissionRecord(changedEvidence, expected), /VerificationReceipt rejected/);
+});
+
+test("mission verifier CLI requires all provenance options and a PASS verdict", async (t) => {
+  const kernel = new MissionKernel();
+  const input = mission();
+  await kernel.create(input, graph);
+  const run = await kernel.execute(input.mission_id, registry());
+  const record = await kernel.get(input.mission_id);
+  const keys = createAgentKeyPair();
+  const signature = signTrustPayload(receiptProvenancePayload(run.proof), keys.private_key_pem, keys.key_id);
+
+  const directory = await mkdtemp(join(tmpdir(), "osa-provenance-cli-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const recordFile = join(directory, "record.json");
+  const signatureFile = join(directory, "signature.json");
+  const keyFile = join(directory, "trusted.pem");
+  const bindingFile = join(directory, "binding.json");
+  await Promise.all([
+    writeFile(recordFile, JSON.stringify(record)),
+    writeFile(signatureFile, JSON.stringify(signature)),
+    writeFile(keyFile, keys.public_key_pem),
+    writeFile(bindingFile, JSON.stringify(run.proof.binding)),
+  ]);
+
+  const options = [
+    ["--signature", signatureFile],
+    ["--trusted-key", keyFile],
+    ["--expected-binding", bindingFile],
+  ];
+  const script = join(__dirname, "../../scripts/verify-mission-record.cjs");
+  const runCli = (flags: string[], expectedExit: number) => {
+    const result = spawnSync(process.execPath, [script, recordFile, ...flags], { encoding: "utf8" });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null);
+    assert.equal(result.status, expectedExit, result.stderr || result.stdout);
+    if (expectedExit === 1) {
+      assert.equal(result.stdout, "");
+      assert.deepEqual(JSON.parse(result.stderr), { status: "REJECTED", code: "MISSION_RECORD_VERIFICATION_FAILED" });
+    } else {
+      assert.equal(result.stderr, "");
+      assert.equal(JSON.parse(result.stdout).status, "VERIFIED");
+    }
+    return result.stdout;
+  };
+
+  for (let mask = 0; mask < 8; mask++) {
+    const selected = options.filter((_, index) => mask & (1 << index));
+    await t.test(selected.map(([name]) => name).join(" ") || "no provenance options", () => {
+      const expectedIssuer = mask === 0 ? "UNKNOWN" : mask === 7 ? "PASS" : undefined;
+      const stdout = runCli(selected.flat(), expectedIssuer ? 0 : 1);
+      if (expectedIssuer) assert.equal(JSON.parse(stdout).issuer_signature, expectedIssuer);
+    });
+  }
+
+  const invalidInputs = [
+    ["wrong key", 1, createAgentKeyPair().public_key_pem],
+    ["wrong signature", 0, JSON.stringify({ ...signature, value: Buffer.alloc(64).toString("base64url") })],
+    ["wrong binding", 2, JSON.stringify({ ...run.proof.binding, execution_id: "foreign" })],
+    ["empty trusted key yields UNKNOWN", 1, ""],
+    ["null signature yields UNKNOWN", 0, "null"],
+  ] as const;
+  for (const [name, index, value] of invalidInputs) {
+    await t.test(name, async () => {
+      const invalidFile = join(directory, "invalid-input");
+      await writeFile(invalidFile, value);
+      const flags = options.flatMap(([flag, file], optionIndex) => [flag, optionIndex === index ? invalidFile : file]);
+      runCli(flags, 1);
+    });
+  }
 });

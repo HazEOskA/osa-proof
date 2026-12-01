@@ -1,3 +1,4 @@
+import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import {
   AcceptanceRequirement,
   ClaimAttributionMode,
@@ -391,3 +392,57 @@ export function verifyProofReceipt(params: {
   return { ok: errors.length === 0, errors };
 }
 export * from "./merkle";
+
+/** Detached attestation; the public key and expected binding must come from the trusted caller. */
+export interface ReceiptProvenanceSignature {
+  alg: "Ed25519";
+  key_id: string;
+  value: string;
+}
+
+const provenanceBindingFields: (keyof ExecutionBinding)[] = [
+  "organization_id", "project_id", "team_id", "team_version", "mission_id", "run_id", "execution_id",
+];
+
+/** Construct the domain-separated payload to sign using the existing Trust Fabric signer. */
+export function receiptProvenancePayload(receipt: ProofReceipt) {
+  return {
+    schema: "osa.receipt_provenance.v1" as const,
+    receipt_sha256: receipt.receipt_sha256,
+    binding: Object.fromEntries(provenanceBindingFields.map(field => [field, receipt.binding[field]])),
+  };
+}
+
+/** Verifies an issuer signature, not execution authenticity, freshness or key ownership. */
+export function verifyTrustedReceiptProvenance(params: Parameters<typeof verifyProofReceipt>[0] & {
+  signature?: ReceiptProvenanceSignature;
+  trusted_public_key_pem?: string;
+  expected_binding: ExecutionBinding;
+}): { status: "PASS" | "FAIL" | "UNKNOWN"; reason: string } {
+  if (!params.signature || !params.trusted_public_key_pem) return { status: "UNKNOWN", reason: "signature or trusted key unavailable" };
+  try {
+    const receipt = params.receipt;
+    if (receipt.schema !== "osa.proof_receipt.v2" || !/^[0-9a-f]{64}$/.test(receipt.receipt_sha256) ||
+        !params.expected_binding || !receipt.binding || provenanceBindingFields.some(field =>
+          typeof params.expected_binding[field] !== "string" || !params.expected_binding[field] ||
+          receipt.binding[field] !== params.expected_binding[field] || receipt[field] !== receipt.binding[field])) {
+      return { status: "FAIL", reason: "receipt binding rejected" };
+    }
+    if (!verifyProofReceipt(params).ok) return { status: "FAIL", reason: "receipt integrity rejected" };
+    const sig = params.signature;
+    const key = createPublicKey(params.trusted_public_key_pem);
+    const keyId = `ed25519:${createHash("sha256").update(key.export({ type: "spki", format: "der" })).digest("hex").slice(0, 32)}`;
+    if (key.asymmetricKeyType !== "ed25519" || sig.alg !== "Ed25519" || sig.key_id !== keyId ||
+        typeof sig.value !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(sig.value)) {
+      return { status: "FAIL", reason: "signature or trusted key rejected" };
+    }
+    const bytes = Buffer.from(sig.value, "base64url");
+    if (bytes.length !== 64 || bytes.toString("base64url") !== sig.value ||
+        !verifySignature(null, Buffer.from(canonicalJson(receiptProvenancePayload(receipt)), "utf8"), key, bytes)) {
+      return { status: "FAIL", reason: "signature verification failed" };
+    }
+    return { status: "PASS", reason: "receipt integrity and trusted issuer signature verified" };
+  } catch {
+    return { status: "FAIL", reason: "invalid provenance input" };
+  }
+}
