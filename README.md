@@ -141,3 +141,7 @@ OSA Proof is designed for teams exploring auditable agent execution, evidence-dr
 **AGENTS RUN. EVENTS STAY. PROOF DECIDES.**
 
 </div>
+
+## License
+
+Original OSA Proof code and technical documentation are licensed under [Apache-2.0](LICENSE), subject to [license scope and exclusions](LICENSE_SCOPE.md). Third-party works retain their respective terms; see [third-party notices](THIRD_PARTY_NOTICES.md).
