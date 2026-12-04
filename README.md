@@ -21,6 +21,8 @@ A proof-first framework that connects agent orchestration, execution evidence, d
 > [!IMPORTANT]
 > **2026-11-27 — two actual signed agent chat executions verified end to end against the deployed OSA Proof Registry on Solana Devnet.** A separate verification invocation checked both stored jobs, signatures, execution binding, Merkle inclusions and finalized on-chain accounts. This is a demonstrated single-operator integration, not Mainnet, an independent security audit or enterprise GA.
 
+[Case study and verification scope](https://osatechgpt.dev/engineering-evidence/#osa-proof) · [Studium przypadku i zakres weryfikacji](https://osatechgpt.dev/pl/dowody-inzynierskie/#osa-proof)
+
 ## Why OSA Proof?
 
 An agent saying that a task is complete does not establish that it was performed. OSA Proof makes the evidence path explicit: what was requested, which execution produced a result, which recorded requirements passed, which key signed an action receipt and which commitment was finalized.
