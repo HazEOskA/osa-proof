@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { useOsa } from "../ctx";
 import AccountControl from "./AccountControl";
@@ -107,6 +107,18 @@ async function api<T>(path:string,body?:unknown,signal?:AbortSignal):Promise<T> 
   return data as T;
 }
 const TRACE_PROMPT = "OSA-TRACE-001. Sprawdź aktualną instancję OSA Proof wyłącznie lokalnie:\nOdczytaj /layers i /build/status z bieżącego procesu API.\nPokaż ślad wykonania, SHA-256 odczytanych danych, evidence i werdykt.\nTo diagnostyka IN_PROCESS; nie wykonuje HTTP i nie weryfikuje zewnętrznych workerów.";
+const TwinViewport = lazy(() => import("../ui/TwinViewport"));
+class TwinBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed
+      ? <p role="status" className="order-first px-3 py-2 text-xs text-dim md:order-last">Widok 3D niedostępny. Czat działa bez niego.</p>
+      : this.props.children;
+  }
+}
+
+
 export default function JeversonChat() {
   const {go,inspectExecution} = useOsa();
   const [sessions,setSessions] = useState<Session[]>(()=>[empty()]);
@@ -124,6 +136,7 @@ export default function JeversonChat() {
   const [mobileOptions,setMobileOptions] = useState(false);
   const [agentOpen,setAgentOpen] = useState(false);
   const [inspector,setInspector] = useState(false);
+  const [twinOpen,setTwinOpen] = useState(false);
   const [busy,setBusy] = useState(false);
   const [durable,setDurable] = useState(false);
   const [durableChecked,setDurableChecked] = useState(false);
@@ -539,6 +552,9 @@ export default function JeversonChat() {
         <button onClick={()=>setMobileHistory(true)} aria-label="Otwórz historię" className="p-2 md:hidden">☰</button>
         <div className="min-w-0 flex-1"><h1 className="truncate text-sm font-semibold"><span className="md:hidden">OSA <span className="text-cyan">Proof</span></span><span className="hidden md:inline">Jeverson · flota OSA</span></h1><div className="hidden truncate text-[10px] text-dim md:block">Jeverson · Agenci · Runtime · APR · Dowody</div></div>
         <button aria-label="Wybierz agenta" aria-expanded={agentOpen} onClick={()=>setAgentOpen(!agentOpen)} className="focus-ring max-w-[125px] truncate rounded-lg border border-line bg-panel px-2 py-2 text-xs sm:max-w-[195px]">{agent.icon} {agent.name} ▾</button>
+        <button type="button" aria-expanded={twinOpen} data-testid="osa-twin-toggle"
+          onClick={()=>setTwinOpen(open=>!open)}
+          className="focus-ring shrink-0 rounded-lg border border-cyan/40 px-2 py-2 text-xs font-semibold text-cyan">Twin 3D</button>
         <button onClick={()=>setInspector(!inspector)} aria-expanded={inspector} aria-label={inspector?"Zamknij":"Inspektor"} className="focus-ring osa-inspector-button rounded-lg border border-line px-2 py-2 text-xs"><span className="md:hidden" aria-hidden>{inspector?"✕":"⋯"}</span><span className="hidden md:inline">{inspector?"Zamknij":"Inspektor"}</span></button>
       </header>
       {agentOpen&&<div data-testid="osa-agent-picker" className="absolute inset-x-2 top-[60px] z-20 max-h-[min(75dvh,530px)] overflow-y-auto rounded-xl border border-line2 bg-panel p-3 shadow-2xl sm:left-auto sm:right-3 sm:w-[350px] md:top-[90px]">
@@ -549,6 +565,11 @@ export default function JeversonChat() {
       <div className={(mobileOptions?"flex":"hidden md:flex")+" osa-chat-agents shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2"}>
         <button type="button" data-testid="osa-jeverson-switch" onClick={()=>selectAgent("jeverson")} aria-label="Wybierz Jeversona" aria-pressed={current.agent==="jeverson"} className={(current.agent==="jeverson"?"border-cyan bg-cyan/15 text-cyan":"border-cyan/40 bg-cyan/5 text-fg")+" shrink-0 rounded-xl border px-2 py-2 text-xs font-semibold"}>✧ Jeverson</button>
         <button type="button" data-testid="osa-hermes-switch" onClick={()=>selectAgent("hermes")} aria-label="Wybierz Hermesa" title="Hermes · wybierz agenta" aria-pressed={current.agent==="hermes"} className={"osa-hermes-orb inline-flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1 text-xs "+(current.agent==="hermes"?"border-cyan bg-cyan/15 text-cyan":"border-cyan/40 bg-cyan/5 text-fg")}><span aria-hidden className="osa-hermes-hero inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan/40 text-xl text-cyan">✦</span><span className="font-semibold">Hermes</span><span className="hidden text-[10px] text-dim sm:inline">{current.agent==="hermes"?"Aktywny · tylko propozycje":"Wybierz agenta"}</span></button><span className="shrink-0 rounded-full border border-warn/40 px-2 py-1 text-[9px] text-warn">{modelReplied?(modelStatus?.provider||"MODEL")+" · ODPOWIADA":!modelStatus?"MODEL · STAN NIEZNANY":modelStatus.configured?modelStatus.provider+(modelStatus.provider==="NVIDIA"?" · KLUCZ GOTOWY":" · GOTOWY"):status?.mode==="fixture"?"TRYB TESTOWY · MODEL NIEDOSTĘPNY":"MODEL NIEDOSTĘPNY"}</span></div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
+        {twinOpen&&<TwinBoundary><Suspense fallback={<p role="status" className="order-first px-3 py-2 text-xs text-dim md:order-last">Ładowanie widoku Twin 3D…</p>}>
+          <TwinViewport agentName={agent.name} status={error?"error":busy?"busy":"idle"} />
+        </Suspense></TwinBoundary>}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {inspector?
         <div data-testid="osa-inspector" aria-label="Inspektor wykonania" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"><div className="mx-auto max-w-3xl"><h2 className="text-lg font-semibold">Śledzenie / Materiał dowodowy / Weryfikacja / Odtwarzanie</h2><p className="mt-2 text-xs text-dim">Tylko rzeczywiste wykonania; żadnych fikcyjnych dowodów.</p>
           <div className="mt-4 rounded-xl border border-line bg-panel p-4 text-xs">Tryb: {status?.mode||"NIEZNANY"}<div className="mt-2">Zapisywanie: {status?.persistence||"NIEZNANE"}</div><div className="mt-2 break-all font-mono">Wykonanie: {activeRun?.execution_id||"BRAK ZWERYFIKOWANEGO WYKONANIA"}</div><div className="mt-2">Weryfikacja: {activeRun?statusText(activeRun.verdict):"NIEZWERYFIKOWANO"} · Materiały: {activeRun?.evidence.length||0} · Zdarzenia: {activeRun?.events.length||0}</div></div>
@@ -574,6 +595,8 @@ export default function JeversonChat() {
                 onCancel={()=>cancel()}/>}
               {m.executionId&&<div className="mt-2 break-all border-t border-white/10 pt-2 font-mono text-[9px] text-dim">{m.executionId}</div>}</div><div className={"osa-message-actions "+(m.role==="user"?"justify-end":"justify-start")}><button type="button" data-testid="osa-copy-message" aria-label={m.role==="user"?"Kopiuj pytanie":"Kopiuj odpowiedź"} onClick={()=>void copyMessage(m)} className="osa-copy-button focus-ring"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>{copyResult?.id===m.id&&copyResult.ok?"Skopiowano":"Kopiuj"}</span></button>{copyResult?.id===m.id&&!copyResult.ok&&<span role="status" className="osa-copy-error">Nie udało się skopiować. Zaznacz tekst ręcznie.</span>}</div>{copyResult?.id===m.id&&copyResult.ok&&<span role="status" className="sr-only">Skopiowano całą treść wiadomości.</span>}</div></article>)}
           {busy&&<div role="status" className="text-xs text-dim">Silnik OSA · trwa wykonywanie żądania...</div>}<div ref={bottom}/></div></div>}
+        </div>
+      </div>
       {error&&<div role="alert" data-testid="osa-chat-notice" className="mx-3 mb-2 rounded-lg border border-warn/40 bg-warn/10 p-3 text-[11px] text-warn">{error}<button className="ml-2 underline" onClick={()=>setError("")}>Zamknij</button></div>}
       {durableChecked&&!durable&&<p role="status" className="px-3 text-[11px] text-warn">Trwały runtime NIEAKTYWNY: zamknięcie ekranu może przerwać odbiór odpowiedzi. Wymagany jest trwały backend i niezależny worker.</p>}
       {durable&&<p role="status" data-testid="osa-durable-ready" className="px-3 text-[11px] text-cyan">Durable Execution · przyjęte misje rozmowy i artefaktów są odzyskiwane po powrocie (bez zapisu NeurOSA).</p>}
