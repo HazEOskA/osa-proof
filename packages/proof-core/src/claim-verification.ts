@@ -79,6 +79,7 @@ export function evaluateClaimEvidenceV2(
       "A claim verdict applies only to explicitly enumerated claims, not every statement in the answer.",
       "Hash matching confirms an evidence reference, not factual truth or verifier authenticity.",
       "No trusted independent findings is UNKNOWN; model output and APR execution success are not factual evidence.",
+      "A poc_receipt with exit_code !== 0 or mismatched target hashes cannot SUPPORT a claim.",
     ],
   };
 }
