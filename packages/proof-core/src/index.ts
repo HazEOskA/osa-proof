@@ -25,6 +25,7 @@ export * from "./source-attribution";
 export * from "./claim-verification";
 export * from "./escape-scanner";
 export * from "./context-detector";
+export * from "./poc-runner";
 
 export const RUNTIME_EXECUTION_REQUIREMENT_ID = "__runtime_execution__";
 
