@@ -23,6 +23,8 @@ export * from "./mission-verifier";
 export * from "./artifact-content";
 export * from "./source-attribution";
 export * from "./claim-verification";
+export * from "./escape-scanner";
+export * from "./context-detector";
 
 export const RUNTIME_EXECUTION_REQUIREMENT_ID = "__runtime_execution__";
 
