@@ -104,7 +104,7 @@ test("built-in: Models, LLM Gateway, Model Mesh, Datasets, Evaluators, Experimen
   const gateway = byId(reports, "llm-gateway");
   assert.equal(gateway.status, "LIVE", JSON.stringify(gateway.proofs));
   assert.ok(gateway.proofs.every((p) => p.ok));
-  assert.match(gateway.proofs.find((p) => p.proof_id === "routing.multi_provider")!.detail, /anthropic, openai/);
+  assert.match(gateway.proofs.find((p) => p.proof_id === "routing.multi_provider")!.detail, /anthropic, openai, openrouter/);
   assert.deepEqual(gateway.blocked_by, []);
   const mesh = byId(reports, "model-mesh");
   assert.equal(mesh.status, "LIVE", JSON.stringify(mesh.proofs));
