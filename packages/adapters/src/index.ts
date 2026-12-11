@@ -1,6 +1,7 @@
 import { AnthropicProvider } from "./anthropic";
 import { ProviderConfig } from "./config";
 import { OpenAIProvider } from "./openai";
+import { OpenRouterProvider } from "./openrouter";
 import { ModelProvider } from "./provider";
 import { ModelMesh } from "./mesh";
 import { RetryingProvider, RetryOptions } from "./retry";
@@ -29,6 +30,9 @@ export function createModelProvider(
       inner = new AnthropicProvider(config);
       break;
     case "openai":
+    case "openrouter":
+      inner = new OpenRouterProvider(config);
+      break;
       inner = new OpenAIProvider(config);
       break;
   }
