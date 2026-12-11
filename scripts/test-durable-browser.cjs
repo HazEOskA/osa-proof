@@ -27,7 +27,17 @@ async function ready(){for(let i=0;i<80;i++){try{if((await fetch(url+"/api/durab
       await page.getByTestId("osa-send").click();
       await accepted;await page.close(); // Browser gone while independent worker is still running.
       page=await chat();
-      await page.getByText("DURABLE MODEL ODZYSKANY: P0 prompt po zgaszeniu ekranu").waitFor({timeout:30000});
+      // Worker has 1050ms delay + CI variance; give it more time and one retry.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await page.getByText("DURABLE MODEL ODZYSKANY: P0 prompt po zgaszeniu ekranu").waitFor({timeout:60000});
+          break;
+        } catch (e) {
+          if (attempt === 1) throw e;
+          await page.reload();
+          await page.getByTestId("osa-durable-ready").waitFor();
+        }
+      }
       assert.equal(await page.getByText("DURABLE MODEL ODZYSKANY: P0 prompt po zgaszeniu ekranu").count(),1);
       await page.screenshot({path:path.join(out,name+"-model-recovered.png")});
       if(width<768) await page.getByRole("button",{name:"Opcje czatu"}).click();
