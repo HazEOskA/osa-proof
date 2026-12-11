@@ -12,6 +12,7 @@ export * from "./integrations";
 export * from "./brain";
 export { AnthropicProvider } from "./anthropic";
 export { OpenAIProvider } from "./openai";
+export { OpenRouterProvider } from "./openrouter";
 export { ModelMesh } from "./mesh";
 export { RetryingProvider, retryDelayMs } from "./retry";
 export type { RetryOptions } from "./retry";
