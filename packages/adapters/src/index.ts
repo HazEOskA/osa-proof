@@ -30,10 +30,10 @@ export function createModelProvider(
       inner = new AnthropicProvider(config);
       break;
     case "openai":
+      inner = new OpenAIProvider(config);
+      break;
     case "openrouter":
       inner = new OpenRouterProvider(config);
-      break;
-      inner = new OpenAIProvider(config);
       break;
   }
   return new RetryingProvider(inner, { maxRetries: config.max_retries, baseDelayMs: config.retry_base_ms, ...retry });
