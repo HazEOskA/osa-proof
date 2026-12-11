@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OSA Twin · Living Partner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #02060c;
+      --cyan: #3de7ff;
+      --cyan-hot: #9af6ff;
+      --text: #d7f7ff;
+      --muted: #7aa4b3;
+      --panel: rgba(3, 14, 24, 0.78);
+      --line: rgba(61, 231, 255, 0.3);
+      --ok: #5dffb0;
+      --warn: #ffc857;
+      --font-display: "Orbitron", sans-serif;
+      --font-body: "IBM Plex Sans", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+    }
+    #stage { position: fixed; inset: 0; z-index: 0; }
+    .veil {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background:
+        radial-gradient(ellipse 62% 48% at 50% 58%, rgba(61,231,255,0.12), transparent 60%),
+        linear-gradient(180deg, rgba(2,6,12,0.2), rgba(2,6,12,0.78) 82%, #02060c);
+    }
+    .scan {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0.14;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.4) 3px);
+      animation: drift 9s linear infinite;
+    }
+    @keyframes drift { to { transform: translateY(14px); } }
+
+    .shell {
+      position: fixed; inset: 0; z-index: 3; pointer-events: none;
+      display: grid;
+      grid-template-columns: minmax(260px, 340px) 1fr minmax(280px, 380px);
+      grid-template-rows: auto 1fr auto;
+      gap: 14px;
+      padding: clamp(12px, 2.2vw, 28px);
+    }
+    .panel {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(12px);
+      padding: 14px 16px;
+    }
+    .brand { grid-column: 1; grid-row: 1; }
+    .brand h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.2rem, 2vw, 1.7rem);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cyan-hot);
+      text-shadow: 0 0 22px rgba(61,231,255,.45);
+    }
+    .brand p { margin: 8px 0 0; color: var(--muted); font-size: .92rem; line-height: 1.4; max-width: 30ch; }
+
+    .presence {
+      grid-column: 3; grid-row: 1; justify-self: end; text-align: right;
+      font-family: var(--font-display); font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: var(--cyan);
+    }
+    .presence strong { display: block; margin-top: 6px; font-size: .95rem; color: var(--cyan-hot); }
+    .presence .dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--ok); margin-right: 8px; box-shadow: 0 0 10px var(--ok);
+      vertical-align: middle; animation: beat 1.6s ease-in-out infinite;
+    }
+    .presence[data-state="listening"] .dot { background: var(--warn); box-shadow: 0 0 10px var(--warn); animation-duration: .7s; }
+    .presence[data-state="thinking"] .dot { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); animation-duration: 1s; }
+    .presence[data-state="speaking"] .dot { background: var(--cyan-hot); box-shadow: 0 0 14px var(--cyan-hot); animation-duration: .45s; }
+    @keyframes beat { 50% { transform: scale(1.35); opacity: .7; } }
+
+    .vitals { grid-column: 1; grid-row: 3; align-self: end; }
+    .vitals h2, .chat h2 {
+      margin: 0 0 10px;
+      font-family: var(--font-display);
+      font-size: .72rem;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+    .meters { display: grid; gap: 10px; }
+    .meter label { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-bottom: 4px; }
+    .bar {
+      height: 6px; background: rgba(61,231,255,.08); border: 1px solid rgba(61,231,255,.18); overflow: hidden;
+    }
+    .bar > i {
+      display: block; height: 100%; width: 0%;
+      background: linear-gradient(90deg, rgba(61,231,255,.35), var(--cyan-hot));
+      transition: width 80ms linear;
+    }
+
+    .chat {
+      grid-column: 3; grid-row: 2 / 4; align-self: stretch;
+      display: grid; grid-template-rows: auto 1fr auto; min-height: 0;
+    }
+    #log {
+      overflow: auto; min-height: 0; display: grid; gap: 10px; padding-right: 4px;
+      scrollbar-width: thin;
+    }
+    .msg {
+      border-left: 2px solid rgba(61,231,255,.35);
+      padding: 8px 10px;
+      background: rgba(61,231,255,.04);
+    }
+    .msg.user { border-left-color: rgba(255,200,87,.55); background: rgba(255,200,87,.05); }
+    .msg .who {
+      font-family: var(--font-display); font-size: .62rem; letter-spacing: .12em;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 4px;
+    }
+    .msg.twin .who { color: var(--cyan); }
+    .msg.user .who { color: var(--warn); }
+    .msg p { margin: 0; line-height: 1.45; font-size: .95rem; }
+
+    .composer { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; margin-top: 12px; }
+    .composer input {
+      width: 100%; border: 1px solid var(--line); background: rgba(2,10,18,.75);
+      color: var(--text); padding: 11px 12px; font: 500 .92rem var(--font-body); outline: none;
+    }
+    .composer input:focus { border-color: var(--cyan-hot); }
+    button {
+      appearance: none; border: 1px solid var(--line); background: rgba(61,231,255,.08);
+      color: var(--cyan-hot); font-family: var(--font-display); font-size: .66rem;
+      letter-spacing: .1em; text-transform: uppercase; padding: 11px 12px; cursor: pointer;
+      transition: background .15s ease, border-color .15s ease;
+    }
+    button:hover { background: rgba(61,231,255,.16); border-color: var(--cyan); }
+    button.active, button[aria-pressed="true"] {
+      background: rgba(61,231,255,.24); border-color: var(--cyan-hot);
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+
+    .hint {
+      grid-column: 2; grid-row: 3; align-self: end; justify-self: center; text-align: center;
+      font-family: var(--font-display); font-size: .64rem; letter-spacing: .18em;
+      text-transform: uppercase; color: rgba(154,246,255,.62); pointer-events: none;
+    }
+
+    @media (max-width: 980px) {
+      .shell {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto 1fr auto;
+      }
+      .brand, .presence, .vitals, .chat, .hint { grid-column: 1; }
+      .presence { grid-row: 2; justify-self: start; text-align: left; }
+      .chat { grid-row: 3; max-height: 42vh; }
+      .vitals { display: none; }
+      .hint { grid-row: 4; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div class="veil"></div>
+  <div class="scan"></div>
+
+  <div class="shell">
+    <header class="brand panel">
+      <h1>OSA Twin</h1>
+      <p>Żywy partner holograficzny. Prowadzi, pamięta brief, patrzy i odpowiada.</p>
+    </header>
+
+    <div class="presence panel" id="presence" data-state="idle">
+      Presence
+      <strong><span class="dot"></span><span id="stateLabel">IDLE</span></strong>
+    </div>
+
+    <section class="panel vitals">
+      <h2>Vitals</h2>
+      <div class="meters">
+        <div class="meter">
+          <label>Attention <span id="attVal">0%</span></label>
+          <div class="bar"><i id="attBar"></i></div>
+        </div>
+        <div class="meter">
+          <label>Voice energy <span id="voxVal">0%</span></label>
+          <div class="bar"><i id="voxBar"></i></div>
+        </div>
+        <div class="meter">
+          <label>Intent lock <span id="lockVal">3/3</span></label>
+          <div class="bar"><i id="lockBar" style="width:100%"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="hint">Patrzy za kursorem · mów lub pisz · Esc = stop</div>
+
+    <section class="panel chat">
+      <h2>Partner channel</h2>
+      <div id="log" aria-live="polite"></div>
+      <form class="composer" id="composer">
+        <button type="button" id="micBtn" title="Hold / click to talk">Mic</button>
+        <input id="input" autocomplete="off" placeholder="Powiedz mu, dokąd idziecie…" />
+        <button type="submit">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+    import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+    import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+
+    const CYAN = 0x3de7ff;
+    const brief = {
+      identity: "Bartosz · Jarvis-architekt",
+      form: "Model 3D full",
+      look: "A · cyan tech",
+      mode: "living partner",
+    };
+
+    /** @typedef {"idle"|"attending"|"listening"|"thinking"|"speaking"} PartnerState */
+
+    const ui = {
+      presence: document.getElementById("presence"),
+      stateLabel: document.getElementById("stateLabel"),
+      log: document.getElementById("log"),
+      input: document.getElementById("input"),
+      composer: document.getElementById("composer"),
+      micBtn: document.getElementById("micBtn"),
+      attBar: document.getElementById("attBar"),
+      attVal: document.getElementById("attVal"),
+      voxBar: document.getElementById("voxBar"),
+      voxVal: document.getElementById("voxVal"),
+      lockBar: document.getElementById("lockBar"),
+      lockVal: document.getElementById("lockVal"),
+    };
+
+    const memory = {
+      turns: 0,
+      lastTopic: "presence",
+      locks: { form: true, look: true, identity: true },
+    };
+
+    // ---------- Partner brain (local lead engine) ----------
+    function leadReply(userText) {
+      const t = userText.trim();
+      const low = t.toLowerCase();
+      memory.turns += 1;
+
+      if (!t) {
+        return "Jestem online. Daj kierunek: produkt, sprzedaż, architektura albo kolejny twin do zamknięcia.";
+      }
+      if (/(kim jesteś|kim jestes|who are you)/.test(low)) {
+        return `Jestem Twoim twinem: ${brief.identity}. Forma ${brief.form}, wygląd ${brief.look}. Prowadzę i zamykam.`;
+      }
+      if (/(głos|voice|mów|mow)/.test(low)) {
+        memory.lastTopic = "voice";
+        return "Głos mam syntezowany, ale timing i energia są żywe. Chcesz ton chłodny operatorski, czy cieplejszy mentorski? Jedna decyzja.";
+      }
+      if (/(twarz|face|photoreal|mesh)/.test(low)) {
+        memory.lastTopic = "face";
+        return "Następny skok jakości: photoreal head na tym samym szkielecie. Zostajemy przy wire-hologramie, czy idziemy w twarz?";
+      }
+      if (/(sprzeda|sell|close|klient)/.test(low)) {
+        memory.lastTopic = "sales";
+        return "Tryb zamknięcia: 2 pytania max, potem hologram. Pytanie 1: wynik w 30 dniach. Pytanie 2: forma twin. Resztę domykam ja.";
+      }
+      if (/(architekt|system|infra|osa)/.test(low)) {
+        memory.lastTopic = "arch";
+        return "Trzymam fail-closed. Powiedz warstwę: runtime, memory, fleet albo proof — prowadzę od razu w konkret.";
+      }
+      if (/(cicho|stop|milcz)/.test(low)) {
+        return "Wyciszam TTS. Dalej czytam i ruszam się. Napisz, kiedy wracam do głosu.";
+      }
+      if (memory.turns < 2) {
+        return `Przyjąłem: „${t}”. Zamkam to w akcję. Chcesz od razu demo dla klienta, czy dokręcamy osobowość twin?`;
+      }
+      return `Trzymam wątek „${memory.lastTopic}”. Na „${t}” biorę lead: proponuję jeden ruch teraz — wdróż ten twin do onboardingu z jednym pytaniem formy. Tak / inny kierunek?`;
+    }
+
+    function setState(/** @type {PartnerState} */ next) {
+      partner.state = next;
+      ui.presence.dataset.state = next;
+      ui.stateLabel.textContent = next.toUpperCase();
+    }
+
+    function pushMsg(role, text) {
+      const el = document.createElement("div");
+      el.className = `msg ${role}`;
+      el.innerHTML = `<div class="who">${role === "twin" ? "Twin" : "Ty"}</div><p></p>`;
+      el.querySelector("p").textContent = text;
+      ui.log.appendChild(el);
+      ui.log.scrollTop = ui.log.scrollHeight;
+    }
+
+    // ---------- Speech ----------
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let listening = false;
+    const canSpeak = "speechSynthesis" in window;
+
+    function speak(text) {
+      return new Promise((resolve) => {
+        if (!canSpeak) {
+          setState("idle");
+          resolve();
+          return;
+        }
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "pl-PL";
+        u.rate = 1.02;
+        u.pitch = 0.92;
+        const voices = window.speechSynthesis.getVoices();
+        const pl = voices.find((v) => /pl/i.test(v.lang));
+        if (pl) u.voice = pl;
+        setState("speaking");
+        u.onboundary = () => { partner.vox = Math.min(1, partner.vox + 0.35); };
+        u.onend = () => {
+          partner.vox = 0;
+          setState("idle");
+          resolve();
+        };
+        u.onerror = () => {
+          partner.vox = 0;
+          setState("idle");
+          resolve();
+        };
+        window.speechSynthesis.speak(u);
+        // synthetic mouth energy while speaking
+        partner.speakUntil = performance.now() + Math.max(1200, text.length * 55);
+      });
+    }
+
+    async function partnerSay(text) {
+      pushMsg("twin", text);
+      setState("thinking");
+      await wait(280 + Math.random() * 220);
+      await speak(text);
+    }
+
+    function wait(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
+    async function handleUser(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      pushMsg("user", clean);
+      ui.input.value = "";
+      setState("thinking");
+      partner.gesture = "acknowledge";
+      partner.gestureT = 0;
+      const reply = leadReply(clean);
+      await wait(420 + Math.min(900, clean.length * 18));
+      await partnerSay(reply);
+    }
+
+    ui.composer.addEventListener("submit", (e) => {
+      e.preventDefault();
+      handleUser(ui.input.value);
+    });
+
+    function setupMic() {
+      if (!SpeechRecognition) {
+        ui.micBtn.disabled = true;
+        ui.micBtn.title = "Speech recognition niedostępne w tej przeglądarce";
+        return;
+      }
+      recognition = new SpeechRecognition();
+      recognition.lang = "pl-PL";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        listening = true;
+        ui.micBtn.setAttribute("aria-pressed", "true");
+        setState("listening");
+        partner.gesture = "listen";
+        partner.gestureT = 0;
+      };
+      recognition.onend = () => {
+        listening = false;
+        ui.micBtn.setAttribute("aria-pressed", "false");
+        if (partner.state === "listening") setState("attending");
+      };
+      recognition.onerror = () => {
+        listening = false;
+        ui.micBtn.setAttribute("aria-pressed", "false");
+        setState("idle");
+      };
+      recognition.onresult = (ev) => {
+        let final = "";
+        let interim = "";
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const chunk = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) final += chunk;
+          else interim += chunk;
+        }
+        partner.vox = Math.min(1, 0.25 + (final || interim).length * 0.03);
+        if (interim) ui.input.value = interim;
+        if (final) handleUser(final);
+      };
+    }
+
+    ui.micBtn.addEventListener("click", () => {
+      if (!recognition) return;
+      if (listening) {
+        recognition.stop();
+        return;
+      }
+      window.speechSynthesis.cancel();
+      recognition.start();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        window.speechSynthesis.cancel();
+        if (listening && recognition) recognition.stop();
+        setState("idle");
+      }
+    });
+
+    setupMic();
+
+    // ---------- Three.js living body ----------
+    const canvas = document.getElementById("stage");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x02060c, 0.038);
+
+    const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(0.2, 1.45, 4.35);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.target.set(0, 1.15, 0);
+    controls.minDistance = 2.4;
+    controls.maxDistance = 6.5;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    // Don't fight partner gaze when dragging lightly
+    controls.addEventListener("start", () => { partner.userOrbit = true; });
+    controls.addEventListener("end", () => { partner.userOrbit = false; });
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.7, 0.85);
+    composer.addPass(bloom);
+
+    const shellMat = new THREE.MeshStandardMaterial({
+      color: 0x0b2233,
+      emissive: CYAN,
+      emissiveIntensity: 0.38,
+      metalness: 0.62,
+      roughness: 0.26,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const wireMat = new THREE.MeshBasicMaterial({
+      color: CYAN,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.55,
+    });
+
+    /** @type {Record<string, THREE.Object3D>} */
+    const bones = {};
+
+    function bone(name, parent) {
+      const g = new THREE.Group();
+      g.name = name;
+      bones[name] = g;
+      parent.add(g);
+      return g;
+    }
+
+    function flesh(parent, geo, y = 0) {
+      const mesh = new THREE.Mesh(geo, shellMat);
+      mesh.position.y = y;
+      parent.add(mesh);
+      const wire = new THREE.Mesh(geo, wireMat.clone());
+      wire.position.y = y;
+      wire.scale.setScalar(1.012);
+      parent.add(wire);
+      return mesh;
+    }
+
+    const root = new THREE.Group();
+    scene.add(root);
+
+    const pelvis = bone("pelvis", root);
+    pelvis.position.y = 0.78;
+    flesh(pelvis, new THREE.CylinderGeometry(0.28, 0.24, 0.2, 16));
+
+    const spine = bone("spine", pelvis);
+    spine.position.y = 0.18;
+    flesh(spine, new THREE.CylinderGeometry(0.22, 0.28, 0.42, 16), 0.22);
+
+    const chest = bone("chest", spine);
+    chest.position.y = 0.42;
+    flesh(chest, new THREE.CylinderGeometry(0.3, 0.26, 0.38, 18), 0.18);
+
+    const neck = bone("neck", chest);
+    neck.position.y = 0.4;
+    flesh(neck, new THREE.CylinderGeometry(0.09, 0.12, 0.12, 12), 0.06);
+
+    const head = bone("head", neck);
+    head.position.y = 0.18;
+    flesh(head, new THREE.SphereGeometry(0.24, 28, 20), 0.18);
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.06, 0.05),
+      new THREE.MeshBasicMaterial({ color: 0x9af6ff, transparent: true, opacity: 0.95 })
+    );
+    visor.position.set(0, 0.2, 0.2);
+    head.add(visor);
+
+    function arm(side) {
+      const sign = side === "L" ? -1 : 1;
+      const shoulder = bone(`shoulder${side}`, chest);
+      shoulder.position.set(sign * 0.34, 0.28, 0);
+      flesh(shoulder, new THREE.SphereGeometry(0.09, 12, 10));
+      const upper = bone(`upper${side}`, shoulder);
+      upper.position.y = -0.02;
+      flesh(upper, new THREE.CylinderGeometry(0.07, 0.075, 0.42, 12), -0.22);
+      const elbow = bone(`elbow${side}`, upper);
+      elbow.position.y = -0.44;
+      flesh(elbow, new THREE.SphereGeometry(0.07, 10, 8));
+      const lower = bone(`lower${side}`, elbow);
+      flesh(lower, new THREE.CylinderGeometry(0.055, 0.065, 0.4, 12), -0.2);
+      const hand = bone(`hand${side}`, lower);
+      hand.position.y = -0.42;
+      flesh(hand, new THREE.SphereGeometry(0.075, 12, 10));
+      return { shoulder, upper, elbow, lower, hand };
+    }
+    arm("L");
+    arm("R");
+
+    function leg(side) {
+      const sign = side === "L" ? -1 : 1;
+      const hip = bone(`hip${side}`, pelvis);
+      hip.position.set(sign * 0.14, -0.08, 0);
+      flesh(hip, new THREE.SphereGeometry(0.09, 12, 10));
+      const thigh = bone(`thigh${side}`, hip);
+      flesh(thigh, new THREE.CylinderGeometry(0.09, 0.1, 0.48, 12), -0.26);
+      const knee = bone(`knee${side}`, thigh);
+      knee.position.y = -0.5;
+      flesh(knee, new THREE.SphereGeometry(0.075, 10, 8));
+      const shin = bone(`shin${side}`, knee);
+      flesh(shin, new THREE.CylinderGeometry(0.07, 0.085, 0.46, 12), -0.24);
+      const foot = bone(`foot${side}`, shin);
+      foot.position.set(0, -0.48, 0.04);
+      flesh(foot, new THREE.BoxGeometry(0.14, 0.07, 0.26));
+    }
+    leg("L");
+    leg("R");
+
+    // Stage
+    const plate = new THREE.Mesh(
+      new THREE.CircleGeometry(1.4, 64),
+      new THREE.MeshStandardMaterial({ color: 0x071824, emissive: CYAN, emissiveIntensity: 0.12, metalness: 0.4, roughness: 0.5 })
+    );
+    plate.rotation.x = -Math.PI / 2;
+    scene.add(plate);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.98, 0.012, 10, 80),
+      new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.75 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.03;
+    scene.add(ring);
+    const ring2 = ring.clone();
+    ring2.scale.setScalar(1.28);
+    ring2.material = ring.material.clone();
+    ring2.material.opacity = 0.32;
+    scene.add(ring2);
+
+    const pCount = 520;
+    const pGeo = new THREE.BufferGeometry();
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.35 + Math.random() * 2.4;
+      pPos[i * 3] = Math.cos(a) * r;
+      pPos[i * 3 + 1] = Math.random() * 2.7;
+      pPos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+    const points = new THREE.Points(
+      pGeo,
+      new THREE.PointsMaterial({ color: CYAN, size: 0.016, transparent: true, opacity: 0.7 })
+    );
+    scene.add(points);
+
+    scene.add(new THREE.AmbientLight(0x173448, 1.2));
+    const key = new THREE.PointLight(CYAN, 2.6, 14);
+    key.position.set(1.6, 2.7, 2.1);
+    scene.add(key);
+    const fill = new THREE.PointLight(0x1a58ff, 1.1, 12);
+    fill.position.set(-2.1, 1.5, -1.3);
+    scene.add(fill);
+
+    const pointer = new THREE.Vector2(0, 0);
+    const gazeTarget = new THREE.Vector3();
+    window.addEventListener("pointermove", (e) => {
+      pointer.x = (e.clientX / innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / innerHeight) * 2 + 1;
+      partner.attention = Math.min(1, partner.attention + 0.08);
+      if (partner.state === "idle") setState("attending");
+    });
+
+    const partner = {
+      state: /** @type {PartnerState} */ ("idle"),
+      attention: 0.2,
+      vox: 0,
+      userOrbit: false,
+      gesture: /** @type {"none"|"listen"|"acknowledge"|"speak"} */ ("none"),
+      gestureT: 0,
+      speakUntil: 0,
+    };
+
+    function damp(cur, target, lambda, dt) {
+      return THREE.MathUtils.damp(cur, target, lambda, dt);
+    }
+
+    function animateBody(t, dt) {
+      const breathe = Math.sin(t * 1.7) * 0.02;
+      const weight = Math.sin(t * 0.9) * 0.015;
+      root.position.y = breathe;
+      bones.pelvis.rotation.z = weight;
+      bones.spine.rotation.x = breathe * 0.8;
+      bones.chest.rotation.x = Math.sin(t * 1.7 + 0.4) * 0.03;
+
+      // Gaze: project pointer into world plane in front of twin
+      gazeTarget.set(pointer.x * 1.8, 1.2 + pointer.y * 0.9, 1.6);
+      if (!partner.userOrbit) {
+        const headWorld = new THREE.Vector3();
+        bones.head.getWorldPosition(headWorld);
+        const look = gazeTarget.clone().sub(headWorld).normalize();
+        const yaw = Math.atan2(look.x, look.z);
+        const pitch = -Math.asin(THREE.MathUtils.clamp(look.y, -0.6, 0.6));
+        bones.neck.rotation.y = damp(bones.neck.rotation.y, THREE.MathUtils.clamp(yaw, -0.55, 0.55), 4, dt);
+        bones.neck.rotation.x = damp(bones.neck.rotation.x, THREE.MathUtils.clamp(pitch * 0.45, -0.25, 0.25), 4, dt);
+        bones.chest.rotation.y = damp(bones.chest.rotation.y, bones.neck.rotation.y * 0.35, 3, dt);
+      }
+
+      // Arms idle / state poses
+      const listenLift = partner.state === "listening" ? 0.35 : partner.state === "thinking" ? 0.15 : 0;
+      bones.upperL.rotation.z = damp(bones.upperL.rotation.z, 0.25 + listenLift, 3, dt);
+      bones.upperR.rotation.z = damp(bones.upperR.rotation.z, -0.25 - listenLift, 3, dt);
+      bones.lowerL.rotation.x = damp(bones.lowerL.rotation.x, 0.15, 3, dt);
+      bones.lowerR.rotation.x = damp(bones.lowerR.rotation.x, 0.15, 3, dt);
+
+      if (partner.gesture === "acknowledge") {
+        partner.gestureT += dt;
+        const k = Math.min(1, partner.gestureT / 0.45);
+        const wave = Math.sin(k * Math.PI) * 0.7;
+        bones.upperR.rotation.x = -wave;
+        bones.lowerR.rotation.x = wave * 0.5;
+        if (partner.gestureT > 0.9) partner.gesture = "none";
+      }
+
+      if (partner.state === "speaking" || performance.now() < partner.speakUntil) {
+        partner.vox = Math.max(partner.vox, 0.35 + Math.abs(Math.sin(t * 14)) * 0.55);
+        bones.head.scale.setScalar(1 + partner.vox * 0.02);
+        bones.upperL.rotation.x = -0.1 - partner.vox * 0.15;
+        bones.upperR.rotation.x = -0.1 - partner.vox * 0.12;
+      } else {
+        bones.head.scale.setScalar(damp(bones.head.scale.x, 1, 6, dt));
+      }
+
+      // Legs subtle stance
+      bones.thighL.rotation.x = damp(bones.thighL.rotation.x, weight * 2, 2, dt);
+      bones.thighR.rotation.x = damp(bones.thighR.rotation.x, -weight * 2, 2, dt);
+
+      visor.material.opacity = 0.55 + partner.vox * 0.4 + Math.sin(t * 5) * 0.05;
+      shellMat.emissiveIntensity = 0.28 + partner.attention * 0.25 + partner.vox * 0.45;
+      bloom.strength = 0.4 + partner.vox * 0.55 + partner.attention * 0.15;
+
+      ring.rotation.z = t * 0.55;
+      ring2.rotation.z = -t * 0.32;
+      points.rotation.y = t * 0.07;
+      const arr = points.geometry.attributes.position.array;
+      for (let i = 0; i < pCount; i++) {
+        arr[i * 3 + 1] += Math.sin(t * 2 + i) * 0.0009 * (0.4 + partner.vox);
+        if (arr[i * 3 + 1] > 2.8) arr[i * 3 + 1] = 0.05;
+      }
+      points.geometry.attributes.position.needsUpdate = true;
+
+      partner.attention = Math.max(0.12, partner.attention - dt * 0.12);
+      partner.vox = Math.max(0, partner.vox - dt * 1.2);
+
+      ui.attBar.style.width = `${Math.round(partner.attention * 100)}%`;
+      ui.attVal.textContent = `${Math.round(partner.attention * 100)}%`;
+      ui.voxBar.style.width = `${Math.round(partner.vox * 100)}%`;
+      ui.voxVal.textContent = `${Math.round(partner.vox * 100)}%`;
+      const locks = Object.values(memory.locks).filter(Boolean).length;
+      ui.lockVal.textContent = `${locks}/3`;
+      ui.lockBar.style.width = `${(locks / 3) * 100}%`;
+    }
+
+    function onResize() {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      composer.setSize(innerWidth, innerHeight);
+      bloom.setSize(innerWidth, innerHeight);
+    }
+    window.addEventListener("resize", onResize);
+
+    const clock = new THREE.Clock();
+    function tick() {
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.elapsedTime;
+      animateBody(t, dt);
+      controls.update();
+      composer.render();
+      requestAnimationFrame(tick);
+    }
+    tick();
+
+    // Boot: living partner opens the channel
+    await wait(500);
+    await partnerSay(
+      "Jestem Twin. Żywy. Patrzę na Ciebie, słucham i prowadzę. Napisz lub włącz mic — zamykamy następny ruch w jednej decyzji."
+    );
+
+    // Chrome loads voices async
+    if (canSpeak) window.speechSynthesis.onvoiceschanged = () => {};
+  </script>
+</body>
+</html>
