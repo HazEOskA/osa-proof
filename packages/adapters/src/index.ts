@@ -30,9 +30,6 @@ export function createModelProvider(
       inner = new AnthropicProvider(config);
       break;
     case "openai":
-    case "openrouter":
-      inner = new OpenRouterProvider(config);
-      break;
       inner = new OpenAIProvider(config);
       break;
     case "openrouter":
