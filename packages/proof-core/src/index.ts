@@ -1,3 +1,4 @@
+import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import {
   AcceptanceRequirement,
   ClaimAttributionMode,
@@ -22,6 +23,10 @@ export * from "./mission-verifier";
 export * from "./artifact-content";
 export * from "./source-attribution";
 export * from "./claim-verification";
+export * from "./escape-scanner";
+export * from "./context-detector";
+export * from "./poc-runner";
+export * from "./deterministic-validators";
 
 export const RUNTIME_EXECUTION_REQUIREMENT_ID = "__runtime_execution__";
 
@@ -153,7 +158,7 @@ export function evidenceRoot(refs: ProofReceipt["evidence_refs"]): string {
   return digest(refs);
 }
 
-export function sealProofReceipt(body: Omit<ProofReceipt, "proof_id" | "receipt_sha256">): ProofReceipt {
+export function sealProofReceipt(body: Omit<ProofReceipt, "proof_id" | "receipt_sha256" | "signature" | "anchor">): ProofReceipt {
   const receiptSha256 = digest(body);
   return { ...body, proof_id: `proof_${receiptSha256}`, receipt_sha256: receiptSha256 };
 }
@@ -172,6 +177,16 @@ export interface VerifyParams {
   runtime_failure?: string;
   final_output: unknown;
   created_at: string;
+  /** Trusted host only: Ed25519 signer for the sealed receipt. Never from mission/agent input. */
+  receipt_signer?: ReceiptSigner;
+  /** Re-verify path: signer identity committed in an existing signed receipt, without the private key. */
+  receipt_signature_identity?: { key_id: string; public_key_pem: string };
+}
+
+export interface ReceiptSigner {
+  key_id: string;
+  public_key_pem: string;
+  sign(payload: unknown): { alg: "Ed25519"; key_id: string; value: string };
 }
 
 export interface VerificationResult {
@@ -298,8 +313,13 @@ export class DeterministicProofVerifier {
         tool_call_refs: calls.map(c => ({tool_call_id:c.tool_call_id, record_sha256:c.record_sha256})),
         tool_call_root: digest(calls.map(c => ({tool_call_id:c.tool_call_id, record_sha256:c.record_sha256}))),
         egress_status: "NOT_ENFORCED" as const,
-        signature_status: "UNAVAILABLE" as const,
       } : {}),
+      ...((params.receipt_signer || params.receipt_signature_identity) ? {
+        signature_status: "SIGNED" as const,
+        signature_key_id: (params.receipt_signer ?? params.receipt_signature_identity)!.key_id,
+        signature_public_key_pem: (params.receipt_signer ?? params.receipt_signature_identity)!.public_key_pem,
+      } : { signature_status: "UNAVAILABLE" as const }),
+      anchor_status: "NOT_ANCHORED" as const,
       ...(runtimeFailure !== undefined ? { runtime_failure: runtimeFailure } : {}),
       evidence_ids: evidenceRefs.map((ref) => ref.evidence_id),
       evidence_refs: evidenceRefs,
@@ -313,8 +333,29 @@ export class DeterministicProofVerifier {
       verifier: { name: "osa-proof-deterministic", version: "2" },
     });
 
+    if (params.receipt_signer) {
+      // Fail closed: a configured signer that cannot produce a valid signature
+      // must never yield a receipt claiming SIGNED.
+      const signature = params.receipt_signer.sign(receiptProvenancePayload(proof));
+      if (signature.alg !== "Ed25519" || signature.key_id !== params.receipt_signer.key_id ||
+          !/^[A-Za-z0-9_-]{86}$/.test(signature.value)) {
+        throw new Error("RECEIPT_SIGNING_FAILED");
+      }
+      proof.signature = signature;
+    }
+
     return { proof, observations };
   }
+}
+
+/** Attach a confirmed external anchor. ANCHORED is never set without a tx bound to this receipt. */
+export function attachReceiptAnchor(receipt: ProofReceipt, anchor: NonNullable<ProofReceipt["anchor"]>): ProofReceipt {
+  if (anchor.network !== "solana-devnet" || anchor.receipt_sha256 !== receipt.receipt_sha256 ||
+      !anchor.transaction_ref?.trim() || !anchor.program_id?.trim() ||
+      !Number.isSafeInteger(anchor.slot) || anchor.slot < 0) {
+    throw new Error("RECEIPT_ANCHOR_INVALID");
+  }
+  return { ...receipt, anchor_status: "ANCHORED", anchor: { ...anchor } };
 }
 
 export interface ReceiptIntegrityResult {
@@ -338,8 +379,10 @@ export function verifyProofReceipt(params: {
 
   let recomputedReceipt: string | null = null;
   try {
-    const { proof_id: _id, receipt_sha256: _sha, ...body } = receipt;
-    recomputedReceipt = digest(body);
+    const { proof_id: _id, receipt_sha256: _sha, signature: _sig, anchor: _anchor, anchor_status: _anchorStatus, ...body } = receipt;
+    // anchor_status is detached state (NOT_ANCHORED at seal, ANCHORED after
+    // external confirmation); the sealed body commits to NOT_ANCHORED.
+    recomputedReceipt = digest(receipt.anchor_status === undefined ? body : { ...body, anchor_status: "NOT_ANCHORED" });
   } catch {
     errors.push("receipt is not canonicalizable");
   }
@@ -387,7 +430,93 @@ export function verifyProofReceipt(params: {
   if (safeDigest(params.final_output) !== receipt.final_output_sha256) {
     errors.push("final output does not match final_output_sha256");
   }
+  if (receipt.signature_status === "SIGNED") {
+    const sig = receipt.signature;
+    if (!sig || !receipt.signature_public_key_pem || !receipt.signature_key_id) {
+      errors.push("receipt claims SIGNED without a signature");
+    } else {
+      try {
+        const key = createPublicKey(receipt.signature_public_key_pem);
+        const keyId = `ed25519:${createHash("sha256").update(key.export({ type: "spki", format: "der" })).digest("hex").slice(0, 32)}`;
+        const bytes = Buffer.from(sig.value, "base64url");
+        if (key.asymmetricKeyType !== "ed25519" || sig.alg !== "Ed25519" ||
+            sig.key_id !== receipt.signature_key_id || sig.key_id !== keyId ||
+            bytes.length !== 64 || bytes.toString("base64url") !== sig.value ||
+            !verifySignature(null, Buffer.from(canonicalJson(receiptProvenancePayload(receipt)), "utf8"), key, bytes)) {
+          errors.push("receipt signature verification failed");
+        }
+      } catch {
+        errors.push("receipt signature verification failed");
+      }
+    }
+  } else if (receipt.signature !== undefined) {
+    errors.push("unsigned receipt carries a signature");
+  }
+  if (receipt.anchor_status === "ANCHORED") {
+    const anchor = receipt.anchor;
+    if (!anchor || anchor.network !== "solana-devnet" || anchor.receipt_sha256 !== receipt.receipt_sha256 ||
+        !anchor.transaction_ref?.trim() || !anchor.program_id?.trim() ||
+        !Number.isSafeInteger(anchor.slot) || anchor.slot < 0) {
+      errors.push("receipt claims ANCHORED without a bound anchor record");
+    }
+  } else if (receipt.anchor !== undefined) {
+    errors.push("unanchored receipt carries an anchor record");
+  }
 
   return { ok: errors.length === 0, errors };
 }
 export * from "./merkle";
+
+/** Detached attestation; the public key and expected binding must come from the trusted caller. */
+export interface ReceiptProvenanceSignature {
+  alg: "Ed25519";
+  key_id: string;
+  value: string;
+}
+
+const provenanceBindingFields: (keyof ExecutionBinding)[] = [
+  "organization_id", "project_id", "team_id", "team_version", "mission_id", "run_id", "execution_id",
+];
+
+/** Construct the domain-separated payload to sign using the existing Trust Fabric signer. */
+export function receiptProvenancePayload(receipt: ProofReceipt) {
+  return {
+    schema: "osa.receipt_provenance.v1" as const,
+    receipt_sha256: receipt.receipt_sha256,
+    binding: Object.fromEntries(provenanceBindingFields.map(field => [field, receipt.binding[field]])),
+  };
+}
+
+/** Verifies an issuer signature, not execution authenticity, freshness or key ownership. */
+export function verifyTrustedReceiptProvenance(params: Parameters<typeof verifyProofReceipt>[0] & {
+  signature?: ReceiptProvenanceSignature;
+  trusted_public_key_pem?: string;
+  expected_binding: ExecutionBinding;
+}): { status: "PASS" | "FAIL" | "UNKNOWN"; reason: string } {
+  if (!params.signature || !params.trusted_public_key_pem) return { status: "UNKNOWN", reason: "signature or trusted key unavailable" };
+  try {
+    const receipt = params.receipt;
+    if (receipt.schema !== "osa.proof_receipt.v2" || !/^[0-9a-f]{64}$/.test(receipt.receipt_sha256) ||
+        !params.expected_binding || !receipt.binding || provenanceBindingFields.some(field =>
+          typeof params.expected_binding[field] !== "string" || !params.expected_binding[field] ||
+          receipt.binding[field] !== params.expected_binding[field] || receipt[field] !== receipt.binding[field])) {
+      return { status: "FAIL", reason: "receipt binding rejected" };
+    }
+    if (!verifyProofReceipt(params).ok) return { status: "FAIL", reason: "receipt integrity rejected" };
+    const sig = params.signature;
+    const key = createPublicKey(params.trusted_public_key_pem);
+    const keyId = `ed25519:${createHash("sha256").update(key.export({ type: "spki", format: "der" })).digest("hex").slice(0, 32)}`;
+    if (key.asymmetricKeyType !== "ed25519" || sig.alg !== "Ed25519" || sig.key_id !== keyId ||
+        typeof sig.value !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(sig.value)) {
+      return { status: "FAIL", reason: "signature or trusted key rejected" };
+    }
+    const bytes = Buffer.from(sig.value, "base64url");
+    if (bytes.length !== 64 || bytes.toString("base64url") !== sig.value ||
+        !verifySignature(null, Buffer.from(canonicalJson(receiptProvenancePayload(receipt)), "utf8"), key, bytes)) {
+      return { status: "FAIL", reason: "signature verification failed" };
+    }
+    return { status: "PASS", reason: "receipt integrity and trusted issuer signature verified" };
+  } catch {
+    return { status: "FAIL", reason: "invalid provenance input" };
+  }
+}

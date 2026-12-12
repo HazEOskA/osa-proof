@@ -2,7 +2,10 @@
   "name": "osa-proof",
   "version": "0.1.0",
   "private": true,
-  "bin": { "osa": "bin/osa.cjs" },
+  "license": "Apache-2.0",
+  "bin": {
+    "osa": "bin/osa.cjs"
+  },
   "description": "Proof-first backend for verifiable agentic systems.",
   "engines": {
     "node": ">=20"
@@ -20,10 +23,14 @@
     "test:unified:browser": "node scripts/test-unified-browser.cjs",
     "docs:sync": "node scripts/sync-api-reference.cjs --write",
     "docs:check": "node scripts/sync-api-reference.cjs --check",
-    "start:durable-worker": "node dist/apps/worker/src/durable-runner.js"
+    "start:durable-worker": "node dist/apps/worker/src/durable-runner.js",
+    "start:durable-bridge": "node dist/apps/worker/src/durable-bridge.js"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "@solana/kit": "8.5.0"
   }
 }

@@ -12,6 +12,7 @@ export type DurableInput = {
   agent?: string;
   history?: Array<{role:"user"|"assistant";content:string}>;
   artifact_kind?: "webapp" | "document";
+  artifact_target?: "artifact" | "sandbox";
   remember?: boolean;
 };
 export type DurableScope = {organization_id:string;identity_id:string;project_id:string};
@@ -19,6 +20,17 @@ export type DurableScope = {organization_id:string;identity_id:string;project_id
 // generic heartbeat. It identifies the process that actually claimed a job.
 const PROCESS_WORKER_ID=`worker_${randomUUID()}`;
 export type DurableLease = {token:string;generation:number;expires_at:string;worker_id?:string;protocol?:"transition-v1"};
+export type DurableRegistryAnchor = {
+  status: "PENDING" | "SUBMITTED" | "VERIFIED" | "FAILED" | "UNKNOWN";
+  network: "devnet";
+  programId: string;
+  merkleRoot: string;
+  transactionSignature?: string;
+  account?: string;
+  lastValidBlockHeight?: string;
+  wireTransactionBase64?: string; // Private broadcast material; never return via API.
+  slot?: number;
+};
 export type DurableJob = {
   schema:"osa.durable_job.v1";
   scope:DurableScope;
@@ -30,6 +42,7 @@ export type DurableJob = {
   started_at?:string;
   finished_at?:string;
   result?:unknown;
+  registry_anchor?:DurableRegistryAnchor;
   error_code?:string;
   // Optional for backwards-compatible reads of pre-fencing records. A legacy
   // RUNNING record cannot be adopted by a new worker without proof of outcome.
@@ -46,7 +59,7 @@ const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("h
 export function validateDurableInput(raw:unknown):DurableInput {
   if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new DurableConflict("DURABLE_INVALID_INPUT");
   const p=raw as Partial<DurableInput>;
-  if(Object.keys(p).some(k=>!["execution_id","conversation_id","kind","prompt","agent","history","artifact_kind","remember"].includes(k)) ||
+  if(Object.keys(p).some(k=>!["execution_id","conversation_id","kind","prompt","agent","history","artifact_kind","artifact_target","remember"].includes(k)) ||
     typeof p.execution_id!=="string"||!ID.test(p.execution_id)||
     typeof p.conversation_id!=="string"||!CONVERSATION.test(p.conversation_id)||
     !["model","artifact"].includes(p.kind||"")||
@@ -55,11 +68,15 @@ export function validateDurableInput(raw:unknown):DurableInput {
     p.remember===true||
     (p.kind==="model"&&(!p.agent||!AGENTS.has(p.agent)))||
     (p.kind==="artifact"&&!["webapp","document"].includes(p.artifact_kind||""))||
+    (p.artifact_target!==undefined&&(p.kind!=="artifact"||!["artifact","sandbox"].includes(p.artifact_target)))||
     (p.history!==undefined&&(!Array.isArray(p.history)||p.history.length>8||
       p.history.some(m=>!m||!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>1800))))
     throw new DurableConflict(p.remember===true?"DURABLE_MEMORY_NOT_SUPPORTED":"DURABLE_INVALID_INPUT");
   return {execution_id:p.execution_id,conversation_id:p.conversation_id,kind:p.kind!,prompt:p.prompt.trim(),
-    ...(p.agent?{agent:p.agent}:{}),...(p.history?{history:p.history}:{}),...(p.artifact_kind?{artifact_kind:p.artifact_kind}:{})};
+    ...(p.agent?{agent:p.agent}:{}),...(p.history?{history:p.history}:{}),...(p.artifact_kind?{artifact_kind:p.artifact_kind}:{}),...(p.artifact_target?{artifact_target:p.artifact_target}:{})};
+}
+export function durableLocalSandboxConfigured(env:NodeJS.ProcessEnv):boolean {
+  return env.VERCEL!=="1" && env.OSA_LOCAL_MODEL_PROVIDER==="ollama" && env.OSA_ZERO_COST_ONLY==="true" && /^http:\/\/127\.0\.0\.1:11434\/v1\/?$/.test(env.OSA_MODEL_BASE_URL?.trim()||"");
 }
 function validateScope(s:DurableScope) {
   if(!s||Object.values(s).some(v=>typeof v!=="string"||!v||v.length>200||! /^[a-zA-Z0-9_.:@-]+$/.test(v)))
@@ -119,6 +136,17 @@ export class FileDurableJobStore {
   }
   async get(scope:DurableScope,executionId:string) {
     return this.read(this.filename(scope,executionId));
+  }
+  async updateRegistryAnchor(job: DurableJob, next: DurableRegistryAnchor): Promise<void> {
+    const file = this.filename(job.scope, job.input.execution_id);
+    await this.transition(file, async () => {
+      const current = await this.read(file);
+      if (!current || current.status !== "COMPLETED" || current.input_sha256 !== job.input_sha256 ||
+          hash(current.registry_anchor ?? null) !== hash(job.registry_anchor ?? null)) {
+        throw new DurableConflict("DURABLE_REGISTRY_STATE_CHANGED");
+      }
+      await this.write(file, {...current, registry_anchor: next, updated_at: new Date().toISOString()});
+    });
   }
   // Read-only discovery for API publication fencing; never accepts a model's
   // success claim as authority over the durable job result.
@@ -263,12 +291,13 @@ export class FileDurableJobStore {
     }
     const deadline=job.lease?Date.parse(job.lease.expires_at):Date.parse(job.updated_at)+LEASE_MS;
     const interrupted=job.status==="RUNNING"&&(!Number.isFinite(deadline)||observedAt>=deadline);
+    const publicAnchor = job.registry_anchor ? (({wireTransactionBase64: _privateWire, ...visible}) => visible)(job.registry_anchor) : undefined;
     return {schema:job.schema,execution_id:job.input.execution_id,conversation_id:job.input.conversation_id,
       kind:job.input.kind,status:interrupted?"UNKNOWN":job.status,created_at:job.created_at,updated_at:job.updated_at,
       ...(job.lease?{lease:{generation:job.lease.generation,expires_at:job.lease.expires_at,
         worker_id:job.lease.worker_id??null}}:{}),
       ...(interrupted?{error_code:"DURABLE_WORKER_UNCONFIRMED"}:{}),
-      ...(job.status==="COMPLETED"?{result:job.result}:{}),
+      ...(job.status==="COMPLETED"?{result:job.result,...(publicAnchor?{registry_anchor:publicAnchor}:{})}:{}),
       ...(job.status==="FAILED"||job.status==="UNKNOWN"?{error_code:job.error_code}:{})};
   }
 }

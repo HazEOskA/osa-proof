@@ -65,6 +65,26 @@ export function verifyTrustPayload(
   }
 }
 
+/** Receipt signer from a host-held Ed25519 private key (env/secure vault only, never in code or logs). */
+export function receiptSignerFromPrivateKey(privateKeyPem: string) {
+  const privateKey = createPrivateKey(privateKeyPem);
+  if (privateKey.asymmetricKeyType !== "ed25519") throw new Error("RECEIPT_SIGNING_KEY_NOT_ED25519");
+  const publicKeyPem = createPublicKey(privateKey).export({ type: "spki", format: "pem" }).toString();
+  const keyId = keyIdFor(publicKeyPem);
+  return {
+    key_id: keyId,
+    public_key_pem: publicKeyPem,
+    sign: (payload: unknown) => signTrustPayload(payload, privateKeyPem, keyId),
+  };
+}
+
+/** Load the receipt signer from OSA_RECEIPT_SIGNING_PRIVATE_KEY_PEM; unset means unsigned, invalid fails closed. */
+export function receiptSignerFromEnv(env: Record<string, string | undefined>) {
+  const pem = env.OSA_RECEIPT_SIGNING_PRIVATE_KEY_PEM?.trim();
+  if (!pem) return undefined;
+  return receiptSignerFromPrivateKey(pem.replace(/\\n/g, "\n"));
+}
+
 export function signerFromPrivateKey(privateKeyPem: string, keyId: string): CanonicalSigner {
   return {
     key_id: keyId,

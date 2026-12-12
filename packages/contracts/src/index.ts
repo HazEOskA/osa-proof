@@ -240,7 +240,23 @@ export interface ProofReceipt {
   tool_call_root?: string;
   /** Node-only runtime cannot promise OS/container-level egress isolation. */
   egress_status?: "NOT_ENFORCED";
-  signature_status?: "UNAVAILABLE";
+  /** SIGNED only after a real Ed25519 signature over the sealed receipt. */
+  signature_status?: "UNAVAILABLE" | "SIGNED";
+  /** Self-asserted signer identity committed in the receipt body; trust comes from pinning this key externally. */
+  signature_key_id?: string;
+  signature_public_key_pem?: string;
+  /** Detached Ed25519 signature over osa.receipt_provenance.v1; excluded from receipt_sha256. */
+  signature?: { alg: "Ed25519"; key_id: string; value: string };
+  /** ANCHORED only with a confirmed external anchor record bound to receipt_sha256. */
+  anchor_status?: "NOT_ANCHORED" | "ANCHORED";
+  /** Detached anchor record; excluded from receipt_sha256. On-chain truth is verified by the chain verifier, not here. */
+  anchor?: {
+    network: "solana-devnet";
+    receipt_sha256: string;
+    transaction_ref: string;
+    slot: number;
+    program_id: string;
+  };
   runtime_failure?: string;
   evidence_ids: string[];
   evidence_refs: EvidenceRef[];

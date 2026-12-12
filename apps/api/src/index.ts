@@ -22,7 +22,7 @@ import { DeploymentPlan } from "../../../packages/deployment/src";
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
 import { Mission, MissionRecord, RunResult, SessionRecord, TeamGraph } from "../../../packages/contracts/src";
 import { enterLayer, getLayerProfile, listLayerProfiles } from "../../../packages/access-control/src";
-import { createLocalDevIdentity } from "../../../packages/identity/src";
+import { createLocalDevIdentity, receiptSignerFromEnv } from "../../../packages/identity/src";
 import { ExecutorRegistry, OsaRuntime, MissionKernel, MissionStore, MissionConflictError } from "../../../packages/runtime/src";
 import { SessionStore } from "../../../packages/session/src";
 import { validateTeamGraph } from "../../../packages/team-graph/src";
@@ -111,7 +111,8 @@ export class ApiState {
     this.intelligence = intelligence;
     this.datasets = datasets;
     this.evaluators = evaluators;
-    this.missionKernel = new MissionKernel(missionStore, undefined, brain);
+    // Receipt signing key comes only from host env/secure vault; unset = UNAVAILABLE, invalid = fail closed.
+    this.missionKernel = new MissionKernel(missionStore, undefined, brain, undefined, "ENFORCE", receiptSignerFromEnv(process.env));
     this.memory = new MemoryService(this.missionKernel.brain.memory);
   }
 
