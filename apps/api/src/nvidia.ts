@@ -11,6 +11,8 @@ import { MissionKernel } from "../../../packages/runtime/src";
 import { runCognitiveChat } from "./chat-cognitive";
 import type { SupervisorRelease } from "../../../packages/supervisor-adapter/src/chat-supervisor";
 import { assessChatContent } from "./chat-assurance";
+import { openrouterStatus, openrouterRequestConfig, openrouterComplete, OpenRouterError } from "./openrouter";
+import { chooseModels, type ProviderStatus, type RoutingDecision } from "../../../packages/adapters/src/model-routing";
 
 export const NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
 const ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
@@ -51,6 +53,7 @@ function prepareNvidiaRequest(prompt: unknown, env: NodeJS.ProcessEnv, context?:
     security: "Jesteś Agentem bezpieczeństwa OSA. Analizujesz ryzyka, uprawnienia i kontrole dostępu.",
     research: "Jesteś Agentem badawczym OSA. Odróżniaj dowody od hipotez.",
     runtime: "Jesteś asystentem Runtime OSA. Wyjaśniasz tracing, proof i evidence bez wymyślania wykonania.",
+    builder: "Jesteś Agentem Builder OSA. Pomagasz opisać i zaplanować artefakt; wykonanie buildera wymaga trybu artefaktu i jawnej zgody.",
     guide: "Jesteś OSĄ — kontekstowym przewodnikiem po frameworku OSA Proof. Wyjaśniaj faktyczny stan modułu, bez deklarowania nieprzeprowadzonych testów lub zmian."
   };
   const agent = context?.agent;
@@ -152,23 +155,66 @@ export async function handleNvidiaRequest(request: IncomingMessage, response: Se
     response.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});response.end(JSON.stringify(data));
   };
   if (path === "/nvidia/status" && request.method === "GET") return send(200, nvidiaStatus());
+  if (path === "/nvidia/models/status" && request.method === "GET") {
+    const nvidia = nvidiaStatus(providerEnv);
+    const openrouter = openrouterStatus(providerEnv);
+    return send(200, {
+      nvidia: { configured: nvidia.configured, model: nvidia.model },
+      openrouter: { configured: openrouter.configured, model: openrouter.model, models: openrouter.models },
+      available: nvidia.configured || openrouter.configured,
+      default: nvidia.configured ? "nvidia" : (openrouter.configured ? "openrouter" : null),
+    });
+  }
   const fleet=path==="/nvidia/fleet-chat"||live;
   if ((path !== "/nvidia/chat" && !fleet) || request.method !== "POST") return send(404, { error: "Trasa NVIDIA nie istnieje." });
   let remembered: MemoryWriteReceipt | undefined;
   try {
     let size = 0; const chunks: Buffer[] = [];
     for await (const chunk of request) { const bytes = Buffer.from(chunk); size += bytes.length; if (size > 40000) throw new NvidiaError(413, "BODY_TOO_LARGE", "Żądanie jest za duże."); chunks.push(bytes); }
-    let body: { prompt?: unknown; apiKey?: unknown; model?: unknown; agent?: unknown; history?: unknown; view?: unknown; conversation_id?: unknown; remember?: unknown; execution_id?:unknown };
+    let body: { prompt?: unknown; apiKey?: unknown; model?: unknown; agent?: unknown; history?: unknown; view?: unknown; conversation_id?: unknown; remember?: unknown; execution_id?:unknown; provider?:"nvidia"|"openrouter"|"auto" };
     try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new NvidiaError(400, "INVALID_JSON", "Nieprawidłowy JSON."); }
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new NvidiaError(400,"INVALID_JSON","Oczekiwano obiektu żądania.");
     if (body.remember !== undefined && typeof body.remember !== "boolean") throw new NvidiaError(400,"INVALID_REMEMBER","Nieprawidłowe żądanie zapisu pamięci.");
+    if (body.provider !== undefined && body.provider !== "nvidia" && body.provider !== "openrouter" && body.provider !== "auto")
+      throw new NvidiaError(400,"INVALID_PROVIDER","Dozwolone dostawcy: auto, nvidia, openrouter.");
     // The guide may read the authorized owner's context, but never writes memory.
     const guideOnly = fleet && body.agent === "guide";
     if (guideOnly && body.remember) throw new NvidiaError(403,"GUIDE_READ_ONLY","Przewodnik nie zapisuje prywatnej pamięci.");
     if(fleet || memory.adapter){if(body.apiKey!==undefined || (memory.adapter && body.model!==undefined))throw new NvidiaError(400,"FLEET_SERVER_KEY_ONLY","Czat z pamięcią korzysta wyłącznie z konfiguracji modelu na serwerze.");}
-    const config = nvidiaRequestConfig(fleet || memory.adapter ? {} : body,providerEnv);
+    if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 8000)
+      throw new NvidiaError(400, "INVALID_PROMPT", "Wpisz prompt od 1 do 8000 znaków.");
+    const nvidiaCfg = nvidiaStatus(providerEnv);
+    const openrouterCfg = openrouterStatus(providerEnv);
+    const providerStatus: ProviderStatus = {
+      nvidia: { configured: nvidiaCfg.configured, model: nvidiaCfg.model },
+      openrouter: { configured: openrouterCfg.configured, model: openrouterCfg.model, models: openrouterCfg.models },
+    };
+    let routing: RoutingDecision;
+    try {
+      routing = chooseModels({
+        prompt: body.prompt,
+        history: Array.isArray(body.history) ? body.history as { role: string; content: string }[] : undefined,
+        agent: typeof body.agent === "string" ? body.agent : undefined,
+        preferredProvider: body.provider ?? "auto",
+      }, providerStatus);
+    } catch (routeErr) {
+      const msg = routeErr instanceof Error ? routeErr.message : String(routeErr);
+      if (msg.startsWith("TOKEN_OVERFLOW")) throw new NvidiaError(413, "TOKEN_OVERFLOW", msg.replace(/^TOKEN_OVERFLOW:\s*/, ""));
+      if (msg.startsWith("PROVIDER_NOT_CONFIGURED")) throw new NvidiaError(503, "PROVIDER_NOT_CONFIGURED", msg.replace(/^PROVIDER_NOT_CONFIGURED:\s*/, ""));
+      if (msg.startsWith("NO_PROVIDER_CONFIGURED")) throw new NvidiaError(503, "NO_PROVIDER_CONFIGURED", msg.replace(/^NO_PROVIDER_CONFIGURED:\s*/, ""));
+      throw new NvidiaError(400, "ROUTING_FAILED", "Nie udało się wybrać dostawcy modelu.");
+    }
+    // NeurOSA/memory stays on NVIDIA cognitive APR. OpenRouter is chat-only without memory adapter.
+    if ((body.provider === "openrouter" || routing.provider === "openrouter") && (body.remember || memory.adapter)) {
+      if (body.provider === "openrouter") {
+        throw new NvidiaError(400, "OPENROUTER_MEMORY_UNSUPPORTED",
+          "OpenRouter w czacie floty nie obsługuje jeszcze NeurOSA/pamięci. Wyłącz zapamiętanie lub wybierz NVIDIA/Auto.");
+      }
+    }
+    const useOpenRouter = routing.provider === "openrouter" && !body.remember && !memory.adapter;
     const conversation = fleet ? { agent: body.agent, history: body.history, view: body.view } : {};
-    prepareNvidiaRequest(body.prompt, config, conversation);
+    const config = useOpenRouter ? providerEnv : nvidiaRequestConfig(fleet || memory.adapter ? {} : body, providerEnv);
+    if (!useOpenRouter) prepareNvidiaRequest(body.prompt, config, conversation);
     if(live){
       if(!registry||!session||typeof body.execution_id!=="string"||
         typeof body.conversation_id!=="string")throw new NvidiaError(400,"LIVE_INPUT_INVALID","Brak identyfikatorów wykonania.");
@@ -189,6 +235,12 @@ export async function handleNvidiaRequest(request: IncomingMessage, response: Se
       response.flushHeaders();streamStarted=true;
       emit("accepted",{execution_id:liveId,conversation_id:conversationId,mode:"conversation"});
       progress("accepted","RUNNING",{source:"API",detail:"Żądanie przyjęte przez serwer"});
+      progress("routing_decided","RUNNING",{
+        source:"ROUTER",provider:routing.provider,model:routing.model,
+        estimated_input_tokens:routing.estimatedInputTokens,
+        fallback_available:routing.fallbackAvailable,
+        detail:routing.reason,
+      });
     }
     let context: BrainMemoryContext | undefined;
     let memoryUnavailable = false;
@@ -212,6 +264,49 @@ export async function handleNvidiaRequest(request: IncomingMessage, response: Se
     }
     if(memory.adapter||body.remember)progress("context_completed","RUNNING",{source:"MEMORY",detail:memoryUnavailable?"Odczyt niedostępny — model może odpowiedzieć bez pamięci":"Kontekst sprawdzony"});
     if(signal?.aborted)throw new NvidiaError(409,"NVIDIA_CANCEL_UNCONFIRMED","Żądano anulowania przed wywołaniem dostawcy.");
+    // OpenRouter: direct provider call (no APR). Optional NVIDIA transport fallback.
+    if(useOpenRouter){
+      const executionId=liveId??"exec_"+randomUUID();
+      const orEnv={...providerEnv, OPENROUTER_MODEL: (typeof body.model==="string"?body.model:routing.model)};
+      const orModel=openrouterRequestConfig({},orEnv).model;
+      progress("model_started","RUNNING",{source:"OPENROUTER",model:orModel,detail:"Oczekiwanie na odpowiedź modelu OpenRouter"});
+      let answer:Awaited<ReturnType<typeof openrouterComplete>>;
+      try{
+        answer=await openrouterComplete(body.prompt,orEnv,providerFetch,{agent:body.agent,history:body.history},signal);
+      }catch(e){
+        const retryable=e instanceof OpenRouterError && (e.status===429||e.status===502||e.status===504);
+        if(retryable && routing.fallbackAvailable && routing.fallbackProvider==="nvidia"){
+          progress("provider_fallback","RUNNING",{source:"ROUTER",from:"openrouter",to:"nvidia",detail:"Fallback na NVIDIA po błędzie OpenRouter"});
+          const nvidiaConfig=nvidiaRequestConfig({},providerEnv);
+          prepareNvidiaRequest(body.prompt,nvidiaConfig,conversation);
+          progress("model_started","RUNNING",{source:"NVIDIA",model:nvidiaStatus(nvidiaConfig).model,detail:"Fallback: oczekiwanie na NVIDIA"});
+          const fb=await nvidiaComplete(body.prompt,nvidiaConfig,providerFetch,conversation,signal);
+          progress("model_completed","COMPLETED",{source:"NVIDIA",provider_response_id:fb.provider_response_id,
+            latency_ms:fb.latency_ms,request_sha256:fb.request_sha256,detail:"Odebrano odpowiedź fallback NVIDIA (bez pełnego APR)"});
+          const disclosure="Treść nie została niezależnie zweryfikowana. Fallback NVIDIA po OpenRouter bez pełnego łańcucha APR.";
+          if(liveId){
+            emit("audit",{schema:"osa.chat_audit.v1",execution_id:executionId,conversation_id:conversationId,execution_verdict:"PROVIDER_RESPONSE",final_output:fb.text,response_sha256:createHash("sha256").update(fb.text,"utf8").digest("hex"),content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null},supervisor:{decision:"RELEASED",content_verdict:"UNKNOWN",repair_count:0,attempts:[],reason_code:"PROVIDER_FALLBACK"},tool_calls:[],observations:[],memory_status:"UNAVAILABLE"});
+            emit("complete",{...fb,execution_verdict:"PROVIDER_RESPONSE"});
+            if(session)registry?.finish(session,liveId,"COMPLETED");
+            progress("completed","COMPLETED",{source:"API",detail:"Odpowiedź kompletna (fallback NVIDIA)"});
+          }
+          return send(200,{...fb,content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null}});
+        }
+        if(live)progress("model_completed","FAILED",{source:"OPENROUTER",code:e instanceof OpenRouterError?e.code:"OPENROUTER_FAILED"});
+        if(e instanceof OpenRouterError) throw new NvidiaError(e.status,e.code,e.message);
+        throw e;
+      }
+      progress("model_completed","COMPLETED",{source:"OPENROUTER",provider_response_id:answer.provider_response_id,
+        latency_ms:answer.latency_ms,request_sha256:answer.request_sha256,detail:"Odebrano odpowiedź z OpenRouter"});
+      const disclosure="Treść nie została niezależnie zweryfikowana. OpenRouter bez APR.";
+      if(liveId){
+        emit("audit",{schema:"osa.chat_audit.v1",execution_id:executionId,conversation_id:conversationId,execution_verdict:"PROVIDER_RESPONSE",final_output:answer.text,response_sha256:createHash("sha256").update(answer.text,"utf8").digest("hex"),content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null},supervisor:{decision:"RELEASED",content_verdict:"UNKNOWN",repair_count:0,attempts:[],reason_code:"PROVIDER_DIRECT"},tool_calls:[],observations:[],memory_status:"UNAVAILABLE"});
+        emit("complete",{...answer,execution_verdict:"PROVIDER_RESPONSE",content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null}});
+        if(session)registry?.finish(session,liveId,"COMPLETED");
+        progress("completed","COMPLETED",{source:"API",detail:"Odpowiedź kompletna (OpenRouter)"});
+      }
+      return send(200,{...answer,content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null}});
+    }
     // Every chat entrypoint goes through the same pinned Brain -> MissionKernel
     // -> OsaRuntime -> APR chain used by canonical missions.
     if(!session)throw new NvidiaError(403,"COGNITIVE_SESSION_REQUIRED","Wymagana jest uwierzytelniona sesja.");
