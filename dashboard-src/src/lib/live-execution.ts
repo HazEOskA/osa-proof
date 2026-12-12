@@ -69,7 +69,7 @@ export function downloadLiveEvidence(trace:LiveTrace) {
       "Cancel signalling is per-instance and does not prove provider-side termination."]
   },null,2));
 }
-type LiveChatInput={prompt:string;agent:string;history:{role:"user"|"assistant";content:string}[];conversation_id:string;execution_id:string;remember:boolean};
+type LiveChatInput={prompt:string;agent:string;history:{role:"user"|"assistant";content:string}[];conversation_id:string;execution_id:string;remember:boolean;provider?:"nvidia"|"openrouter"|"auto";model?:string};
 export async function streamLiveChat(
   payload:LiveChatInput,onEvent:(type:string,data:any)=>void,signal:AbortSignal
 ):Promise<{text:string;status:"PROVIDER_RESPONSE";model:string;provider_model?:string;

@@ -14,11 +14,13 @@ const statusLabel:Record<string,string>={
   RUNNING:"TRWA",COMPLETED:"ZAKOŃCZONO",FAILED:"BŁĄD",CANCELLED:"ANULOWANO",
   CANCEL_REQUESTED:"PRZERWANIE ZGŁOSZONE",CANCEL_UNCONFIRMED:"ANULOWANIE NIEPOTWIERDZONE"
 };
+type ReceiptStep={phase:string;state:"PENDING"|"OK"|"FAILED";detail?:string;receipt?:string};
 export default function UnifiedLiveProgress({
-  trace,active,onCancel
+  trace,active,onCancel,receiptSteps
 }:{
-  trace:LiveTrace;active:boolean;onCancel?:()=>void;
+  trace:LiveTrace;active:boolean;onCancel?:()=>void;receiptSteps?:ReceiptStep[];
 }) {
+  const verdict=trace.state==="COMPLETED"?"ZAKOŃCZONO":trace.state==="FAILED"||trace.state==="CANCEL_UNCONFIRMED"?"BŁĄD":"TRWA";
   return <section data-testid="osa-unified-live-trace" aria-label="Przebieg wykonania OSA na żywo"
     className="mt-3 max-h-80 overflow-auto rounded-xl border border-cyan/30 bg-[#080d17] p-3 text-xs">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -37,6 +39,14 @@ export default function UnifiedLiveProgress({
       </li>)}
       {trace.events.length===0&&<li className="text-dim">Oczekiwanie na faktyczne zdarzenie serwera…</li>}
     </ol>
+    {receiptSteps&&receiptSteps.length>0&&<details className="mt-2" open>
+      <summary className="cursor-pointer">Dowody i weryfikacja ({receiptSteps.filter(s=>s.state==="OK").length}/{receiptSteps.length})</summary>
+      <ul className="mt-2 space-y-1">
+        {receiptSteps.map((s,i)=><li key={i} className="flex justify-between gap-2 rounded border border-line px-2 py-1">
+          <span className="text-xs">{s.phase}</span><span className={`text-xs font-semibold ${s.state==="OK"?"text-cyan":s.state==="FAILED"?"text-warn":"text-dim"}`}>{s.state==="OK"?"OK":s.state==="FAILED"?"BŁĄD":"Oczekiwanie"}</span>{s.detail&&<span className="text-[9px] text-dim ml-2">{s.detail}</span>}{s.receipt&&<span className="text-[9px] text-dim ml-2">· {s.receipt}</span>}
+        </li>)}
+      </ul>
+    </details>}
     {trace.mode==="artifact"&&trace.tasks?.length!==undefined&&<details className="mt-2">
       <summary>Etapy Mission Kernel ({trace.tasks.length})</summary>
       <ul className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">

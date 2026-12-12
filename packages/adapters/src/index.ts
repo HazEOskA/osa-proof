@@ -16,6 +16,7 @@ export { ModelMesh } from "./mesh";
 export { RetryingProvider, retryDelayMs } from "./retry";
 export type { RetryOptions } from "./retry";
 export { isRetryableStatus, retryAfterMs } from "./http";
+export * from "./model-routing";
 
 // LLM gateway entry point: routes to the configured provider and wraps it in bounded retries.
 export function createModelProvider(

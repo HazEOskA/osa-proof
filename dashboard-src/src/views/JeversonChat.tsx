@@ -16,7 +16,7 @@ import type { MemoryPointer } from "./Memory";
 import { selectExplicitToolCommand } from "../../../packages/contracts/src/explicit-tool-routing";
 
 // Native OSA surface. No iframe, no client secrets, no pretend model execution.
-type AgentId = "jeverson" | "leader" | "coding" | "commerce" | "hermes" | "security" | "research" | "runtime";
+type AgentId = "jeverson" | "leader" | "coding" | "builder" | "commerce" | "hermes" | "security" | "research" | "runtime";
 type ModelId = "auto" | "nvidia" | "openrouter";
 type Msg = { id:string; role:"user"|"assistant"; text:string; at:string; status:"USER"|"VERIFIED"|"BLOCKED"|"MODEL"; trace?:LiveTrace; review?:ChatReview; audit?:ChatAudit; anchorStatus?:string; supervisor?:{decision:"RELEASED"|"REJECTED";content_verdict:"PASS"|"FAIL"|"UNKNOWN";repair_count:number;attempts:Array<{attempt:number;response_sha256:string}>}; contentAssurance?:{verdict:string;disclosure_pl:string}; memoryAssurance?:{state:string;context_sha256:string|null;evidence_receipt_sha256:string|null}; jobKind?:"model"|"artifact"; providerModel?:string; executionId?:string; runId?:string; memory?:MemoryPointer; remembered?:boolean; statementReceipt?:MemoryPointer; memoryUnavailable?:boolean; delivery?:DeliveryBundle };
 type Session = { id:string; title:string; agent:AgentId; model:ModelId; updated:string; messages:Msg[] };
@@ -24,6 +24,12 @@ type Bundle = { status:string; execution_id:string; team:TeamGraph; mission:Miss
 type Trace = Bundle & { task_status:string; proof_verdict:string; steps:Array<{resource:string;method:string;source:string;http_status:null;status:string}> };
 type StatusInfo = { mode?:string; auth_mode?:string; persistence?:string };
 type ModelStatus = { configured:boolean; provider:string; model:string };
+type ModelsStatus = {
+  nvidia: { configured: boolean; model: string | null };
+  openrouter: { configured: boolean; model: string | null; models: string[] };
+  available: boolean;
+  default: "nvidia" | "openrouter" | null;
+};
 type DurableStatus = {execution_id:string;conversation_id:string;kind:"model"|"artifact";status:"QUEUED"|"RUNNING"|"COMPLETED"|"FAILED"|"UNKNOWN"|"CANCELLED";result?:unknown;error_code?:string};
 type DurableChatAudit = ChatAudit & {run:Run; mission:Mission; team:TeamGraph; final_output:string; response_sha256:string; anchor_preparation?:{status:string}};
 type ModelAnswer = { text:string; model:string; provider_model?:string; provider_response_id:string|null; request_id:string; latency_ms:number; status:"PROVIDER_RESPONSE"|"SUPERVISOR_REJECTED"; execution_id:string; conversation_id:string; execution_verdict?:string; audit?:DurableChatAudit; memory_status?:"UNAVAILABLE"; memory?: {receipt:MemoryPointer; remembered?:MemoryPointer} };
@@ -61,7 +67,8 @@ const AGENTS: Array<{id:AgentId;name:string;purpose:string;state:string;icon:str
   {id:"jeverson",name:"Jeverson",purpose:"OSA Agent · rozmowa · planowanie · ocena dowodów",state:"ASYSTENT AI",icon:"✧"},
   {id:"leader",name:"Lider",purpose:"Team Graph · delegowanie · plan",state:"OGRANICZONY",icon:"◇"},
   {id:"coding",name:"Agent programistyczny",purpose:"Kod · repo · testy · review",state:"OGRANICZONY",icon:"⌘"},
-  {id:"commerce",name:"Handel internetowy",purpose:"Sklep · produkty · integracje",state:"PLANOWANY",icon:"▣"},
+  {id:"builder",name:"Builder",purpose:"Opis → sandbox → artefakt + receipt",state:"ARTEFAKT / ZGODA",icon:"▣"},
+  {id:"commerce",name:"Handel internetowy",purpose:"Sklep · produkty · integracje",state:"PLANOWANY",icon:"▤"},
   {id:"hermes",name:"Hermes",purpose:"Analiza · samodoskonalenie (propozycje)",state:"TYLKO PROPOZYCJE",icon:"✦"},
   {id:"security",name:"Bezpieczeństwo",purpose:"Uprawnienia · audyt · policy",state:"OGRANICZONY",icon:"⬡"},
   {id:"research",name:"Badania",purpose:"OSINT · badania · weryfikacja",state:"OGRANICZONY",icon:"⌕"},
@@ -79,7 +86,7 @@ function restore():Session[] {
       if (!item || typeof item.id!=="string" || typeof item.title!=="string" || !Array.isArray(item.messages) ||
           !AGENTS.some(a=>a.id===item.agent) || !["auto","nvidia","openrouter"].includes(item.model)) continue;
       const messages:Msg[] = item.messages.filter((m:Msg)=>m && typeof m.id==="string" && typeof m.text==="string" && ["user","assistant"].includes(m.role)).slice(-100).map((m:Msg)=>({...m}));
-      valid.push({id:item.id,title:item.title.slice(0,100),agent:item.agent,model:item.model==="openrouter"?"auto":item.model,updated:item.updated,messages});
+      valid.push({id:item.id,title:item.title.slice(0,100),agent:item.agent,model:item.model as ModelId,updated:item.updated,messages});
     }
     return valid.length?valid:[empty()];
   } catch { return [empty()]; }
@@ -123,6 +130,8 @@ export default function JeversonChat() {
   const historyWriteVersion=useRef(0);
   const [status,setStatus] = useState<StatusInfo|null>(null);
   const [modelStatus,setModelStatus] = useState<ModelStatus|null>(null);
+  const [modelsStatus,setModelsStatus] = useState<ModelsStatus|null>(null);
+  const [openRouterModel,setOpenRouterModel] = useState<string>("");
   const [modelReplied,setModelReplied] = useState(false);
   const [lastRun,setLastRun] = useState<{sessionId:string;run:Run;verified:boolean}|null>(null);
   const seq = useRef(0), controller = useRef<AbortController|null>(null), bottom = useRef<HTMLDivElement>(null);
@@ -271,6 +280,11 @@ export default function JeversonChat() {
   },[cacheReady,durable,sessions]);
   useEffect(()=>{void api<StatusInfo>("/build/status").then(setStatus).catch(()=>setStatus(null));
     void api<ModelStatus>("/nvidia/status").then(setModelStatus).catch(()=>setModelStatus(null));
+    void api<ModelsStatus>("/nvidia/models/status").then((status)=>{
+      setModelsStatus(status);
+      if(!openRouterModel && status.openrouter?.model) setOpenRouterModel(status.openrouter.model);
+      else if(!openRouterModel && status.openrouter?.models?.[0]) setOpenRouterModel(status.openrouter.models[0]);
+    }).catch(()=>setModelsStatus(null));
     return ()=>{seq.current++;controller.current?.abort();};
   },[]);
   function updateTrace(sessionId:string,executionId:string,event:LiveTraceEvent){
@@ -364,7 +378,41 @@ export default function JeversonChat() {
     };
     if(artifactMode){
       if(text.length>4000){rejectPrompt("Cel artefaktu może mieć maksymalnie 4000 znaków.");return;}
-      
+      // Builder agent + artifact mode → builder-core sandbox (requires repoUrl in prompt prefix "repo:URL").
+      // Explicit artifact mode is the user approval gate for builder mutations.
+      if(current.agent==="builder"){
+        const repoMatch=/^repo:\s*(\S+)\s*([\s\S]*)$/i.exec(text.trim());
+        const repoUrl=repoMatch?.[1];
+        const builderPrompt=(repoMatch?.[2]||"").trim()||text;
+        if(!repoUrl){
+          rejectPrompt("BUILDER · Podaj repo na początku wiadomości: repo:https://github.com/org/name opis artefaktu");
+          return;
+        }
+        const request=++seq.current,abort=new AbortController(),execution_id=executionId;controller.current=abort;activeExecution.current={executionId,conversationId:sessionId};setBusy(true);
+        try {
+          updateTrace(sessionId,execution_id,clientTraceEvent(execution_id,"request_sent","RUNNING",
+            "Builder: uruchamianie piaskownicy builder-core"));
+          const result=await api<{status:"completed"|"failed"|"blocked";taskId:string;workspaceId?:string;branchName?:string;changed:boolean;pushed:boolean;patch?:string;patch_sha256?:string;artifact?:string;receipt?:string;error?:string;execution_id?:string;evidence?:Array<{kind:string;data:Record<string,unknown>;content:string}>}>(
+            "/builder",{
+              prompt:builderPrompt,execution_id,conversation_id:sessionId,agent:"builder",model:current.model,approved:true,repoUrl
+            },abort.signal);
+          if(request!==seq.current)return;
+          updateTrace(sessionId,execution_id,clientTraceEvent(execution_id,"tool_completed",result.status==="completed"?"COMPLETED":"FAILED",
+            "Builder-core: "+result.status+" · zadanie "+result.taskId));
+          if(request!==seq.current)return;
+          const body=result.artifact||result.error||"Builder: brak artefaktu.";
+          addMessage(sessionId,"assistant",body,result.status==="completed"?"VERIFIED":"BLOCKED",{executionId:result.execution_id||execution_id,runId:result.taskId});
+          if(result.receipt){
+            addMessage(sessionId,"assistant","Builder receipt: "+result.receipt,"VERIFIED",{executionId:result.execution_id||execution_id});
+          }
+        }catch(e){if(request===seq.current&&!abort.signal.aborted){
+          updateTrace(sessionId,execution_id,clientTraceEvent(execution_id,"failed","FAILED",
+            "Builder-core niepowodzenie: "+(e instanceof Error?e.message:String(e))));
+          setError("BUILDER · "+(e instanceof Error?e.message:String(e)));
+        }}
+        finally{if(request===seq.current){controller.current=null;activeExecution.current=null;setBusy(false);}}
+        return;
+      }
       const request=++seq.current,abort=new AbortController(),execution_id=executionId;controller.current=abort;activeExecution.current={executionId,conversationId:sessionId};setBusy(true);
       try {
         const bundle=await streamDelivery({prompt:text,kind:artifactKind,execution_id,conversation_id:sessionId,remember},(type,data)=>{
@@ -397,26 +445,34 @@ export default function JeversonChat() {
       return;
     }
     if(command(text)&&remember){rejectPrompt("Zapis wiadomości dotyczy rozmowy. Wyłącz tę opcję przed wykonaniem narzędzia.");return;}
-    if(!command(text)&&current.model==="openrouter"){
+    if(!command(text)&&current.model==="openrouter"&&!modelsStatus?.openrouter?.configured){
       rejectPrompt("OPENROUTER NIEDOSTĘPNY · Brak klucza OpenRouter na serwerze. Wybierz Automatycznie lub NVIDIA.");
       return;
     }
-    if(!command(text)&&!modelStatus){
+    if(!command(text)&&!modelsStatus){
       rejectPrompt("Nie udało się sprawdzić dostępności modelu. Odśwież stan i spróbuj ponownie.");return;
     }
-    if(!command(text)&&!modelStatus?.configured){
-      rejectPrompt("MODEL NIEDOSTĘPNY · NVIDIA_API_KEY nie jest jeszcze skonfigurowany w tym środowisku Vercel. Żadne wywołanie nie zostało wykonane.");
+    if(!command(text)&&!modelsStatus?.available){
+      rejectPrompt("MODEL NIEDOSTĘPNY · Żaden dostawca modeli nie jest skonfigurowany. Ustaw NVIDIA_API_KEY lub OPENROUTER_API_KEY.");
       return;
     }
+    if(!command(text)&&current.model==="nvidia"&&!modelsStatus?.nvidia?.configured){
+      rejectPrompt("NVIDIA NIEDOSTĘPNY · NVIDIA_API_KEY nie jest skonfigurowany. Wybierz Automatycznie lub OpenRouter.");
+      return;
+    }
+    // Agents stay conversational by default. Builder/coding tool execution is opt-in via artifact mode.
     const request=++seq.current,abort=new AbortController();controller.current=abort;activeExecution.current={executionId,conversationId:sessionId};setBusy(true);
     let blockedReview:ChatReview|undefined;
     let acceptedAudit:ChatAudit|undefined;
     try {
       if(!command(text)) {
         const history=current.messages.slice(-8).map(m=>({role:m.role,content:m.text.slice(0,1800)}));
+        const selectedProvider=current.model==="auto"?undefined:current.model;
         const answer=await streamLiveChat({
           prompt:text,agent:current.agent,history,conversation_id:sessionId,
-          execution_id:executionId,remember
+          execution_id:executionId,remember,
+          ...(selectedProvider?{provider:selectedProvider}:{}),
+          ...(selectedProvider==="openrouter"&&openRouterModel?{model:openRouterModel}:{})
         },(type,data)=>{
           if(request!==seq.current)return;
           if(type==="trace")updateTrace(sessionId,executionId,data as LiveTraceEvent);
@@ -512,7 +568,7 @@ export default function JeversonChat() {
       </div>}
       <div className={(mobileOptions?"flex":"hidden md:flex")+" osa-chat-agents shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2"}>
         <button type="button" data-testid="osa-jeverson-switch" onClick={()=>selectAgent("jeverson")} aria-label="Wybierz Jeversona" aria-pressed={current.agent==="jeverson"} className={(current.agent==="jeverson"?"border-cyan bg-cyan/15 text-cyan":"border-cyan/40 bg-cyan/5 text-fg")+" shrink-0 rounded-xl border px-2 py-2 text-xs font-semibold"}>✧ Jeverson</button>
-        <button type="button" data-testid="osa-hermes-switch" onClick={()=>selectAgent("hermes")} aria-label="Wybierz Hermesa" title="Hermes · wybierz agenta" aria-pressed={current.agent==="hermes"} className={"osa-hermes-orb inline-flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1 text-xs "+(current.agent==="hermes"?"border-cyan bg-cyan/15 text-cyan":"border-cyan/40 bg-cyan/5 text-fg")}><span aria-hidden className="osa-hermes-hero inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan/40 text-xl text-cyan">✦</span><span className="font-semibold">Hermes</span><span className="hidden text-[10px] text-dim sm:inline">{current.agent==="hermes"?"Aktywny · tylko propozycje":"Wybierz agenta"}</span></button><span className="shrink-0 rounded-full border border-warn/40 px-2 py-1 text-[9px] text-warn">{modelReplied?"NVIDIA · ODPOWIADA":!modelStatus?"MODEL · STAN NIEZNANY":modelStatus.configured?"NVIDIA · KLUCZ GOTOWY":status?.mode==="fixture"?"TRYB TESTOWY · MODEL NIEDOSTĘPNY":"MODEL NIEDOSTĘPNY"}</span></div>
+        <button type="button" data-testid="osa-hermes-switch" onClick={()=>selectAgent("hermes")} aria-label="Wybierz Hermesa" title="Hermes · wybierz agenta" aria-pressed={current.agent==="hermes"} className={"osa-hermes-orb inline-flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1 text-xs "+(current.agent==="hermes"?"border-cyan bg-cyan/15 text-cyan":"border-cyan/40 bg-cyan/5 text-fg")}><span aria-hidden className="osa-hermes-hero inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan/40 text-xl text-cyan">✦</span><span className="font-semibold">Hermes</span><span className="hidden text-[10px] text-dim sm:inline">{current.agent==="hermes"?"Aktywny · tylko propozycje":"Wybierz agenta"}</span></button><span className="shrink-0 rounded-full border border-warn/40 px-2 py-1 text-[9px] text-warn">{modelReplied?(modelsStatus?.nvidia?.configured?"NVIDIA · ODPOWIADA":"OPENROUTER · ODPOWIADA"):!modelsStatus?"MODEL · STAN NIEZNANY":modelsStatus.available?(modelsStatus.nvidia?.configured?"NVIDIA · KLUCZ GOTOWY":"OPENROUTER · KLUCZ GOTOWY"):status?.mode==="fixture"?"TRYB TESTOWY · MODEL NIEDOSTĘPNY":"MODEL NIEDOSTĘPNY"}</span></div>
       {inspector?
         <div data-testid="osa-inspector" aria-label="Inspektor wykonania" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"><div className="mx-auto max-w-3xl"><h2 className="text-lg font-semibold">Śledzenie / Materiał dowodowy / Weryfikacja / Odtwarzanie</h2><p className="mt-2 text-xs text-dim">Tylko rzeczywiste wykonania; żadnych fikcyjnych dowodów.</p>
           <div className="mt-4 rounded-xl border border-line bg-panel p-4 text-xs">Tryb: {status?.mode||"NIEZNANY"}<div className="mt-2">Zapisywanie: {status?.persistence||"NIEZNANE"}</div><div className="mt-2 break-all font-mono">Wykonanie: {activeRun?.execution_id||"BRAK ZWERYFIKOWANEGO WYKONANIA"}</div><div className="mt-2">Weryfikacja: {activeRun?statusText(activeRun.verdict):"NIEZWERYFIKOWANO"} · Materiały: {activeRun?.evidence.length||0} · Zdarzenia: {activeRun?.events.length||0}</div></div>
@@ -520,11 +576,17 @@ export default function JeversonChat() {
         </div></div>:
         <div aria-label="Wiadomości" className="osa-chat-messages min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6"><div className="mx-auto flex min-h-full max-w-[820px] flex-col">
           {!current.messages.length&&<div className="osa-chat-empty flex flex-1 flex-col items-center justify-center py-8 text-center"><div aria-hidden className="osa-chat-empty-icon osa-hermes-hero mb-7 flex h-[100px] w-[100px] items-center justify-center rounded-full border border-cyan/35 bg-cyan/10 text-5xl text-cyan">✦</div><h2 className="text-2xl font-semibold">Czym zajmiemy się dzisiaj?</h2><p className="mt-3 max-w-xl text-sm text-dim">{agent.name} · {agent.purpose}. Jedna rozmowa i dowody z prawdziwego Runtime.</p><div className="mt-6 flex flex-wrap justify-center gap-2">{["Pokaż status runtime","Oblicz SHA-256 tekstu: OSA Proof","Status workera"].map(t=><button key={t} onClick={()=>setDraft(t)} className="rounded-full border border-line bg-panel px-3 py-2 text-xs">{t}</button>)}</div></div>}
-          {current.messages.map(m=><article data-testid="osa-message" key={m.id} className={(m.role==="user"?"justify-end":"justify-start")+" osa-message-row mb-5 flex"}><div className="osa-message-block min-w-0 max-w-[min(92%,730px)]"><div className={(m.role==="user"?"osa-message-user bg-raise text-fg":"osa-message-assistant border border-line bg-panel")+" whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-[13px] leading-6"}><div className="mb-1 text-[10px] uppercase tracking-wide text-dim">{m.role==="user"?"Ty":m.status==="MODEL"?("ODPOWIEDŹ MODELU AI"+(m.providerModel?" · NVIDIA · "+m.providerModel:"")):"Silnik OSA · "+statusText(m.status)}</div>{m.text}{m.jobKind&&!current.messages.some(x=>x.role==="assistant"&&x.executionId===m.executionId)&&<p role="status" className="mt-2 text-xs text-cyan">Misja {m.executionId} · status odczytywany z serwera. Możesz zamknąć kartę w trybie Durable.</p>}{m.memoryUnavailable&&<p role="status" className="mt-2 border-t border-warn/30 pt-2 text-xs text-warn">NeurOSA niedostępna. Odpowiedź modelu bez pamięci i bez dowodu NeurOSA.</p>}{m.remembered&&<p className="mt-2 text-xs text-cyan">Zapis Twojej wiadomości w NeurOSA został potwierdzony.</p>}{m.statementReceipt&&<MemoryStatementEvidence pointer={m.statementReceipt} statement={m.text}/>} {m.memory&&<MemoryEvidence pointer={m.memory} answer={m.text}/>} {m.delivery&&<ChatDeliveryResult bundle={m.delivery}/>} {m.role==="assistant"&&m.status==="MODEL"&&m.supervisor&&<div data-testid="osa-supervisor-release" role="status" className="mt-3 rounded-lg border border-cyan/40 bg-cyan/5 p-2 text-[11px] text-cyan"><strong>Supervisor: {m.supervisor.decision==="RELEASED"?"PRZEPŁYW ZATWIERDZONY":"ODRZUCONO"}</strong><div className="mt-1">Sprawdzenie jawnych równań: {m.supervisor.content_verdict==="PASS"?"ZGODNE":m.supervisor.content_verdict==="FAIL"?"NIEZGODNE":"BRAK WERYFIKACJI"} · Próby: {m.supervisor.attempts.length} · Korekty: {m.supervisor.repair_count}</div><div className="mt-1 text-dim">Ten status nie potwierdza prawdziwości całej odpowiedzi.</div></div>} {m.role==="assistant"&&m.status==="MODEL"&&<div data-testid="osa-content-assurance" role="status" className="mt-3 rounded-lg border border-warn/40 bg-warn/10 p-2 text-[11px] text-warn"><strong>Treść: {m.contentAssurance?.verdict==="SUPPORTED"?"WSKAZANE TWIERDZENIA WSPARTE DOWODAMI":m.contentAssurance?.verdict==="CONTRADICTED"?"WYKRYTO SPRZECZNOŚĆ W DOWODACH":"NIEZWERYFIKOWANA"}</strong><div className="mt-1">{m.contentAssurance?.disclosure_pl||"Brak potwierdzenia weryfikacji treści. Odpowiedź jest wynikiem modelu."}</div><div className="mt-1 text-dim">APR: {m.audit?.execution_verdict==="VERIFIED"?"WYKONANIE ZWERYFIKOWANE":"WYKONANIE NIEPOTWIERDZONE"} · NeurOSA: {m.memoryAssurance?.state==="CONTEXT_USED"?"KONTEKST UŻYTY":m.memoryAssurance?.state==="UNAVAILABLE"?"NIEDOSTĘPNA":m.memoryAssurance?.state==="NO_CONTEXT"?"BEZ KONTEKSTU":"NIEPODŁĄCZONA / NIEPOTWIERDZONA"}</div></div>} {m.audit&&<button data-testid="osa-chat-audit-download" type="button" onClick={()=>downloadChatAudit(m.audit!)} className="mt-3 rounded border border-cyan/40 p-2 text-xs text-cyan">Pobierz bundle Brain + APR + treść</button>} {m.review&&<button type="button" onClick={()=>downloadChatReview(m.review!)} className="mt-3 rounded border border-warn/50 p-2 text-xs text-warn">Pobierz odrzuconą odpowiedź i dowody JSON</button>}
+          {current.messages.map(m=><article data-testid="osa-message" key={m.id} className={(m.role==="user"?"justify-end":"justify-start")+" osa-message-row mb-5 flex"}><div className="osa-message-block min-w-0 max-w-[min(92%,730px)]"><div className={(m.role==="user"?"osa-message-user bg-raise text-fg":"osa-message-assistant border border-line bg-panel")+" whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-[13px] leading-6"}><div className="mb-1 text-[10px] uppercase tracking-wide text-dim">{m.role==="user"?"Ty":m.status==="MODEL"?("ODPOWIEDŹ MODELU AI"+(m.providerModel?" · "+m.providerModel:"")):"Silnik OSA · "+statusText(m.status)}</div>{m.text}{m.jobKind&&!current.messages.some(x=>x.role==="assistant"&&x.executionId===m.executionId)&&<p role="status" className="mt-2 text-xs text-cyan">Misja {m.executionId} · status odczytywany z serwera. Możesz zamknąć kartę w trybie Durable.</p>}{m.memoryUnavailable&&<p role="status" className="mt-2 border-t border-warn/30 pt-2 text-xs text-warn">NeurOSA niedostępna. Odpowiedź modelu bez pamięci i bez dowodu NeurOSA.</p>}{m.remembered&&<p className="mt-2 text-xs text-cyan">Zapis Twojej wiadomości w NeurOSA został potwierdzony.</p>}{m.statementReceipt&&<MemoryStatementEvidence pointer={m.statementReceipt} statement={m.text}/>} {m.memory&&<MemoryEvidence pointer={m.memory} answer={m.text}/>} {m.delivery&&<ChatDeliveryResult bundle={m.delivery}/>} {m.role==="assistant"&&m.status==="MODEL"&&m.supervisor&&<div data-testid="osa-supervisor-release" role="status" className="mt-3 rounded-lg border border-cyan/40 bg-cyan/5 p-2 text-[11px] text-cyan"><strong>Supervisor: {m.supervisor.decision==="RELEASED"?"PRZEPŁYW ZATWIERDZONY":"ODRZUCONO"}</strong><div className="mt-1">Sprawdzenie jawnych równań: {m.supervisor.content_verdict==="PASS"?"ZGODNE":m.supervisor.content_verdict==="FAIL"?"NIEZGODNE":"BRAK WERYFIKACJI"} · Próby: {m.supervisor.attempts.length} · Korekty: {m.supervisor.repair_count}</div><div className="mt-1 text-dim">Ten status nie potwierdza prawdziwości całej odpowiedzi.</div></div>} {m.role==="assistant"&&m.status==="MODEL"&&<div data-testid="osa-content-assurance" role="status" className="mt-3 rounded-lg border border-warn/40 bg-warn/10 p-2 text-[11px] text-warn"><strong>Treść: {m.contentAssurance?.verdict==="SUPPORTED"?"WSKAZANE TWIERDZENIA WSPARTE DOWODAMI":m.contentAssurance?.verdict==="CONTRADICTED"?"WYKRYTO SPRZECZNOŚĆ W DOWODACH":"NIEZWERYFIKOWANA"}</strong><div className="mt-1">{m.contentAssurance?.disclosure_pl||"Brak potwierdzenia weryfikacji treści. Odpowiedź jest wynikiem modelu."}</div><div className="mt-1 text-dim">APR: {m.audit?.execution_verdict==="VERIFIED"?"WYKONANIE ZWERYFIKOWANE":"WYKONANIE NIEPOTWIERDZONE"} · NeurOSA: {m.memoryAssurance?.state==="CONTEXT_USED"?"KONTEKST UŻYTY":m.memoryAssurance?.state==="UNAVAILABLE"?"NIEDOSTĘPNA":m.memoryAssurance?.state==="NO_CONTEXT"?"BEZ KONTEKSTU":"NIEPODŁĄCZONA / NIEPOTWIERDZONA"}</div></div>} {m.audit&&<button data-testid="osa-chat-audit-download" type="button" onClick={()=>downloadChatAudit(m.audit!)} className="mt-3 rounded border border-cyan/40 p-2 text-xs text-cyan">Pobierz bundle Brain + APR + treść</button>} {m.review&&<button type="button" onClick={()=>downloadChatReview(m.review!)} className="mt-3 rounded border border-warn/50 p-2 text-xs text-warn">Pobierz odrzuconą odpowiedź i dowody JSON</button>}
               {m.anchorStatus&&<div role="status" className="mt-2 text-xs text-dim">Anchor: {m.anchorStatus}</div>}
               {m.trace&&<UnifiedLiveProgress trace={m.trace}
                 active={busy&&activeExecution.current?.executionId===m.executionId}
-                onCancel={()=>cancel()}/>}
+                onCancel={()=>cancel()}
+                receiptSteps={m.audit?[
+                  {phase:"Przyjęcie żądania",state:"OK"as const,detail:"execution_id: "+m.audit.execution_id},
+                  {phase:"APR weryfikacja",state:m.audit.execution_verdict==="VERIFIED"?"OK"as const:"FAILED"as const,detail:m.audit.execution_verdict},
+                  {phase:"Supervisor",state:m.audit.supervisor?.decision==="RELEASED"?"OK"as const:"FAILED"as const,detail:m.audit.supervisor?.decision||"BRAK"},
+                  {phase:"Dowody",state:m.audit.content_assurance?.verdict==="SUPPORTED"?"OK"as const:"PENDING"as const,detail:m.audit.content_assurance?.disclosure_pl||"UNKNOWN"},
+                ]:undefined}/>
               {m.executionId&&<div className="mt-2 break-all border-t border-white/10 pt-2 font-mono text-[9px] text-dim">{m.executionId}</div>}</div><div className={"osa-message-actions "+(m.role==="user"?"justify-end":"justify-start")}><button type="button" data-testid="osa-copy-message" aria-label={m.role==="user"?"Kopiuj pytanie":"Kopiuj odpowiedź"} onClick={()=>void copyMessage(m)} className="osa-copy-button focus-ring"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>{copyResult?.id===m.id&&copyResult.ok?"Skopiowano":"Kopiuj"}</span></button>{copyResult?.id===m.id&&!copyResult.ok&&<span role="status" className="osa-copy-error">Nie udało się skopiować. Zaznacz tekst ręcznie.</span>}</div>{copyResult?.id===m.id&&copyResult.ok&&<span role="status" className="sr-only">Skopiowano całą treść wiadomości.</span>}</div></article>)}
           {busy&&<div role="status" className="text-xs text-dim">Silnik OSA · trwa wykonywanie żądania...</div>}<div ref={bottom}/></div></div>}
       {error&&<div role="alert" data-testid="osa-chat-notice" className="mx-3 mb-2 rounded-lg border border-warn/40 bg-warn/10 p-3 text-[11px] text-warn">{error}<button className="ml-2 underline" onClick={()=>setError("")}>Zamknij</button></div>}
@@ -534,12 +596,12 @@ export default function JeversonChat() {
       <div className="osa-chat-compose shrink-0 px-3 py-3 sm:border-t sm:border-line sm:bg-ink sm:px-6"><form onSubmit={e=>void submit(e)} className="mx-auto max-w-[820px] rounded-2xl border border-line2 bg-panel p-3 focus-within:border-cyan/50">
         <div className={"osa-compose-settings "+(mobileOptions?"is-open":"")}><div className="osa-compose-modes mb-2 flex flex-wrap items-center gap-2 text-xs"><button type="button" aria-pressed={!artifactMode} disabled={busy} onClick={()=>setArtifactMode(false)} className="rounded border border-line px-3 py-2">Rozmowa</button><button type="button" aria-pressed={artifactMode} disabled={busy} onClick={()=>setArtifactMode(true)} className="rounded border border-cyan/40 px-3 py-2 text-cyan">Utwórz artefakt</button>{artifactMode&&<label>Format <select aria-label="Format artefaktu" disabled={busy} value={artifactKind} onChange={e=>setArtifactKind(e.target.value)} className="rounded border border-line bg-panel p-1"><option value="webapp">Aplikacja HTML</option><option value="document">Dokument Markdown</option></select></label>}</div>
         {artifactMode&&<p className="osa-compose-hint mb-2 text-[10px] text-dim">Prompt → model → przebieg agentów → artefakt + bundle + evidence + replay. Bez automatycznego wdrożenia.</p>}
-        <div className="osa-compose-memory mb-2 flex flex-wrap items-center gap-3 text-[11px] text-dim">{memoryState.error || <MemoryStatusLine status={memoryState.status}/>}<button type="button" className="underline" onClick={()=>{void memoryState.refresh();void api<ModelStatus>("/nvidia/status").then(setModelStatus).catch(()=>setModelStatus(null));}}>Odśwież stan</button><label className="flex items-center gap-1"><input type="checkbox" checked={remember} disabled={memoryState.status?.state!=="AVAILABLE"||busy} onChange={e=>setRemember(e.target.checked)}/>Zapamiętaj moją wiadomość</label></div>
-        <div className="osa-chat-model-row flex flex-wrap items-center gap-2 border-t border-line pt-2"><label className="text-[10px] text-dim">Model <select aria-label="Wybierz model" value={current.model} onChange={e=>selectModel(e.target.value as ModelId)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg"><option value="auto">Automatycznie</option><option value="nvidia">NVIDIA</option><option value="openrouter" disabled>OpenRouter · brak klucza</option></select></label><button type="button" onClick={()=>void trace()} disabled={busy} className="rounded border border-line p-2 text-[10px] text-cyan disabled:opacity-50">ŚLEDZENIE OSA</button><span className="ml-auto hidden text-[10px] text-dim sm:inline">BEZ PŁATNYCH WYWOŁAŃ</span></div></div>
+        <div className="osa-compose-memory mb-2 flex flex-wrap items-center gap-3 text-[11px] text-dim">{memoryState.error || <MemoryStatusLine status={memoryState.status}/>}<button type="button" className="underline" onClick={()=>{void memoryState.refresh();void api<ModelStatus>("/nvidia/status").then(setModelStatus).catch(()=>setModelStatus(null));void api<ModelsStatus>("/nvidia/models/status").then(setModelsStatus).catch(()=>setModelsStatus(null));}}>Odśwież stan</button><label className="flex items-center gap-1"><input type="checkbox" checked={remember} disabled={memoryState.status?.state!=="AVAILABLE"||busy} onChange={e=>setRemember(e.target.checked)}/>Zapamiętaj moją wiadomość</label></div>
+        <div className="osa-chat-model-row flex flex-wrap items-center gap-2 border-t border-line pt-2"><label className="text-[10px] text-dim">Dostawca <select aria-label="Wybierz dostawcę modelu" value={current.model} onChange={e=>selectModel(e.target.value as ModelId)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg"><option value="auto">Automatycznie</option><option value="nvidia" disabled={!modelsStatus?.nvidia?.configured}>{modelsStatus?.nvidia?.configured?"NVIDIA":"NVIDIA · brak klucza"}</option><option value="openrouter" disabled={!modelsStatus?.openrouter?.configured}>{modelsStatus?.openrouter?.configured?"OpenRouter":"OpenRouter · brak klucza"}</option></select></label>{current.model==="openrouter"&&modelsStatus?.openrouter?.models?.length?<label className="text-[10px] text-dim">Model OR <select aria-label="Wybierz model OpenRouter" value={openRouterModel||modelsStatus.openrouter.model||modelsStatus.openrouter.models[0]} onChange={e=>setOpenRouterModel(e.target.value)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg">{modelsStatus.openrouter.models.map(m=><option key={m} value={m}>{m.includes("hermes")?"Hermes · "+m:m}</option>)}</select></label>:null}<button type="button" onClick={()=>void trace()} disabled={busy} className="rounded border border-line p-2 text-[10px] text-cyan disabled:opacity-50">ŚLEDZENIE OSA</button><span className="ml-auto hidden text-[10px] text-dim sm:inline">{current.model==="openrouter"?"PŁATNE WYWOŁANIA OPENROUTER":modelsStatus?.nvidia?.configured?"BEZ PŁATNYCH WYWOŁAŃ (NVIDIA)":"PŁATNE WYWOŁANIA OPENROUTER"}</span></div></div>
         {artifactMode&&<p className="osa-compose-active mb-2 text-xs text-cyan">Tryb: tworzenie artefaktu · {artifactKind==="webapp"?"Aplikacja HTML":"Dokument Markdown"}</p>}
         <textarea aria-label="Wiadomość do OSA" data-testid="osa-composer" placeholder={"Wiadomość do "+agent.name+"..."} rows={2} maxLength={20000} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={key} className="block max-h-[160px] min-h-[52px] w-full resize-y bg-transparent text-sm outline-none placeholder:text-dim"/>
         <div className="osa-compose-actions flex items-center gap-2 pt-2"><button type="button" aria-label="Opcje czatu" aria-expanded={mobileOptions} onClick={()=>setMobileOptions(!mobileOptions)} className="osa-options-button focus-ring inline-flex h-10 w-10 items-center justify-center rounded-full border border-line2 text-xl md:hidden">{mobileOptions?"×":"+"}</button><span className="text-xs text-dim md:hidden">{artifactMode?"Artefakt":"Wiadomość"}</span>{busy?<button type="button" onClick={()=>cancel()} className="ml-auto shrink-0 rounded-lg border border-line px-3 py-2 text-xs text-warn">Przerwij</button>:<button data-testid="osa-send" disabled={!draft.trim()||!cacheReady} className="ml-auto shrink-0 rounded-lg bg-cyan px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">Wyślij ↑</button>}</div>
-      </form><p className="mx-auto mt-2 max-w-[820px] text-center text-[10px] text-dim">{!modelStatus?"Stan połączenia z modelem nie został potwierdzony.":modelStatus.configured?"Odpowiedzi AI pochodzą z NVIDIA i nie oznaczają wykonania narzędzi ani zweryfikowanego dowodu.":"Model AI nie jest połączony w tym środowisku. Narzędzia i dowody działają osobno."}</p></div>
+      </form><p className="mx-auto mt-2 max-w-[820px] text-center text-[10px] text-dim">{!modelsStatus?"Stan połączenia z modelem nie został potwierdzony.":modelsStatus.available?(modelsStatus.nvidia?.configured?"Odpowiedzi AI pochodzą z NVIDIA i nie oznaczają wykonania narzędzi ani zweryfikowanego dowodu.":"Odpowiedzi AI pochodzą z OpenRouter (płatne) i nie oznaczają wykonania narzędzi ani zweryfikowanego dowodu."):"Żaden model AI nie jest połączony w tym środowisku. Narzędzia i dowody działają osobno."}</p></div>
     </div>
   </section>;
 }
