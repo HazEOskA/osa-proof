@@ -17,7 +17,7 @@ import {
 } from "../../contracts/src";
 import { EventStore, MemoryEventStore } from "../../events/src";
 import { EvidenceCollector } from "../../evidence/src";
-import { bindingFor, DeterministicProofVerifier, digest } from "../../proof-core/src";
+import { bindingFor, DeterministicProofVerifier, digest, ReceiptSigner } from "../../proof-core/src";
 import { getLinearExecutionOrder, validateMissionAgainstGraph, validateTeamGraph } from "../../team-graph/src";
 
 function stableHash(value: string): string {
@@ -68,6 +68,8 @@ export interface RuntimeOptions {
   trustedNoExternalFacts?: boolean;
   /** Host-only: leave all attribution observations, but do not make heuristic prose matches execution failures. */
   trustedClaimEnforcement?: ClaimEnforcement;
+  /** Trusted host only: Ed25519 receipt signer from env/secure vault. Omitted = signature UNAVAILABLE. */
+  receiptSigner?: ReceiptSigner;
 }
 
 export class OsaRuntime {
@@ -79,6 +81,7 @@ export class OsaRuntime {
   private readonly missionPlan?: MissionPlan;
   private readonly attributionMode: ClaimAttributionMode;
   private readonly claimEnforcement: ClaimEnforcement;
+  private readonly receiptSigner?: ReceiptSigner;
 
   constructor(private readonly registry: ExecutorRegistry, options: RuntimeOptions = {}) {
     this.eventStore = options.eventStore ?? new MemoryEventStore();
@@ -89,6 +92,7 @@ export class OsaRuntime {
     this.missionPlan = structuredClone(options.missionPlan);
     this.attributionMode = options.trustedNoExternalFacts === true ? "CONTROL_PLANE_NO_EXTERNAL_FACTS" : "DEFAULT_ON";
     this.claimEnforcement=options.trustedClaimEnforcement==="REPORT_ONLY"?"REPORT_ONLY":"ENFORCE";
+    this.receiptSigner = options.receiptSigner;
   }
 
   static createRunId(graph: TeamGraph, mission: Mission): string {
@@ -243,6 +247,7 @@ export class OsaRuntime {
       runtime_failure: runtimeFailure,
       final_output: currentInput,
       created_at: this.clock().toISOString(),
+      receipt_signer: this.receiptSigner,
     });
 
     for (const claim of proof.claim_attribution ?? []) {

@@ -36,6 +36,9 @@ export function verifyMissionExecution(
     graph, mission, run_id: run.run_id, execution_id: run.execution_id,
     evidence: run.evidence, tool_calls: run.tool_calls, attribution_mode: expectedMode,
     claim_enforcement:expectedEnforcement, final_output: run.final_output, runtime_failure: run.proof.runtime_failure, created_at: run.proof.created_at,
+    ...(run.proof.signature_status === "SIGNED" && run.proof.signature_key_id && run.proof.signature_public_key_pem
+      ? { receipt_signature_identity: { key_id: run.proof.signature_key_id, public_key_pem: run.proof.signature_public_key_pem } }
+      : {}),
   });
   if (!integrity.ok || digest(binding) !== digest(run.proof.binding) ||
       expected.proof.receipt_sha256 !== run.proof.receipt_sha256 || run.verdict !== run.proof.verdict) {

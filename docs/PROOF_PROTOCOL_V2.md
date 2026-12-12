@@ -70,6 +70,20 @@ The sealed body commits to: binding, verdict, requirement verdicts, runtime fail
 
 `verifyProofReceipt({ receipt, evidence, observations, final_output, tool_calls })` checks digests and, when tool references exist, the consistency of ToolCallRecord entries and the tool-call root. It does not independently attest external data provenance.
 
+**2026-12-12 extension — receipt signing and anchor status:** when the trusted host
+configures `OSA_RECEIPT_SIGNING_PRIVATE_KEY_PEM` (env/secure vault only), the sealed
+receipt carries `signature_status: SIGNED`, the signer `signature_key_id` and public
+key in the body, plus a detached Ed25519 `signature` over `osa.receipt_provenance.v1`
+(receipt_sha256 + binding), excluded from `receipt_sha256`. Without a key the status
+stays `UNAVAILABLE`; an invalid key fails closed. The embedded public key is
+self-asserted — trust requires pinning it externally (`verifyTrustedReceiptProvenance`).
+Every receipt carries `anchor_status: NOT_ANCHORED` at seal time; `ANCHORED` is set
+only by `attachReceiptAnchor` with a Solana Devnet record bound to `receipt_sha256`
+(tx, slot, program). On-chain truth is verified by the chain verifier, not by the
+receipt alone. Deterministic APR validators (`sha256Tool`, `uuidTool`,
+`validateSha256Claim`, `validateUuidClaim`) compute hash/UUID values by tool;
+model-generated hashes or UUIDs are never evidence.
+
 ## Not covered by V2
 
 - `status` values remain executor claims; V2 binds them and makes them tamper-evident,
@@ -77,5 +91,5 @@ The sealed body commits to: binding, verdict, requirement verdicts, runtime fail
 - Runtime events are correlated by `execution_id` and carry `evidence_sha256`, but are not
   hash-chained.
 - Supported external claims are modeled as `ClaimAttribution`; classification is not exhaustive across arbitrary statements or dynamic code.
-- V2 itself does not enforce network egress or sandboxing (`NOT_ENFORCED`) and its own signature remains `UNAVAILABLE`. The signed ActionReceipt is a separate artifact. Hash integrity alone does not establish origin.
+- V2 itself does not enforce network egress or sandboxing (`NOT_ENFORCED`). Its receipt signature is `SIGNED` only when a host key is configured, otherwise `UNAVAILABLE`. Hash integrity alone does not establish origin.
 - A claim that an API integration was completed requires separate deployment and execution evidence; HTTP 200 alone is insufficient.
