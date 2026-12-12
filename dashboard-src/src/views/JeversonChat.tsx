@@ -23,7 +23,6 @@ type Session = { id:string; title:string; agent:AgentId; model:ModelId; updated:
 type Bundle = { status:string; execution_id:string; team:TeamGraph; mission:Mission; run:Run };
 type Trace = Bundle & { task_status:string; proof_verdict:string; steps:Array<{resource:string;method:string;source:string;http_status:null;status:string}> };
 type StatusInfo = { mode?:string; auth_mode?:string; persistence?:string };
-type ModelStatus = { configured:boolean; provider:string; model:string };
 type ModelsStatus = {
   nvidia: { configured: boolean; model: string | null };
   openrouter: { configured: boolean; model: string | null; models: string[] };
@@ -129,7 +128,6 @@ export default function JeversonChat() {
   const historyWrites=useRef<Promise<void>>(Promise.resolve());
   const historyWriteVersion=useRef(0);
   const [status,setStatus] = useState<StatusInfo|null>(null);
-  const [modelStatus,setModelStatus] = useState<ModelStatus|null>(null);
   const [modelsStatus,setModelsStatus] = useState<ModelsStatus|null>(null);
   const [openRouterModel,setOpenRouterModel] = useState<string>("");
   const [modelReplied,setModelReplied] = useState(false);
@@ -279,7 +277,7 @@ export default function JeversonChat() {
     return()=>{alive=false;clearInterval(timer);};
   },[cacheReady,durable,sessions]);
   useEffect(()=>{void api<StatusInfo>("/build/status").then(setStatus).catch(()=>setStatus(null));
-    void api<ModelStatus>("/nvidia/status").then(setModelStatus).catch(()=>setModelStatus(null));
+    void api<ModelsStatus>("/models/status").then(setModelsStatus).catch(()=>setModelsStatus(null));
     void api<ModelsStatus>("/nvidia/models/status").then((status)=>{
       setModelsStatus(status);
       if(!openRouterModel && status.openrouter?.model) setOpenRouterModel(status.openrouter.model);
@@ -580,13 +578,8 @@ export default function JeversonChat() {
               {m.anchorStatus&&<div role="status" className="mt-2 text-xs text-dim">Anchor: {m.anchorStatus}</div>}
               {m.trace&&<UnifiedLiveProgress trace={m.trace}
                 active={busy&&activeExecution.current?.executionId===m.executionId}
-                onCancel={()=>cancel()}
-                receiptSteps={m.audit?[
-                  {phase:"Przyjęcie żądania",state:"OK"as const,detail:"execution_id: "+m.audit.execution_id},
-                  {phase:"APR weryfikacja",state:m.audit.execution_verdict==="VERIFIED"?"OK"as const:"FAILED"as const,detail:m.audit.execution_verdict},
-                  {phase:"Supervisor",state:m.audit.supervisor?.decision==="RELEASED"?"OK"as const:"FAILED"as const,detail:m.audit.supervisor?.decision||"BRAK"},
-                  {phase:"Dowody",state:m.audit.content_assurance?.verdict==="SUPPORTED"?"OK"as const:"PENDING"as const,detail:m.audit.content_assurance?.disclosure_pl||"UNKNOWN"},
-                ]:undefined}/>
+                onCancel={()=>cancel()}/>
+              }
               {m.executionId&&<div className="mt-2 break-all border-t border-white/10 pt-2 font-mono text-[9px] text-dim">{m.executionId}</div>}</div><div className={"osa-message-actions "+(m.role==="user"?"justify-end":"justify-start")}><button type="button" data-testid="osa-copy-message" aria-label={m.role==="user"?"Kopiuj pytanie":"Kopiuj odpowiedź"} onClick={()=>void copyMessage(m)} className="osa-copy-button focus-ring"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>{copyResult?.id===m.id&&copyResult.ok?"Skopiowano":"Kopiuj"}</span></button>{copyResult?.id===m.id&&!copyResult.ok&&<span role="status" className="osa-copy-error">Nie udało się skopiować. Zaznacz tekst ręcznie.</span>}</div>{copyResult?.id===m.id&&copyResult.ok&&<span role="status" className="sr-only">Skopiowano całą treść wiadomości.</span>}</div></article>)}
           {busy&&<div role="status" className="text-xs text-dim">Silnik OSA · trwa wykonywanie żądania...</div>}<div ref={bottom}/></div></div>}
       {error&&<div role="alert" data-testid="osa-chat-notice" className="mx-3 mb-2 rounded-lg border border-warn/40 bg-warn/10 p-3 text-[11px] text-warn">{error}<button className="ml-2 underline" onClick={()=>setError("")}>Zamknij</button></div>}
@@ -596,7 +589,7 @@ export default function JeversonChat() {
       <div className="osa-chat-compose shrink-0 px-3 py-3 sm:border-t sm:border-line sm:bg-ink sm:px-6"><form onSubmit={e=>void submit(e)} className="mx-auto max-w-[820px] rounded-2xl border border-line2 bg-panel p-3 focus-within:border-cyan/50">
         <div className={"osa-compose-settings "+(mobileOptions?"is-open":"")}><div className="osa-compose-modes mb-2 flex flex-wrap items-center gap-2 text-xs"><button type="button" aria-pressed={!artifactMode} disabled={busy} onClick={()=>setArtifactMode(false)} className="rounded border border-line px-3 py-2">Rozmowa</button><button type="button" aria-pressed={artifactMode} disabled={busy} onClick={()=>setArtifactMode(true)} className="rounded border border-cyan/40 px-3 py-2 text-cyan">Utwórz artefakt</button>{artifactMode&&<label>Format <select aria-label="Format artefaktu" disabled={busy} value={artifactKind} onChange={e=>setArtifactKind(e.target.value)} className="rounded border border-line bg-panel p-1"><option value="webapp">Aplikacja HTML</option><option value="document">Dokument Markdown</option></select></label>}</div>
         {artifactMode&&<p className="osa-compose-hint mb-2 text-[10px] text-dim">Prompt → model → przebieg agentów → artefakt + bundle + evidence + replay. Bez automatycznego wdrożenia.</p>}
-        <div className="osa-compose-memory mb-2 flex flex-wrap items-center gap-3 text-[11px] text-dim">{memoryState.error || <MemoryStatusLine status={memoryState.status}/>}<button type="button" className="underline" onClick={()=>{void memoryState.refresh();void api<ModelStatus>("/nvidia/status").then(setModelStatus).catch(()=>setModelStatus(null));void api<ModelsStatus>("/nvidia/models/status").then(setModelsStatus).catch(()=>setModelsStatus(null));}}>Odśwież stan</button><label className="flex items-center gap-1"><input type="checkbox" checked={remember} disabled={memoryState.status?.state!=="AVAILABLE"||busy} onChange={e=>setRemember(e.target.checked)}/>Zapamiętaj moją wiadomość</label></div>
+        <div className="osa-compose-memory mb-2 flex flex-wrap items-center gap-3 text-[11px] text-dim">{memoryState.error || <MemoryStatusLine status={memoryState.status}/>}<button type="button" className="underline" onClick={()=>{void memoryState.refresh();void api<ModelsStatus>("/models/status").then(setModelsStatus).catch(()=>setModelsStatus(null));void api<ModelsStatus>("/models/status").then(setModelsStatus).catch(()=>setModelsStatus(null));}}>Odśwież stan</button><label className="flex items-center gap-1"><input type="checkbox" checked={remember} disabled={memoryState.status?.state!=="AVAILABLE"||busy} onChange={e=>setRemember(e.target.checked)}/>Zapamiętaj moją wiadomość</label></div>
         <div className="osa-chat-model-row flex flex-wrap items-center gap-2 border-t border-line pt-2"><label className="text-[10px] text-dim">Dostawca <select aria-label="Wybierz dostawcę modelu" value={current.model} onChange={e=>selectModel(e.target.value as ModelId)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg"><option value="auto">Automatycznie</option><option value="nvidia" disabled={!modelsStatus?.nvidia?.configured}>{modelsStatus?.nvidia?.configured?"NVIDIA":"NVIDIA · brak klucza"}</option><option value="openrouter" disabled={!modelsStatus?.openrouter?.configured}>{modelsStatus?.openrouter?.configured?"OpenRouter":"OpenRouter · brak klucza"}</option></select></label>{current.model==="openrouter"&&modelsStatus?.openrouter?.models?.length?<label className="text-[10px] text-dim">Model OR <select aria-label="Wybierz model OpenRouter" value={openRouterModel||modelsStatus.openrouter.model||modelsStatus.openrouter.models[0]} onChange={e=>setOpenRouterModel(e.target.value)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg">{modelsStatus.openrouter.models.map(m=><option key={m} value={m}>{m.includes("hermes")?"Hermes · "+m:m}</option>)}</select></label>:null}<button type="button" onClick={()=>void trace()} disabled={busy} className="rounded border border-line p-2 text-[10px] text-cyan disabled:opacity-50">ŚLEDZENIE OSA</button><span className="ml-auto hidden text-[10px] text-dim sm:inline">{current.model==="openrouter"?"PŁATNE WYWOŁANIA OPENROUTER":modelsStatus?.nvidia?.configured?"BEZ PŁATNYCH WYWOŁAŃ (NVIDIA)":"PŁATNE WYWOŁANIA OPENROUTER"}</span></div></div>
         {artifactMode&&<p className="osa-compose-active mb-2 text-xs text-cyan">Tryb: tworzenie artefaktu · {artifactKind==="webapp"?"Aplikacja HTML":"Dokument Markdown"}</p>}
         <textarea aria-label="Wiadomość do OSA" data-testid="osa-composer" placeholder={"Wiadomość do "+agent.name+"..."} rows={2} maxLength={20000} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={key} className="block max-h-[160px] min-h-[52px] w-full resize-y bg-transparent text-sm outline-none placeholder:text-dim"/>
@@ -605,3 +598,4 @@ export default function JeversonChat() {
     </div>
   </section>;
 }
+

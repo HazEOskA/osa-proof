@@ -20,7 +20,6 @@ export default function UnifiedLiveProgress({
 }:{
   trace:LiveTrace;active:boolean;onCancel?:()=>void;receiptSteps?:ReceiptStep[];
 }) {
-  const verdict=trace.state==="COMPLETED"?"ZAKOŃCZONO":trace.state==="FAILED"||trace.state==="CANCEL_UNCONFIRMED"?"BŁĄD":"TRWA";
   return <section data-testid="osa-unified-live-trace" aria-label="Przebieg wykonania OSA na żywo"
     className="mt-3 max-h-80 overflow-auto rounded-xl border border-cyan/30 bg-[#080d17] p-3 text-xs">
     <div className="flex flex-wrap items-center justify-between gap-2">
