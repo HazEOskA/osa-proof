@@ -87,10 +87,27 @@ const AGENTS: Array<{id:AgentId;name:string;purpose:string;state:string;icon:str
 const id = () => crypto.randomUUID();
 const stamp = () => new Date().toISOString();
 const empty = (selected:AgentId="jeverson"):Session => ({id:id(),title:"Nowa rozmowa",agent:selected,model:"auto",updated:stamp(),messages:[]});
+function seedFromMissions(): Session[] {
+  return SAMPLE_MISSIONS.slice(0, 3).map(m => ({
+    id: m.mission_id,
+    title: m.title,
+    agent: "research" as AgentId,
+    model: "auto" as ModelId,
+    updated: stamp(),
+    messages: [{
+      id: m.mission_id + "-msg",
+      role: "assistant" as const,
+      text: m.objective + " · " + m.notes,
+      at: stamp(),
+      status: "MODEL" as const,
+    }],
+  }));
+}
+
 function restore():Session[] {
   try {
     const value:unknown = JSON.parse(localStorage.getItem(KEY)||"null");
-    if (!Array.isArray(value)) return [empty()];
+    if (!Array.isArray(value)) return seedFromMissions();
     const valid:Session[] = [];
     for (const item of value.slice(0,50)) {
       if (!item || typeof item.id!=="string" || typeof item.title!=="string" || !Array.isArray(item.messages) ||
@@ -98,8 +115,8 @@ function restore():Session[] {
       const messages:Msg[] = item.messages.filter((m:Msg)=>m && typeof m.id==="string" && typeof m.text==="string" && ["user","assistant"].includes(m.role)).slice(-100).map((m:Msg)=>({...m}));
       valid.push({id:item.id,title:item.title.slice(0,100),agent:item.agent,model:item.model as ModelId,updated:item.updated,messages});
     }
-    return valid.length?valid:[empty()];
-  } catch { return [empty()]; }
+    return valid.length?valid:seedFromMissions();
+  } catch { return seedFromMissions(); }
 }
 const command = (text:string) => selectExplicitToolCommand(text)!==null;
 class ChatApiError extends Error {
