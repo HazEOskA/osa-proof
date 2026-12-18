@@ -27,16 +27,21 @@ export async function executeDurableJob(job:DurableJob,root:string,options:Durab
   const input=job.input;
   const sandbox=input.kind==="artifact"&&input.artifact_target==="sandbox";
   if(sandbox&&!durableLocalSandboxConfigured(options.env??process.env))throw new DurableWorkerBlocked("DURABLE_SANDBOX_NOT_CONFIGURED");
-  const env: NodeJS.ProcessEnv = {...(options.env??process.env),OSA_ZERO_COST_ONLY:"true"};
-  const localModel = env.OSA_LOCAL_MODEL_PROVIDER === "ollama";
-  // The durable host uses its loopback Ollama instance, with no paid fallback.
-  if(!options.model&&(input.kind==="model"||!options.generate)&&
-    (!localModel || !durableLocalSandboxConfigured(env)))
+  // Sandbox mode has its own local-only contract. Never send a local-only
+  // artifact request to NVIDIA; a local generator must be wired separately.
+  if(sandbox&&!options.generate)
+    throw new DurableWorkerBlocked("DURABLE_LOCAL_MODEL_ADAPTER_UNAVAILABLE");
+  const localModel=(options.env??process.env).OSA_LOCAL_MODEL_PROVIDER==="ollama";
+  // A host explicitly configured for loopback Ollama stays local-only with no
+  // paid fallback; if that local setup is incomplete, fail closed as before.
+  if(localModel&&!options.model&&(input.kind==="model"||!options.generate)&&
+    !durableLocalSandboxConfigured(options.env??process.env))
     throw new DurableWorkerBlocked("DURABLE_ZERO_COST_MODEL_UNCONFIRMED");
   const model=options.model??nvidiaComplete;
-  // Use the existing mesh with the one provider whose cost policy this worker
-  // can currently enforce. Additional targets need an independently verified
-  // free-cost policy and adapter; no fallback to a paid/unknown target.
+  // External model execution is authorized independently of local sandbox costs.
+  // The operator permits provider charges for normal durable model/artifact jobs;
+  // sandbox and explicit local-Ollama execution stay zero-cost/local-only.
+  const env:NodeJS.ProcessEnv={...(options.env??process.env),OSA_ZERO_COST_ONLY:(sandbox||localModel)?"true":"false"};
   async function complete(prompt:string,context:Parameters<typeof nvidiaComplete>[3]) {
     let answer:Awaited<ReturnType<typeof nvidiaComplete>>|undefined;
     const target:ModelProvider={id:localModel?"Ollama":"NVIDIA",model:nvidiaStatus(env).model,complete:async()=>{
