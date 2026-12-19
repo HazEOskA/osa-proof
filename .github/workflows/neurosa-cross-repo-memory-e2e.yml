@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: HazEOskA/neurosa-human-brain
-          ref: b565cd18c316cd0afae33aa51d7b4c4a3338a874
+          ref: 99512258a66af3e8fbf146d3848c53f7cbebb4f6
           persist-credentials: false
           path: neurosa-local
       - uses: actions/setup-node@v7
