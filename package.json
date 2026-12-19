@@ -27,7 +27,7 @@
     "start:durable-bridge": "node dist/apps/worker/src/durable-bridge.js"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "typescript": "^5.8.3"
   },
   "dependencies": {
