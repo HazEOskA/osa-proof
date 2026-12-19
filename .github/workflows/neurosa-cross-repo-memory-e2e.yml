@@ -3,7 +3,7 @@ name: OSA Proof × NeurOSA — REAL local memory E2E
 on:
   push:
     branches:
-      - integration/osa-proof-mainline-consolidation-20261028
+      - main
   pull_request:
     branches:
       - main
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   cross-repo-memory:
-    name: OSA MemoryService → local NeurOSA → sourced recall → model contract
+    name: Authenticated OSA → NeurOSA SQLite → real native proof → restart
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: HazEOskA/neurosa-human-brain
-          ref: 12f86d82a60d0aa398686d7b3c8c68e5e63220f1
+          ref: a083afafcc9ca43c65758aa5bad9b65c6329b131
           persist-credentials: false
           path: neurosa-local
       - uses: actions/setup-node@v7
@@ -36,35 +36,25 @@ jobs:
         run: |
           npm install --global pnpm@11.7.0
           cd neurosa-local && pnpm install --frozen-lockfile
-          cd ../osa-proof && npm ci --ignore-scripts && npm run build
-      - name: Start isolated, ephemeral Brain API and run real HTTP bridge
+          cd ../osa-proof && npm ci --ignore-scripts && npm test
+      - name: Test isolated processes, SQLite restart and negative controls
         shell: bash
         env:
-          NEUROSA_E2E_BASE_URL: http://127.0.0.1:8644
-          NEUROSA_E2E_TOKEN: OSA_NEUROSA_LOCAL_E2E_TOKEN_20261028_0123456789
+          NEUROSA_SOURCE_DIR: ${{ github.workspace }}/neurosa-local
+          NEUROSA_E2E_EVIDENCE_DIR: ${{ runner.temp }}/osa-neurosa-evidence
         run: |
           set -euo pipefail
-          export NEUROSA_API_TOKEN="$NEUROSA_E2E_TOKEN"
-          export NEUROSA_API_PORT=8644
-          export NEUROSA_API_HOST=127.0.0.1
-          export NEUROSA_DATABASE_PATH="$RUNNER_TEMP/osa-neurosa-e2e.db"
-          cd neurosa-local
-          pnpm brain:api > "$RUNNER_TEMP/osa-brain-api.log" 2>&1 &
-          brain_pid=$!
-          trap 'kill "$brain_pid" 2>/dev/null || true' EXIT
-          ready=0
-          for i in $(seq 1 45); do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $NEUROSA_E2E_TOKEN" "$NEUROSA_E2E_BASE_URL/api/v1/brain/status" || true)
-            if [ "$code" = "200" ]; then ready=1; break; fi
-            sleep 1
-          done
-          if [ "$ready" != "1" ]; then
-            echo "LOCAL_NEUROSA_NOT_READY"
-            tail -30 "$RUNNER_TEMP/osa-brain-api.log"
-            exit 1
-          fi
-          cd ../osa-proof
-          node scripts/test-neurosa-cross-repo-memory-e2e.cjs
+          cd osa-proof
+          node scripts/test-neurosa-cross-repo-memory-e2e.cjs | tee "$RUNNER_TEMP/osa-neurosa-e2e.log"
+      - name: Preserve synthetic proof receipts and result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: osa-neurosa-memory-proof
+          path: |
+            ${{ runner.temp }}/osa-neurosa-evidence
+            ${{ runner.temp }}/osa-neurosa-e2e.log
+          if-no-files-found: warn
       - name: Confirm no repo changes
         run: |
           git -C osa-proof diff --exit-code

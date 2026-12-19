@@ -30,8 +30,10 @@ export default function AccountControl() {
   };
   const owner=identity?.roles?.includes("owner")||identity?.roles?.includes("operator");
   const protectedPreview=identity?.provider==="vercel-preview";
+  const localOperator=identity?.provider==="local-operator";
   return <div className="relative z-30 flex shrink-0 items-center gap-2">
-    {protectedPreview ? <span className="mono max-w-[165px] truncate rounded border border-line2 px-2 py-2 text-[10px] text-cyan"
+    {localOperator ? <span className="mono max-w-[165px] truncate rounded border border-line2 px-2 py-2 text-[10px] text-cyan"
+      title="Prywatna sesja lokalnego operatora. Zatrzymaj osobny profil Ctrl+C, aby zamknąć dostęp.">Operator lokalny</span> : protectedPreview ? <span className="mono max-w-[165px] truncate rounded border border-line2 px-2 py-2 text-[10px] text-cyan"
       title="Operator chronionego Preview jest uwierzytelniany przez Vercel, nie przez OAuth; nie ma tutaj sesji OAuth do wylogowania.">
       Operator Preview
     </span> : identity?<>

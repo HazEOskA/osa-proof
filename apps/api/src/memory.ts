@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { BrainMemory, BrainMemoryContext, BrainScope, MemoryWriteReceipt, SessionRecord, WritableBrainMemory } from "../../../packages/contracts/src";
+import type { BrainMemory, BrainMemoryContext, BrainRecallOptions, BrainScope, MemoryWriteReceipt, SessionRecord, WritableBrainMemory } from "../../../packages/contracts/src";
 import { sealMemoryEvent, verifyMemoryContext } from "../../../packages/brain/src/memory";
 import { BrainPlanningError } from "../../../packages/brain/src/plan";
 import { canonicalJson, digest } from "../../../packages/proof-core/src/canonical";
@@ -12,7 +12,7 @@ export class MemoryAccessError extends Error {
 // may populate project_ids; accepting a project supplied by the browser is unsafe.
 export function requireMemoryIdentity(memory: BrainMemory, session?: SessionRecord): void {
   const identity = session?.identity;
-  if (!identity || identity.verified !== true || !["github", "google", "microsoft", "vercel-preview"].includes(identity.provider) ||
+  if (!identity || identity.verified !== true || !["github", "google", "microsoft", "vercel-preview", "local-operator"].includes(identity.provider) ||
       !identity.subject || !identity.identity_id || !(Date.parse(session!.expires_at) > Date.now()))
     throw new MemoryAccessError(401, "MEMORY_IDENTITY_REQUIRED", "Pamięć wymaga potwierdzonej tożsamości. Konto developerskie nie daje dostępu.");
   if (!memory.binding || identity.organization_id !== memory.binding.organization_id ||
@@ -60,9 +60,9 @@ export class MemoryService {
       data: { subject: session.identity.subject, text } });
     return writable(this.adapter!).observe(event);
   }
-  async recall(session: SessionRecord, conversationId: string, prompt: string): Promise<BrainMemoryContext> {
+  async recall(session: SessionRecord, conversationId: string, prompt: string, options?: BrainRecallOptions): Promise<BrainMemoryContext> {
     const scope = this.scope(session, `chat_${conversationId}`);
-    const context = await this.adapter!.recall(scope, prompt, 12000);
+    const context = await this.adapter!.recall(scope, prompt, 12000, options);
     verifyMemoryContext(context);
     if (digest(context.scope) !== digest(scope) || context.text.length > 12000 || Buffer.byteLength(canonicalJson(context)) > 65536)
       throw new MemoryAccessError(502, "MEMORY_CONTEXT_REJECTED", "Odrzucono nieprawidłowy lub zbyt duży kontekst pamięci.");
@@ -89,7 +89,7 @@ export class MemoryService {
         tool: execution.tool, proof_receipt_sha256: execution.run.proof.receipt_sha256 } }));
   }
   /**
-   * Explicit, operator-initiated Preview probe. Never invokes a model, performs a deploy
+   * Explicit operator-initiated probe in Preview or the separate local profile. Never invokes a model, performs a deploy
    * or claims restart durability/external attestation. Exactly one synthetic event is
    * written; its identical retry must be deduplicated by NeurOSA.
    */
