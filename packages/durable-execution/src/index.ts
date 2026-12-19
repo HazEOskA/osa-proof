@@ -109,8 +109,10 @@ export class FileDurableJobStore {
     }catch(e){if(isENOENT(e))return undefined;throw new DurableConflict("DURABLE_RECORD_UNREADABLE");}
   }
   private async write(file:string,job:DurableJob) {
+    return this.writeAtomic(file,JSON.stringify(job));
+  }
+  private async writeAtomic(file:string,data:string) {
     const tmp=file+"."+randomUUID()+".tmp";
-    const data=JSON.stringify(job);
     if(Buffer.byteLength(data)>1024*1024)throw new DurableConflict("DURABLE_RECORD_TOO_LARGE");
     const f=await open(tmp,"wx",0o600);
     try{await f.writeFile(data);await f.sync();}finally{await f.close();}
@@ -184,9 +186,9 @@ export class FileDurableJobStore {
   }
   async workerHeartbeat():Promise<void> {
     await mkdir(this.root,{recursive:true,mode:0o700});
-    const path=join(this.root,"worker-heartbeat");
-    const f=await open(path,"w",0o600);
-    try{await f.writeFile(String(Date.now()));await f.sync();}finally{await f.close();}
+    // Keep the last complete heartbeat visible until the replacement is synced.
+    // A concurrent health read must not observe truncation during publication.
+    await this.writeAtomic(join(this.root,"worker-heartbeat"),String(Date.now()));
   }
   async workerHealthy():Promise<boolean> {
     try{
