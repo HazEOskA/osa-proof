@@ -4,6 +4,9 @@ import { handleDurableRequest } from "./durable";
 import { executeUnified, installUnifiedTools, verifyUnifiedBundle } from "./unified";
 import { handleTrustRequest } from "./trust";
 import { handleNvidiaRequest } from "./nvidia";
+import { createBuilderIntegration } from "./builder";
+import { CapabilityCatalog } from "../../../packages/capabilities/src";
+import { McpHttpIntegration } from "../../../packages/capabilities/src/mcp";
 import { LiveExecutionRegistry, handleLiveCancel } from "./live-execution";
 import { MemoryAccessError, MemoryService } from "./memory";
 import { PreviewOperator } from "./preview-operator";
@@ -19,7 +22,7 @@ import { DeploymentPlan } from "../../../packages/deployment/src";
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
 import { Mission, MissionRecord, RunResult, SessionRecord, TeamGraph } from "../../../packages/contracts/src";
 import { enterLayer, getLayerProfile, listLayerProfiles } from "../../../packages/access-control/src";
-import { createLocalDevIdentity } from "../../../packages/identity/src";
+import { createLocalDevIdentity, receiptSignerFromEnv } from "../../../packages/identity/src";
 import { ExecutorRegistry, OsaRuntime, MissionKernel, MissionStore, MissionConflictError } from "../../../packages/runtime/src";
 import { SessionStore } from "../../../packages/session/src";
 import { validateTeamGraph } from "../../../packages/team-graph/src";
@@ -91,6 +94,7 @@ export class ApiState {
   readonly organizations = new OrganizationStore();
   readonly missionKernel: MissionKernel;
   readonly memory: MemoryService;
+  readonly capabilities = new CapabilityCatalog();
 
   constructor(
     intelligence: IntelligenceRegistry = createBuiltinIntelligence(),
@@ -107,7 +111,8 @@ export class ApiState {
     this.intelligence = intelligence;
     this.datasets = datasets;
     this.evaluators = evaluators;
-    this.missionKernel = new MissionKernel(missionStore, undefined, brain);
+    // Receipt signing key comes only from host env/secure vault; unset = UNAVAILABLE, invalid = fail closed.
+    this.missionKernel = new MissionKernel(missionStore, undefined, brain, undefined, "ENFORCE", receiptSignerFromEnv(process.env));
     this.memory = new MemoryService(this.missionKernel.brain.memory);
   }
 
@@ -368,6 +373,38 @@ export async function handleApiRequest(
         const session = requireSession(request, response, state);
         if (!session) return;
         return handleNvidiaRequest(request, response, url.pathname, state.memory, session, state.live, undefined, undefined, state.missionKernel);
+      }
+
+      if (parts[0] === "builder") {
+        const session = requireSession(request, response, state);
+        if (!session) return;
+        const builder = createBuilderIntegration(state.memory);
+        if (url.pathname.endsWith("/status") && request.method === "GET") {
+          return send(response, 200, builder.status());
+        }
+        return builder.handle(request, response, session);
+      }
+
+      if (parts[0] === "capabilities") {
+        const session = requireSession(request, response, state);
+        if (!session) return;
+        if (request.method === "GET" && parts.length === 1) {
+          return send(response, 200, { capabilities: state.capabilities.list(), count: state.capabilities.list().length });
+        }
+        if (request.method === "POST" && parts.length === 2 && parts[1] === "mcp/register") {
+          const body = await readJson<{ url: string; token?: string; server_id: string; version: string }>(request);
+          if (!body.url || !body.server_id || !body.version) {
+            return send(response, 400, { error: "MCP_CONFIG_REQUIRED", code: "MCP_CONFIG_REQUIRED" });
+          }
+          try {
+            const mcp = new McpHttpIntegration({ url: body.url, token: body.token, server_id: body.server_id, version: body.version });
+            await mcp.register(state.capabilities);
+            return send(response, 200, { ok: true, server_id: body.server_id, registered: state.capabilities.list().length });
+          } catch (e) {
+            return send(response, 502, { error: e instanceof Error ? e.message : String(e), code: "MCP_REGISTER_FAILED" });
+          }
+        }
+        return send(response, 404, { error: "CAPABILITIES_NOT_FOUND", code: "CAPABILITIES_NOT_FOUND" });
       }
 
       if (parts[0] === "templates" && parts[1] === "delivery-lab") {

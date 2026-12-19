@@ -17,6 +17,7 @@ try {
     // Explicit public/development state; a failed auth check must never restore a private cache.
     await page.route("**/api/memory/status",route=>route.fulfill({json:{state:"UNCONFIGURED",persistence_verified:false}}));
     await page.route("**/api/nvidia/status",route=>route.fulfill({json:{provider:"NVIDIA",configured:false,model:"test-model"}}));
+    await page.route("**/api/nvidia/models/status",route=>route.fulfill({json:{nvidia:{configured:false,model:"test-model"},openrouter:{configured:false,model:null,models:[]},available:false,default:null}}));
     const opened=await page.goto(base,{waitUntil:"domcontentloaded",timeout:30000});
     assert.equal(opened?.status(),200,"Dashboard HTTP 200");
     const home=page.locator('section[aria-label="Uruchamianie"]');
@@ -46,8 +47,10 @@ try {
     await page.getByRole("button",{name:"Wybierz agenta"}).click();
     await page.getByTestId("osa-agent-picker").getByRole("button",{name:/Agent programistyczny/}).click();
     assert.match(await page.getByRole("button",{name:"Wybierz agenta"}).innerText(),/Agent programistyczny/);
-    await page.getByRole("combobox",{name:"Wybierz model"}).selectOption("nvidia");
-    assert.equal(await page.getByRole("combobox",{name:"Wybierz model"}).inputValue(),"nvidia");
+    const providerSelect=page.getByRole("combobox",{name:"Wybierz dostawcę modelu"});
+    assert.equal(await providerSelect.inputValue(),"auto","Auto routing is the default provider choice");
+    assert.equal(await providerSelect.evaluate(el=>el.querySelector('option[value="nvidia"]').disabled),true,"Unconfigured NVIDIA cannot be selected");
+    assert.equal(await providerSelect.evaluate(el=>el.querySelector('option[value="openrouter"]').disabled),true,"Unconfigured OpenRouter cannot be selected");
     await page.getByTestId("osa-composer").fill("P0: kontrola izolacji sesji A");
     await page.getByTestId("osa-send").click();
     await page.getByTestId("osa-chat-notice").waitFor();
@@ -92,6 +95,7 @@ try {
     // Contract simulation only; the real NVIDIA provider is never mocked in application code.
     let providerRequests=0;
     await page.route("**/api/nvidia/status",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({provider:"NVIDIA",configured:true,model:"nvidia/test-model"})}));
+    await page.route("**/api/nvidia/models/status",route=>route.fulfill({json:{nvidia:{configured:true,model:"nvidia/test-model"},openrouter:{configured:false,model:null,models:[]},available:true,default:"nvidia"}}));
     await page.route("**/api/nvidia/fleet-live",route=>{
       const body=route.request().postDataJSON();
       assert.equal(body.agent,"coding","Chosen AI persona travels to backend");

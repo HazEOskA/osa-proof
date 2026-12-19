@@ -90,7 +90,7 @@ export const llmGatewayModule: ModuleImplementation = {
       proof_id: "routing.multi_provider",
       run: () => {
         // Each supported provider must be selectable by configuration alone and route to its own adapter.
-        const keyVar: Record<string, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
+        const keyVar: Record<string, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", openrouter: "OPENROUTER_API_KEY" };
         const routed = SUPPORTED_PROVIDERS.map((provider) => {
           const config = loadProviderConfig({ OSA_PROVIDER: provider, OSA_MODEL: "sample-model", [keyVar[provider]]: "sample-key" });
           return createModelProvider(config).id === provider ? provider : `${provider}!`;

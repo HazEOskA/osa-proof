@@ -2,7 +2,10 @@
   "name": "osa-proof",
   "version": "0.1.0",
   "private": true,
-  "bin": { "osa": "bin/osa.cjs" },
+  "license": "Apache-2.0",
+  "bin": {
+    "osa": "bin/osa.cjs"
+  },
   "description": "Proof-first backend for verifiable agentic systems.",
   "engines": {
     "node": ">=20"
@@ -26,5 +29,8 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "@solana/kit": "8.5.0"
   }
 }

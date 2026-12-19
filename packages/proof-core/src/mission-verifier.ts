@@ -36,6 +36,9 @@ export function verifyMissionExecution(
     graph, mission, run_id: run.run_id, execution_id: run.execution_id,
     evidence: run.evidence, tool_calls: run.tool_calls, attribution_mode: expectedMode,
     claim_enforcement:expectedEnforcement, final_output: run.final_output, runtime_failure: run.proof.runtime_failure, created_at: run.proof.created_at,
+    ...(run.proof.signature_status === "SIGNED" && run.proof.signature_key_id && run.proof.signature_public_key_pem
+      ? { receipt_signature_identity: { key_id: run.proof.signature_key_id, public_key_pem: run.proof.signature_public_key_pem } }
+      : {}),
   });
   if (!integrity.ok || digest(binding) !== digest(run.proof.binding) ||
       expected.proof.receipt_sha256 !== run.proof.receipt_sha256 || run.verdict !== run.proof.verdict) {
@@ -155,7 +158,7 @@ function verifyRequiredReceipts(mission: Mission, run: RunResult): void {
   if (kinds.has("live_verification_receipt")) for (const kind of ["build_receipt","image_receipt","deployment_receipt"]) kinds.add(kind as typeof required[number]);
   const receipts = new Map<string, Record<string,unknown>>();
   for (const kind of kinds) {
-    if (!["sandbox_receipt","build_receipt","image_receipt","deployment_receipt","live_verification_receipt"].includes(kind)) throw new Error("REQUIRED_RECEIPT_KIND_INVALID");
+    if (!["sandbox_receipt","build_receipt","image_receipt","deployment_receipt","live_verification_receipt","poc_receipt"].includes(kind)) throw new Error("REQUIRED_RECEIPT_KIND_INVALID");
     const candidates = run.evidence.filter(e => e.kind === kind);
     if (!candidates.length) throw new Error("REQUIRED_RECEIPT_MISSING");
     for (const evidence of candidates) {
@@ -165,6 +168,14 @@ function verifyRequiredReceipts(mission: Mission, run: RunResult): void {
       if (kind === "build_receipt") {
         const checks = receipt.checks as Array<{name:string;exit_code:number}>;
         if (!Array.isArray(checks) || checks.length !== 2 || new Set(checks.map(c => c.name)).size !== 2 || checks.some(c => !["BUILD","TEST"].includes(c.name) || c.exit_code !== 0) || !/^[a-f0-9]{64}$/.test(String(receipt.artifact_sha256))) throw new Error("BUILD_RECEIPT_GATES_INVALID");
+      }
+      if (kind === "poc_receipt") {
+        const exit = receipt.exit_code;
+        const before = String(receipt.target_sha256_before ?? "");
+        const after = String(receipt.target_sha256_after ?? "");
+        if (typeof exit !== "number" || !/^[a-f0-9]{64}$/.test(before) || !/^[a-f0-9]{64}$/.test(after) || before !== after) throw new Error("POC_RECEIPT_INVALID");
+        if (![0, 1].includes(exit)) throw new Error("POC_RECEIPT_EXECUTION_ERROR");
+        if (exit !== 0 && receipt.required_for_confirmed === true) throw new Error("POC_RECEIPT_NOT_CONFIRMED");
       }
       if (kind === "image_receipt" && !/^[a-z0-9][a-z0-9./_-]+@sha256:[a-f0-9]{64}$/.test(String(receipt.image))) throw new Error("IMAGE_RECEIPT_DIGEST_INVALID");
       receipts.set(String(receipt_sha256),receipt);

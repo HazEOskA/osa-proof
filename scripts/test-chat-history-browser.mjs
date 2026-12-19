@@ -61,6 +61,7 @@ try{
       };
     },{key:KEY});
     await page.route("**/api/nvidia/status",route=>route.fulfill({json:{provider:"NVIDIA",configured:true,model:"controlled-test"}}));
+    await page.route("**/api/nvidia/models/status",route=>route.fulfill({json:{nvidia:{configured:true,model:"controlled-test"},openrouter:{configured:false,model:null,models:[]},available:true,default:"nvidia"}}));
     await page.route("**/api/nvidia/fleet-live",route=>{
       const payload=route.request().postDataJSON();
       assert.match(payload.prompt,/Historia zostaje/);
@@ -92,6 +93,7 @@ try{
     await page.close();
     const resumed=await context.newPage();resumed.on("pageerror",e=>pageErrors.push(e.message));
     await resumed.route("**/api/nvidia/status",route=>route.fulfill({json:{provider:"NVIDIA",configured:true,model:"controlled-test"}}));
+    await resumed.route("**/api/nvidia/models/status",route=>route.fulfill({json:{nvidia:{configured:true,model:"controlled-test"},openrouter:{configured:false,model:null,models:[]},available:true,default:"nvidia"}}));
     await openChat(resumed);
     await status(resumed);
     await resumed.getByTestId("osa-message").filter({hasText:"ODPOWIEDŹ TRWALE ZAPISANA"}).waitFor();
