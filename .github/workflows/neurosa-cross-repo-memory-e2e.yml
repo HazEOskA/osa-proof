@@ -18,12 +18,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           path: osa-proof
       - name: Checkout fixed NeurOSA test commit (NOT production)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: HazEOskA/neurosa-human-brain
           ref: 12f86d82a60d0aa398686d7b3c8c68e5e63220f1
