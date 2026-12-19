@@ -1,5 +1,31 @@
 # S2 — NeurOSA cognitive control-plane integration
 
+## N8 contract update (19 December 2026)
+
+The sections below describe the historical S2 boundary. Current NeurOSA is pinned
+at `5659fc65457a64166e842d7e72ac30f5c797fda7` in the cross-repo workflow. The adapter
+now sends an explicit `projectId` and `mode: HISTORY`; upstream credentials must
+have the matching project read/write grants. `legacy-all` is not used by the new
+test or local memory profile. Multiple project grants no longer make the adapter
+depend on upstream project inference.
+
+`recall(scope, query, maxChars, options?)` defaults to HISTORY for observations.
+CURRENT and ACTIONABLE require an explicit option. ACTIONABLE also requires an
+explicit action scope; only OPEN, ELIGIBLE, current source references are accepted.
+New contexts include `read_policy` with mode, project, action scope and upstream
+restrictions, all covered by `context_sha256`. A mismatched response is refused.
+Existing v1 contexts/receipts without `read_policy` retain their original hashes
+and remain verifiable; absence of the new metadata grants no action authority.
+
+Recall is a bounded excerpt (upstream currently limits each document to 3000
+characters), not full document export. `truncated` must be preserved. Canonical
+document readback verifies complete stored events separately. A stored observation
+does not become an approved current fact or action automatically.
+
+See [NEUROSA_LOCAL_MEMORY_PROFILE.md](./NEUROSA_LOCAL_MEMORY_PROFILE.md) for the
+separate capability-authenticated local profile and real SQLite restart test.
+The default P0 launcher and its disabled memory/integration gates are unchanged.
+
 Implemented in osa-proof on top of S1. One Mission Kernel, canonical TeamGraph,
 existing OsaRuntime and deterministic verifier remain authoritative. No second
 agent runtime or copy of the NeurOSA storage/activation implementation is added.
@@ -97,11 +123,12 @@ OSA_NEUROSA_ORGANIZATION_ID      one allowed organization
 OSA_NEUROSA_PROJECT_ID           one allowed project
 ```
 
-Use a dedicated upstream brain for that org/project and a credential with
-`brain:read` and `memory:read`. NeurOSA recall is global to its brain: this adapter
-cannot establish upstream tenant isolation or filter mixed-tenant documents.
-It refuses another org/project before network access. Its credential binding
-and the dedicated deployment must be enforced by the operator.
+Use a credential with `brain:read`, `memory:read` and an explicit read grant for
+the bound project. Writes also require `memory:write` and that project's write
+grant. Current NeurOSA enforces those grants server-side; the adapter rejects a
+foreign local scope before network access and sends the bound project explicitly.
+The organization binding remains an OSA authorization boundary; it is not an
+additional upstream NeurOSA tenancy primitive.
 
 No upstream remember/observe/session writes run in S2. Local Mission records
 retain context and proof-derived reflection. Credentials/origins are excluded

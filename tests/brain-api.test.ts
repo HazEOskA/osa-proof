@@ -32,7 +32,8 @@ test("HTTP S2: NeurOSA context -> model gateway -> pinned plan -> restart -> age
     memoryRequests.push({ path, headers: req.headers, ...(req.method === "POST" ? { body: await body(req) } : {}) });
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(path.endsWith("status") ? { brainId: "brain", ledgerValid: true } :
-      { brainId: "brain", ledgerValid: true, ledgerHead: "ledger-head", text: memoryText, references: [{ documentId: "notes", revision: 1 }], truncated: false }));
+      { mode: "HISTORY", projectId: "project", scope: "ALL_ACTIONS", restrictions: [],
+        brainId: "brain", ledgerValid: true, ledgerHead: "ledger-head", text: memoryText, references: [{ documentId: "notes", revision: 1 }], truncated: false }));
   })(); });
   const provider = createServer((req, res) => { void (async () => {
     const data = await body(req);
@@ -83,7 +84,7 @@ test("HTTP S2: NeurOSA context -> model gateway -> pinned plan -> restart -> age
     assert.deepEqual(memoryRequests.map((r) => r.path), ["/api/v1/brain/status", "/api/v1/brain/recall"]);
     assert.equal(memoryRequests[1].headers["x-neurosa-brain-id"], "brain");
     assert.equal(memoryRequests[1].headers["x-osa-mission-id"], "mission");
-    assert.deepEqual(memoryRequests[1].body, { query: "Build an app", includeCore: true, maxChars: 512, limit: 10 });
+    assert.deepEqual(memoryRequests[1].body, { query: "Build an app", includeCore: true, maxChars: 512, limit: 10, projectId: "project", mode: "HISTORY" });
     const pinned = await (await fetch(`${base}/missions/mission`, { headers })).json() as MissionRecord;
     await close(api); api = makeApi(); base = await listen(api); headers = await login(base);
     assert.equal((await post("/missions/mission/plan", {})).status, 200);

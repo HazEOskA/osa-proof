@@ -332,6 +332,8 @@ export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
   { permission: "http.post.web3.intents.preview", method: "POST", path: "/web3/intents/preview", enforced: "session" },
   { permission: "http.get.memory.status", method: "GET", path: "/memory/status", enforced: "public" },
   { permission: "http.post.memory.diagnostic", method: "POST", path: "/memory/diagnostic", enforced: "session" },
+  { permission: "http.post.memory.remember", method: "POST", path: "/memory/remember", enforced: "session" },
+  { permission: "http.post.memory.recall", method: "POST", path: "/memory/recall", enforced: "session" },
   { permission: "http.get.memory.receipts.id", method: "GET", path: "/memory/receipts/:id", enforced: "session" },
   { permission: "http.post.unified.execute", method: "POST", path: "/unified/execute", enforced: "session" },
   { permission: "http.post.unified.verify", method: "POST", path: "/unified/verify", enforced: "session" },

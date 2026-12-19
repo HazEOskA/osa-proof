@@ -37,8 +37,11 @@ function remoteContract() {
     }
     const input = JSON.parse(String(init?.body));
     if (path.endsWith("/recall")) {
+      assert.equal(input.projectId, "osa-proof");
+      assert.equal(input.mode, "HISTORY");
       const statements = [...documents.values()].filter(d => JSON.parse(String(d.content)).kind === "AUTHENTICATED_USER_STATEMENT");
-      return json({ brainId: "OsaBrain", ledgerValid: validLedger, ledgerHead: digest([...documents.keys()]),
+      return json({ mode: "HISTORY", projectId: "osa-proof", scope: "ALL_ACTIONS", restrictions: [],
+        brainId: "OsaBrain", ledgerValid: validLedger, ledgerHead: digest([...documents.keys()]),
         text: statements.map(d => JSON.parse(String(d.content)).data.text).join("\n").slice(0, input.maxChars),
         references: statements.map(d => ({ documentId: d.documentId, revision: d.revision, contentHash: d.contentHash })), truncated: false });
     }
