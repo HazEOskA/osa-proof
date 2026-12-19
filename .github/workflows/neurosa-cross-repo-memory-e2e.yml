@@ -29,7 +29,7 @@ jobs:
           ref: 12f86d82a60d0aa398686d7b3c8c68e5e63220f1
           persist-credentials: false
           path: neurosa-local
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Install dependencies
