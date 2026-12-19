@@ -11,7 +11,8 @@ commits, and steps to reproduce.
 
 - Never commit `.env` files, API keys, tokens or keystores.
   `.gitignore` blocks `.env*` (except `.env.example`).
-- CI runs secret scanning on every pull request.
+- Automated secret scanning is not currently enabled for every pull request.
+  Review the diff for secrets before merging.
 - If a secret lands in history: rotate it first, then clean history.
   Rotation is not optional.
 
