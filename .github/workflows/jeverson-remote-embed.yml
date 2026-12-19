@@ -25,7 +25,7 @@ jobs:
         run: node scripts/test-jeverson-deployed-iframe.mjs
       - name: Save browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: osa-native-chat-remote-acceptance
           path: artifacts/osa-native-chat-remote/

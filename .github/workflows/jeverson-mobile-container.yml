@@ -51,7 +51,7 @@ jobs:
         run: node scripts/test-chat-delivery-browser.cjs
       - name: Upload test screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: osa-native-chat-mobile-regression
           path: |
