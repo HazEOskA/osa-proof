@@ -22,7 +22,7 @@ jobs:
         run: node scripts/audit-product-e2e.cjs
       - name: Upload local product audit evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: product-http-audit
           path: artifacts/product-audit/
