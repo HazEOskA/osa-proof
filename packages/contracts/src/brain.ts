@@ -1,6 +1,17 @@
 import type { Mission, TaskGraph, TeamGraph } from "./index";
 
 export interface BrainScope { organization_id: string; project_id: string; mission_id: string }
+export type BrainRecallMode = "HISTORY" | "CURRENT" | "ACTIONABLE";
+export type BrainActionScope = "ALL_ACTIONS" | "OUTREACH" | "FOLLOW_UP" | "EMAIL" | "CALL" | "TASK_CREATION";
+export interface BrainRecallOptions { mode: BrainRecallMode; scope?: BrainActionScope; subjectId?: string }
+export interface BrainReadPolicy {
+  schema: "osa.neurosa_read_policy.v1";
+  mode: BrainRecallMode;
+  project_id: string;
+  action_scope: BrainActionScope;
+  subject_id?: string;
+  restrictions: Array<{ subjectId: string; scope: BrainActionScope; ledgerEventId: string }>;
+}
 export interface BrainWorldState {
   mission_state: "CREATED";
   team_version: string;
@@ -13,6 +24,9 @@ export interface BrainMemoryContext {
   text: string;
   references: unknown[];
   truncated: boolean;
+  // Optional only for verification of historical v1 receipts. New NeurOSA
+  // reads always bind the explicit upstream policy into context_sha256.
+  read_policy?: BrainReadPolicy;
   context_sha256: string;
 }
 export interface BrainPlanRequest {
@@ -38,7 +52,7 @@ export interface BrainPlanner {
 export interface BrainMemory {
   readonly id: string;
   readonly binding?: Readonly<{ organization_id: string; project_id: string }>;
-  recall(scope: BrainScope, objective: string, maxChars: number): Promise<BrainMemoryContext>;
+  recall(scope: BrainScope, objective: string, maxChars: number, options?: BrainRecallOptions): Promise<BrainMemoryContext>;
 }
 
 export interface MemoryEvent {

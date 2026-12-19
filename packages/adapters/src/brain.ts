@@ -1,7 +1,7 @@
-import { BrainMemoryContext, BrainPlanRequest, BrainPlanner, BrainScope, MemoryEvent, MemoryWriteReceipt, WritableBrainMemory } from "../../contracts/src";
+import { BrainMemoryContext, BrainPlanRequest, BrainPlanner, BrainScope, BrainRecallOptions, BrainReadPolicy, MemoryEvent, MemoryWriteReceipt, WritableBrainMemory } from "../../contracts/src";
 import { BrainControlPlane, BrainPlanningError, MAX_PLAN_BYTES, NativeBrainPlanner } from "../../brain/src";
 import { canonicalJson, digest, sha256Hex } from "../../proof-core/src/canonical";
-import { verifyMemoryEvent } from "../../brain/src/memory";
+import { verifyMemoryEvent, verifyMemoryContext } from "../../brain/src/memory";
 import { ModelProvider } from "./provider";
 
 const PLAN_SCHEMA = {
@@ -52,8 +52,8 @@ export interface NeurosaMemoryOptions {
   baseUrl: string; token: string; brainId: string; organizationId: string; projectId: string;
   timeoutMs?: number; fetch?: typeof globalThis.fetch;
 }
-// Adapts existing NeurOSA-HB v1 status/recall. A dedicated brain is explicitly
-// pinned to one org/project: the upstream recall API itself has no tenant filter.
+// NeurOSA project grants remain the server-side authorization boundary.
+// Explicit project/mode prevents dependence on the legacy single-grant fallback.
 export class NeurosaMemoryAdapter implements WritableBrainMemory {
   readonly id = "neurosa.human-brain.memory.v1";
   private readonly base: string;
@@ -197,16 +197,34 @@ export class NeurosaMemoryAdapter implements WritableBrainMemory {
       throw new BrainPlanningError("NEUROSA_UNAVAILABLE");
     }
   }
-  async recall(scope: BrainScope, objective: string, maxChars: number): Promise<BrainMemoryContext> {
+  async recall(scope: BrainScope, objective: string, maxChars: number, options: BrainRecallOptions = { mode: "HISTORY" }): Promise<BrainMemoryContext> {
     this.checkScope(scope);
     if (!Number.isInteger(maxChars) || maxChars < 512 || maxChars > 64000) throw new BrainPlanningError("INVALID_CONTEXT_BUDGET");
+    const scopes = ["ALL_ACTIONS", "OUTREACH", "FOLLOW_UP", "EMAIL", "CALL", "TASK_CREATION"];
+    if (!options || !["HISTORY", "CURRENT", "ACTIONABLE"].includes(options.mode) ||
+        (options.scope !== undefined && !scopes.includes(options.scope)) ||
+        (options.mode === "ACTIONABLE" && !options.scope) ||
+        (options.subjectId !== undefined && (typeof options.subjectId !== "string" || !options.subjectId.trim() || options.subjectId.length > 500)))
+      throw new BrainPlanningError("INVALID_MEMORY_READ_POLICY");
     await this.probe(scope);
-    const context = await this.request("brain/recall", scope, { query: objective, includeCore: true, maxChars, limit: 10 });
+    const context = await this.request("brain/recall", scope, { query: objective, includeCore: true, maxChars, limit: 10,
+      projectId: scope.project_id, mode: options.mode, ...(options.scope ? { scope: options.scope } : {}),
+      ...(options.subjectId ? { subjectId: options.subjectId } : {}) });
     if (context.brainId !== this.options.brainId || context.ledgerValid !== true || typeof context.text !== "string" || context.text.length > maxChars ||
-        typeof context.ledgerHead !== "string" || !context.ledgerHead || !Array.isArray(context.references) || typeof context.truncated !== "boolean") throw new BrainPlanningError("NEUROSA_CONTEXT_REJECTED");
+        typeof context.ledgerHead !== "string" || !context.ledgerHead || !Array.isArray(context.references) || typeof context.truncated !== "boolean" ||
+        context.legacy === true || context.mode !== options.mode || context.projectId !== scope.project_id ||
+        context.scope !== (options.scope ?? "ALL_ACTIONS") || !Array.isArray(context.restrictions))
+      throw new BrainPlanningError("NEUROSA_CONTEXT_REJECTED");
+    const policy: BrainReadPolicy = { schema: "osa.neurosa_read_policy.v1", mode: options.mode,
+      project_id: scope.project_id, action_scope: options.scope ?? "ALL_ACTIONS",
+      ...(options.subjectId ? { subject_id: options.subjectId } : {}),
+      restrictions: structuredClone(context.restrictions) as BrainReadPolicy["restrictions"] };
     const body = { scope: structuredClone(scope), brain_id: this.options.brainId, ledger_head: context.ledgerHead,
-      text: context.text, references: context.references, truncated: context.truncated };
-    return { ...body, context_sha256: digest(body) };
+      text: context.text, references: context.references, truncated: context.truncated, read_policy: policy };
+    const result = { ...body, context_sha256: digest(body) };
+    try { verifyMemoryContext(result); }
+    catch { throw new BrainPlanningError("NEUROSA_CONTEXT_REJECTED"); }
+    return result;
   }
 }
 export function createConfiguredBrain(env: Record<string, string | undefined>, provider?: ModelProvider, modelRefs?: string[]): BrainControlPlane {

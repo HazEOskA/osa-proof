@@ -10,6 +10,7 @@ import { AgentExecutor } from "../../../packages/contracts/src";
 import { ExecutorRegistry, FileMissionStore } from "../../../packages/runtime/src";
 import { BrainControlPlane } from "../../../packages/brain/src";
 import { PreviewOperator } from "./preview-operator";
+import { LocalOperator } from "./local-operator";
 import {
   createBuilderBridgeExecutor,
   createCapabilityRouterExecutor,
@@ -188,6 +189,8 @@ export function startApiServer(env: Env = process.env): Server {
   }
 
   const host = env.HOST ?? "0.0.0.0";
+  // Validate local authentication and binding before constructing integrations.
+  const localOperator = LocalOperator.fromEnvironment(env);
   const execution = createDevExecution(env);
   const authMode = loadAuthMode(env);
   const missionStore = env.OSA_MISSION_STORE_DIR ? new FileMissionStore(env.OSA_MISSION_STORE_DIR) : undefined;
@@ -199,11 +202,12 @@ export function startApiServer(env: Env = process.env): Server {
   if (samePath) throw Error("DURABLE_MISSION_STORE_PATH_COLLISION");
   const durableMissionStore = durableMissionsDir ? new FileMissionStore(durableMissionsDir) : undefined;
   const durableJobStore = durableMissionsDir ? new FileDurableJobStore(resolve(env.OSA_DURABLE_DIR!)) : undefined;
-  const server = createApiServer(execution.registry, new ApiState(undefined, undefined, undefined, authMode, missionStore, execution.brain, createConfiguredWeb3(env), PreviewOperator.fromEnvironment(env), durableMissionStore, durableJobStore), execution.description);
+  const description = { ...execution.description, ...(localOperator ? { profile: "local-memory", model_execution: "DISABLED", native_tool: "osa.crypto.sha256.v1" } : {}) };
+  const server = createApiServer(execution.registry, new ApiState(undefined, undefined, undefined, authMode, missionStore, execution.brain, createConfiguredWeb3(env), PreviewOperator.fromEnvironment(env), durableMissionStore, durableJobStore, localOperator), description);
   server.listen(port, host, () => {
     console.log(JSON.stringify({
       service: "osa-proof-api",
-      ...execution.description,
+      ...description,
       auth_mode: authMode,
       host,
       port,
