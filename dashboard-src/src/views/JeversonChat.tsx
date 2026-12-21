@@ -199,14 +199,18 @@ export default function JeversonChat() {
     let alive=true, generation=0;
     let controller:AbortController|null=null;
     const read=()=>{
-      controller?.abort();
+      if(controller)return;
       const current=new AbortController();
       controller=current;
+      const timeout=setTimeout(()=>current.abort(),8000);
       const ticket=++generation;
       void api<{enabled:boolean;sandbox_configured?:boolean}>("/durable/status",undefined,current.signal).then(x=>{
         if(alive&&ticket===generation){setDurable(x.enabled);setSandboxConfigured(x.sandbox_configured===true);}
       }).catch(()=>{
         if(alive&&ticket===generation&&!current.signal.aborted)setDurable(false);
+      }).finally(()=>{
+        clearTimeout(timeout);
+        if(controller===current)controller=null;
       });
     };
     read();
