@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797614350720,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797614350720,
+      "tag": "0002_osa_proof_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797616035638,
+      "tag": "0003_chat_conversations_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797632497388,
+      "tag": "0004_anchor_tx_on_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797644851931,
+      "tag": "0005_fleet_mcp_plugins",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797646930947,
+      "tag": "0006_notifications_inbox_and_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797700417105,
+      "tag": "0007_code_tasks_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797743796938,
+      "tag": "0008_code_tasks_harness",
+      "breakpoints": true
+    }
+  ]
+}
