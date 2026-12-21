@@ -1176,6 +1176,18 @@ export function App() {
     return shell(
       <>
         <BackHeader title="Settings" onBack={() => setView("home")} />
+        <Card>
+          <Row
+            icon={<Palette size={24} />}
+            label="Look & Feel"
+            value={settings.appearance === "system" ? "System" : settings.appearance === "light" ? "Light" : "Dark"}
+            sub="Appearance · Accent · Font · Text Size · Loading Indicator"
+            onClick={() => setView("lookfeel")}
+            last
+          />
+        </Card>
+
+        <div className="pt-5">
         <button
           type="button"
           aria-label="OSA Proof Devnet — status runtime"
@@ -1192,6 +1204,7 @@ export function App() {
           </span>
           <ChevronRight size={22} />
         </button>
+        </div>
 
         <div className="pt-5">
           <Card>
@@ -1326,13 +1339,6 @@ export function App() {
 
         <div className="pt-5">
           <Card>
-            <Row
-              icon={<Palette size={24} />}
-              label="Look & Feel"
-              value={settings.appearance === "system" ? "System" : settings.appearance === "light" ? "Light" : "Dark"}
-              sub="Appearance · Accent · Font · Text Size · Loading Indicator"
-              onClick={() => setView("lookfeel")}
-            />
             <Row
               icon={<MessageSquare size={24} />}
               label={`Czat z ${settings.agentName}`}

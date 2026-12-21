@@ -754,7 +754,7 @@ export function CliAgentScreen({
         <div className="cli-shell mt-4 overflow-hidden rounded-[26px] border border-cyan-900 bg-black text-cyan-50 shadow-[0_0_36px_rgba(8,145,178,.25)]">
           {/* 1:1 ze screenshota Osy: karta terminala + grafika w jednej ramce */}
           <div className="p-2.5">
-            <div className="rounded-[20px] border border-cyan-800/80 bg-black px-4 py-4 shadow-[inset_0_0_28px_rgba(8,145,178,.14)] sm:px-5">
+            <div className="rounded-[20px] border border-cyan-800/80 bg-black px-4 py-5 shadow-[inset_0_0_28px_rgba(8,145,178,.14)] sm:px-5">
               <p className="mono flex items-center gap-x-2 text-[min(11px,2.3vw)] font-bold whitespace-nowrap sm:gap-x-3">
                 <span className="text-cyan-300">&gt;_</span>
                 <span className="text-white">OSA CLI&nbsp; v0.3.0</span>
@@ -789,7 +789,7 @@ export function CliAgentScreen({
               </p>
               <div className="mx-1 mt-3 border-t border-dashed border-slate-500/70" aria-hidden />
 
-              <div className="grid grid-cols-[minmax(0,1.32fr)_minmax(0,1fr)] gap-2 pt-3.5 sm:gap-4">
+              <div className="grid grid-cols-[minmax(0,1.32fr)_minmax(0,1fr)] gap-2 pt-4 sm:gap-4">
                 <div className="flex min-w-0 flex-col">
                   <ul className="mono text-[min(11.5px,2.6vw)] leading-[1.55]">
                     {(
@@ -835,9 +835,11 @@ export function CliAgentScreen({
                   </p>
                 </div>
 
-                <div className="relative min-w-0">
-                  {/* Kropkowany duch jak na screenie */}
-                  <svg viewBox="0 0 210 160" className="absolute -top-2 right-0 w-[112%] max-w-none" aria-hidden>
+                <div className="flex min-w-0 flex-col">
+                  {/* Kropkowany duch jak na screenie: własne miejsce nad
+                      okienkiem statusu, ogon nie wychodzi poza jego prawą
+                      krawędź ani na samo okienko (baner wyższy o ducha). */}
+                  <svg viewBox="12 0 200 158" className="w-full shrink-0 self-end sm:w-[88%]" aria-hidden>
                     <path
                       d="M62 6 C40 10 30 28 34 46 C37 60 30 74 22 88 C40 92 58 90 76 96 C104 105 128 122 152 136 C170 146 190 150 206 148 C188 138 172 124 158 108 C138 86 128 62 118 42 C108 22 88 2 62 6 Z"
                       fill="none"
@@ -849,7 +851,7 @@ export function CliAgentScreen({
                     <text x="44" y="52" fontSize="17" fontWeight="700" fill="#4ade80" fontFamily="ui-monospace, monospace">g g</text>
                     <text x="52" y="74" fontSize="15" fontWeight="700" fill="#e5e7eb" fontFamily="ui-monospace, monospace">o</text>
                   </svg>
-                  <div className="mono relative mt-[42%] rounded-xl border border-[#4ade80]/60 bg-black/85 px-2.5 py-2 text-[min(10.5px,2.2vw)] leading-[1.65] whitespace-nowrap text-[#4ade80]" aria-label="Status OSATECH">
+                  <div className="mono mt-2 rounded-xl border border-[#4ade80]/60 bg-black/85 px-2.5 py-2 text-[min(10.5px,2.2vw)] leading-[1.65] whitespace-nowrap text-[#4ade80]" aria-label="Status OSATECH">
                     <p className="border-b border-dashed border-[#4ade80]/50 pb-1 font-black tracking-wider">&gt; OSATECH</p>
                     <p className="pt-1">&gt; ARAS X OSA</p>
                     <p>
