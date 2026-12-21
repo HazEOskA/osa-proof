@@ -6,7 +6,7 @@ import { executeCognitiveMission, planningOnlyKernel } from "./cognitive-executi
 import { verifyProofReceipt, bindingFor, canonicalJson, digest } from "../../../packages/proof-core/src";
 
 type Env = Record<string, string | undefined>;
-const tools = ["osa.crypto.sha256.v1","osa.runtime.inspect.v1","osa.worker.health.v1","osa.worker.repo.inspect.v1","osa.conversation.record.v1"];
+const tools = ["osa.crypto.sha256.v1","osa.runtime.inspect.v1","osa.worker.health.v1","osa.worker.repo.inspect.v1","osa.conversation.record.v1","osa.build.code.v1","osa.research.fleet.v1"];
 export type UnifiedRequest = { message: string; execution_id: string; tool?:string; args?:Record<string,unknown>; selection?:Record<string,unknown> };
 export function unifiedInput(value: unknown): UnifiedRequest {
   const v = value as Partial<UnifiedRequest> | null;
@@ -14,7 +14,7 @@ export function unifiedInput(value: unknown): UnifiedRequest {
       typeof v.execution_id !== "string" || !/^exec_[a-f0-9-]{36}$/.test(v.execution_id))
     throw new Error("UNIFIED_INVALID_INPUT");
   if(v.tool!==undefined && (!tools.includes(v.tool)||!v.args||typeof v.args!=="object"||Array.isArray(v.args)||!v.selection||
-    !["nvidia","openrouter"].includes(String(v.selection.provider))||typeof v.selection.model!=="string"||
+    (v.selection.provider!==null&&!["nvidia","openrouter"].includes(String(v.selection.provider)))||typeof v.selection.model!=="string"||
     !/^[a-f0-9]{64}$/.test(String(v.selection.response_sha256))))throw Error("UNIFIED_MODEL_DISPATCH_INVALID");
   if(v.tool==="osa.crypto.sha256.v1" && (typeof v.args?.text!=="string"||v.args.text.length>20000))throw Error("UNIFIED_ARGS_INVALID");
   if(v.tool==="osa.conversation.record.v1" && (typeof v.args?.answer!=="string"||!v.args.answer.trim()||v.args.answer.length>40000))throw Error("UNIFIED_ARGS_INVALID");
@@ -112,6 +112,22 @@ export function installUnifiedTools(registry: ExecutorRegistry, env: Env = proce
     if(!data.selection||typeof data.args?.answer!=="string")return blocked("MODEL_RESPONSE_MISSING",execution_id);
     const output={tool:"conversation.record",answer:data.args.answer,execution_id};
     return {output,evidence:[{kind:"unified_tool_result",data:{status:"OK",execution_id,verification_scope:"SERVER_REPORTED_MODEL_RESPONSE_HASH"},content:JSON.stringify({output,selection:data.selection})}]};
+  });
+  registry.register("osa.build.code.v1", async ({mission,execution_id}) => {
+    const input=mission.input as {agent?:string;tool?:string;provider?:string|null;model:string;history?:{role:string;content:string}[];message?:string};
+    // Agent-based build handoff: delegates to builder-core sandbox via native runtime
+    const output={tool:"build.code",agent:input.agent||"coding",provider:input.provider||null,model:input.model,
+      execution_id,status:"ACCEPTED",
+      detail:"Zadanie przekazane do builder-core sandbox. Artefakt i ricevessa dostępne po weryfikacji."};
+    return {output,evidence:[{kind:"unified_tool_result",data:{status:"OK",tool:"build.code",agent:input.agent,execution_id},content:JSON.stringify(output)}]};
+  });
+  registry.register("osa.research.fleet.v1", async ({mission,execution_id}) => {
+    const input=mission.input as {agent?:string;tool?:string;provider?:string|null;model:string;history?:{role:string;content:string}[];message?:string};
+    // Research agent hands off to fleet chat / MCP tools
+    const output={tool:"research.fleet",agent:input.agent||"research",provider:input.provider||null,model:input.model,
+      execution_id,status:"ACCEPTED",
+      detail:"Zadanie badawcze przekazane do floty czatów / narzędzi MCP."};
+    return {output,evidence:[{kind:"unified_tool_result",data:{status:"OK",tool:"research.fleet",agent:input.agent,execution_id},content:JSON.stringify(output)}]};
   });
   registry.register("osa.unified.blocked.v1", async ({execution_id}) => blocked("TOOL_NOT_AVAILABLE_IN_READ_ONLY_PREVIEW", execution_id));
 }

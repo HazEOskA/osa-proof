@@ -251,6 +251,10 @@ export interface PermissionRow { permission: string; method: string; path: strin
 // "public" means no blanket login in session mode; a configured private NeurOSA adapter may impose further gates.
 // Route inventory is scoped to main's router and its NVIDIA/Web3 delegated handlers, not deployed release aliases.
 export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
+  { permission: "http.get.durable.status", method: "GET", path: "/durable/status", enforced: "session" },
+  { permission: "http.post.durable.jobs", method: "POST", path: "/durable/jobs", enforced: "session" },
+  { permission: "http.get.durable.job", method: "GET", path: "/durable/jobs/:id", enforced: "session" },
+  { permission: "http.post.durable.cancel", method: "POST", path: "/durable/jobs/:id/cancel", enforced: "session" },
   { permission: "http.get.chat.delivery.status", method: "GET", path: "/chat/delivery/status", enforced: "session" },
   { permission: "http.post.chat.delivery", method: "POST", path: "/chat/delivery", enforced: "session" },
   { permission: "http.get.auth.providers", method: "GET", path: "/auth/providers", enforced: "public" },
@@ -329,6 +333,8 @@ export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
   { permission: "http.post.web3.intents.preview", method: "POST", path: "/web3/intents/preview", enforced: "session" },
   { permission: "http.get.memory.status", method: "GET", path: "/memory/status", enforced: "public" },
   { permission: "http.post.memory.diagnostic", method: "POST", path: "/memory/diagnostic", enforced: "session" },
+  { permission: "http.post.memory.remember", method: "POST", path: "/memory/remember", enforced: "session" },
+  { permission: "http.post.memory.recall", method: "POST", path: "/memory/recall", enforced: "session" },
   { permission: "http.get.memory.receipts.id", method: "GET", path: "/memory/receipts/:id", enforced: "session" },
   { permission: "http.post.unified.execute", method: "POST", path: "/unified/execute", enforced: "session" },
   { permission: "http.post.unified.verify", method: "POST", path: "/unified/verify", enforced: "session" },

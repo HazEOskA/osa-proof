@@ -1,6 +1,6 @@
 import { ProviderConfigError } from "./provider";
 
-export type ProviderId = "anthropic" | "openai";
+export type ProviderId = "anthropic" | "openai" | "openrouter";
 
 export interface ProviderConfig {
   provider: ProviderId;
@@ -18,6 +18,7 @@ type Env = Record<string, string | undefined>;
 const PROVIDERS: Record<ProviderId, { key_var: string; base_url: string }> = {
   anthropic: { key_var: "ANTHROPIC_API_KEY", base_url: "https://api.anthropic.com" },
   openai: { key_var: "OPENAI_API_KEY", base_url: "https://api.openai.com" },
+  openrouter: { key_var: "OPENROUTER_API_KEY", base_url: "https://openrouter.ai/api/v1" },
 };
 
 export const SUPPORTED_PROVIDERS: readonly ProviderId[] = Object.keys(PROVIDERS) as ProviderId[];

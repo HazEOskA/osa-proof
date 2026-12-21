@@ -37,4 +37,26 @@ export function verifyMemoryContext(context: BrainMemoryContext): void {
   if (!context || typeof context.text !== "string" || !context.brain_id || !context.ledger_head ||
       !Array.isArray(context.references) || typeof context.truncated !== "boolean" ||
       context.context_sha256 !== digestWithout(context, "context_sha256")) throw new BrainPlanningError("MEMORY_CONTEXT_REJECTED");
+  // Historical receipts have no read_policy and retain their original digest.
+  // Never synthesize CURRENT/ACTIONABLE authority for those receipts.
+  if (context.read_policy !== undefined) {
+    const policy = context.read_policy;
+    const scopes = ["ALL_ACTIONS", "OUTREACH", "FOLLOW_UP", "EMAIL", "CALL", "TASK_CREATION"];
+    if (!policy || policy.schema !== "osa.neurosa_read_policy.v1" || !["HISTORY", "CURRENT", "ACTIONABLE"].includes(policy.mode) ||
+        policy.project_id !== context.scope?.project_id || !scopes.includes(policy.action_scope) || !Array.isArray(policy.restrictions) ||
+        (policy.subject_id !== undefined && (typeof policy.subject_id !== "string" || !policy.subject_id.trim() || policy.subject_id.length > 500)) ||
+        policy.restrictions.some(item => !item || typeof item.subjectId !== "string" || !item.subjectId ||
+          !scopes.includes(item.scope) || typeof item.ledgerEventId !== "string" || !item.ledgerEventId))
+      throw new BrainPlanningError("MEMORY_CONTEXT_REJECTED");
+    if (policy.mode === "CURRENT" && context.references.some(ref => {
+      const item = ref as Record<string, unknown> | null;
+      return !item || item.mode !== "CURRENT" || item.actionable !== false || item.status !== "OPEN" ||
+        item.eligibility !== "ELIGIBLE" || item.sourceCurrent !== true;
+    })) throw new BrainPlanningError("MEMORY_CONTEXT_REJECTED");
+    if (policy.mode === "ACTIONABLE" && (policy.restrictions.length !== 0 || context.references.some(ref => {
+      const item = ref as Record<string, unknown> | null;
+      return !item || item.mode !== "ACTIONABLE" || item.actionable !== true || item.status !== "OPEN" ||
+        item.eligibility !== "ELIGIBLE" || item.sourceCurrent !== true;
+    }))) throw new BrainPlanningError("MEMORY_CONTEXT_REJECTED");
+  }
 }

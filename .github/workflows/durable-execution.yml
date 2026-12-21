@@ -12,21 +12,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
+      - run: node --test dist/tests/durable-bridge.test.js
       - run: node scripts/build-dashboard.cjs
       - run: npm install --no-save --ignore-scripts playwright
       - run: npx playwright install --with-deps chromium
       - name: Close browser mid-job, reopen and check result proof
         run: node scripts/test-durable-browser.cjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: osa-durable-browser-proof

@@ -10,3 +10,12 @@ dashboard-dist/
 dist-worker/
 
 artifacts/
+
+# Secrets — never commit environment files or key material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+debug.keystore.base64

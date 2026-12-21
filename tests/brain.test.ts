@@ -204,7 +204,8 @@ test("NeurOSA memory rejects unsafe origins, wrong tenant and invalid ledger/con
   await assert.rejects(adapter.recall({ organization_id: "org", project_id: "project", mission_id: "mission" }, "objective", 512), /LEDGER_REJECTED/);
   for (const invalid of [{ brainId: "foreign" }, { text: "x".repeat(513) }, { ledgerValid: false }, { ledgerHead: "" }]) {
     const bad = new NeurosaMemoryAdapter({ ...options, fetch: async (url) => new Response(JSON.stringify(String(url).endsWith("status") ?
-      { brainId: "brain", ledgerValid: true } : { brainId: "brain", ledgerValid: true, ledgerHead: "head", text: "memory", references: [], truncated: false, ...invalid })) });
+      { brainId: "brain", ledgerValid: true } : { mode: "HISTORY", projectId: "project", scope: "ALL_ACTIONS", restrictions: [],
+        brainId: "brain", ledgerValid: true, ledgerHead: "head", text: "memory", references: [], truncated: false, ...invalid })) });
     await assert.rejects(bad.recall({ organization_id: "org", project_id: "project", mission_id: "mission" }, "objective", 512), /CONTEXT_REJECTED/);
   }
 });

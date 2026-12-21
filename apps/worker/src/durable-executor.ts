@@ -9,8 +9,10 @@ import { prepareOfflineProofAnchor } from "../../../packages/web3/src/anchor";
 import { runCognitiveChat } from "../../api/src/chat-cognitive";
 import { assessChatContent } from "../../api/src/chat-assurance";
 import { nvidiaComplete, nvidiaStatus, fleetLimit } from "../../api/src/nvidia";
-import { FileDurableJobStore, type DurableJob } from "../../../packages/durable-execution/src";
+import { FileDurableJobStore, durableLocalSandboxConfigured, type DurableJob } from "../../../packages/durable-execution/src";
 import { FleetQueue } from "../../../packages/fleet/src";
+import { DockerWorkspaceProvider } from "../../../packages/workspace-runtime/src";
+import { startDurableChatTrust } from "./durable-trust";
 
 export type DurableArtifactGenerator=(request:DemoRequest)=>Promise<{content:string;evidence:EvidenceInput[]}>;
 export class DurableWorkerBlocked extends Error {
@@ -23,19 +25,21 @@ export interface DurableWorkerOptions {
 }
 export async function executeDurableJob(job:DurableJob,root:string,options:DurableWorkerOptions={}) {
   const input=job.input;
-  // A provider-wide acknowledgement is not proof that the selected model and
-  // account cannot incur charges. Until a model-specific cost contract exists,
-  // block live calls. Injected functions are reserved for isolated test harnesses.
-  if(!options.model&&(input.kind==="model"||!options.generate))
+  const sandbox=input.kind==="artifact"&&input.artifact_target==="sandbox";
+  if(sandbox&&!durableLocalSandboxConfigured(options.env??process.env))throw new DurableWorkerBlocked("DURABLE_SANDBOX_NOT_CONFIGURED");
+  const env: NodeJS.ProcessEnv = {...(options.env??process.env),OSA_ZERO_COST_ONLY:"true"};
+  const localModel = env.OSA_LOCAL_MODEL_PROVIDER === "ollama";
+  // The durable host uses its loopback Ollama instance, with no paid fallback.
+  if(!options.model&&(input.kind==="model"||!options.generate)&&
+    (!localModel || !durableLocalSandboxConfigured(env)))
     throw new DurableWorkerBlocked("DURABLE_ZERO_COST_MODEL_UNCONFIRMED");
   const model=options.model??nvidiaComplete;
-  const env={...(options.env??process.env),OSA_ZERO_COST_ONLY:"true"};
   // Use the existing mesh with the one provider whose cost policy this worker
   // can currently enforce. Additional targets need an independently verified
   // free-cost policy and adapter; no fallback to a paid/unknown target.
   async function complete(prompt:string,context:Parameters<typeof nvidiaComplete>[3]) {
     let answer:Awaited<ReturnType<typeof nvidiaComplete>>|undefined;
-    const target:ModelProvider={id:"NVIDIA",model:nvidiaStatus(env).model,complete:async()=>{
+    const target:ModelProvider={id:localModel?"Ollama":"NVIDIA",model:nvidiaStatus(env).model,complete:async()=>{
       if(!options.model)fleetLimit(); // count every actual call, including repair
       answer=await model(prompt,env,fetch,context);
       return {provider:answer.provider,model:answer.provider_model??answer.model,
@@ -48,6 +52,9 @@ export async function executeDurableJob(job:DurableJob,root:string,options:Durab
     return {answer,hops:routed.hops??[]};
   }
   if(input.kind==="model") {
+    let seal: ReturnType<typeof startDurableChatTrust>;
+    try { seal = startDurableChatTrust(job, env.OSA_DURABLE_CHAT_TRUST); }
+    catch { throw new DurableWorkerBlocked("DURABLE_CHAT_TRUST_CONFIGURATION_INVALID"); }
     const kernel=new MissionKernel(new FileMissionStore(join(root,"missions")));
     const hops:unknown[]=[];
     const {answer,supervisor,run,record}=await runCognitiveChat({
@@ -62,14 +69,18 @@ export async function executeDurableJob(job:DurableJob,root:string,options:Durab
     verifyMissionExecution(record.team,record.mission,run,{trustedClaimEnforcement:"REPORT_ONLY"});
     if(run.verdict==="VERIFIED")verifyCompletedMission(record,{trustedClaimEnforcement:"REPORT_ONLY"});
     const content_assurance=assessChatContent(run.verdict);
-    const anchor_preparation=prepareOfflineProofAnchor({receipt:run.proof,evidence:run.evidence,
-      observations:run.observations,final_output:run.final_output,tool_calls:run.tool_calls},new Date().toISOString());
+    const signed_trust = run.verdict === "VERIFIED" && supervisor.publishable ? seal?.(run) : undefined;
+    const anchor_preparation = signed_trust
+      ? { status: signed_trust.anchor_status, batch: signed_trust.proof_batch, inclusion: signed_trust.inclusion[0] }
+      : prepareOfflineProofAnchor({receipt:run.proof,evidence:run.evidence,
+          observations:run.observations,final_output:run.final_output,tool_calls:run.tool_calls},new Date().toISOString());
     const audit={schema:"osa.chat_audit.v1",execution_id:input.execution_id,conversation_id:input.conversation_id,
       mission_id:record.mission.mission_id,run_id:run.run_id,team:record.team,mission:record.mission,run,
       planner_receipt:record.brain?.planning_receipt,
       proof:run.proof,evidence:run.evidence,observations:run.observations,tool_calls:run.tool_calls,
       supervisor,final_output:answer.text,response_sha256:createHash("sha256").update(answer.text).digest("hex"),
       execution_verdict:run.verdict,content_assurance,model_hops:hops,anchor_preparation,
+      ...(signed_trust ? { signed_trust } : {}),
       limitations:["APR ocenia wykonanie i obsługiwane wymagania, nie ogólną prawdziwość treści.",
         "Anchor przygotowano offline; brak potwierdzenia on-chain i brak zapisu NeurOSA."]};
     // Never expose a rejected model answer as PROVIDER_RESPONSE to the UI.
@@ -81,7 +92,7 @@ export async function executeDurableJob(job:DurableJob,root:string,options:Durab
   const kernel=new MissionKernel(new FileMissionStore(join(root,"missions")));
   const registry=new ExecutorRegistry();
   const team=demoTeam({organization_id:job.scope.organization_id,project_id:job.scope.project_id});
-  const mission=demoMission({objective:input.prompt,kind:input.artifact_kind!,mode:"connected",target:"artifact"},team,true);
+  const mission=demoMission({objective:input.prompt,kind:input.artifact_kind!,mode:"connected",target:sandbox?"sandbox":"artifact"},team,true);
   // Execution IDs are unique only within durable scope, not globally.
   // Existing records remain readable with their original mission IDs.
   mission.mission_id="delivery_"+digest([job.scope.organization_id,job.scope.project_id,job.scope.identity_id,input.execution_id]);
@@ -93,7 +104,7 @@ export async function executeDurableJob(job:DurableJob,root:string,options:Durab
       response_sha256:createHash("sha256").update(answer.text).digest("hex"),latency_ms:answer.latency_ms,
       execution_id:input.execution_id}}]};
   });
-  installDemoExecutors(registry,{executionMode:"provider",supervisorGate:true,artifactGenerator:async spec=>{
+  installDemoExecutors(registry,{executionMode:"provider",supervisorGate:true,...(sandbox?{workspace:new DockerWorkspaceProvider({network:"none"})}:{}),artifactGenerator:async spec=>{
     const result=await generate(spec);
     if(!result.content.trim()||Buffer.byteLength(result.content)>128*1024)throw Error("DURABLE_ARTIFACT_SIZE_INVALID");
     return {...result,evidence:[...result.evidence,...(job.lease?.worker_id?[{
@@ -114,7 +125,7 @@ export async function executeDurableJob(job:DurableJob,root:string,options:Durab
     status:report.ready_for_review?"EXECUTED":"FAILED",team,mission,run,record,report,
     artifact:report.ready_for_review?report.artifact:null,
     ...(anchor_preparation?{anchor_preparation}:{}),
-    verification_scope:"ARTIFACT_BYTES_STRUCTURE_AND_EXECUTION_EVIDENCE",
+    verification_scope:sandbox?"ARTIFACT_BYTES_STRUCTURE_SANDBOX_BUILD_AND_EXECUTION_EVIDENCE":"ARTIFACT_BYTES_STRUCTURE_AND_EXECUTION_EVIDENCE",
     limitations:["Server worker was independent of the browser connection.",
       "Durability requires a persistent shared filesystem and separately running worker.",
       "No remote deployment or NeurOSA memory write was claimed."]

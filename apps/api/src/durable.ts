@@ -1,6 +1,7 @@
+import { forwardDurable, remoteDurableConfig } from "./durable-remote";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { SessionRecord } from "../../../packages/contracts/src";
-import { FileDurableJobStore, DurableConflict, type DurableScope } from "../../../packages/durable-execution/src";
+import { FileDurableJobStore, DurableConflict, durableLocalSandboxConfigured, validateDurableInput, type DurableScope } from "../../../packages/durable-execution/src";
 
 type Env=NodeJS.ProcessEnv;
 function send(res:ServerResponse,status:number,body:unknown) {
@@ -30,20 +31,27 @@ function sameOrigin(req:IncomingMessage,env:Env) {
 export async function handleDurableRequest(
   req:IncomingMessage,res:ServerResponse,session:SessionRecord,projectId:string,env:Env=process.env
 ):Promise<void> {
+  if(req.method==="POST"&&!sameOrigin(req,env))return send(res,403,{code:"DURABLE_ORIGIN_DENIED"});
+  let scope:DurableScope;
+  try{scope=scopeFor(session,projectId);}catch{return send(res,403,{code:"DURABLE_SCOPE_DENIED"});}
+  const remote=remoteDurableConfig(env);
+  if(env.VERCEL==="1"&&remote){
+    if(!session.identity.verified||!session.identity.roles.includes("owner")||!session.identity.roles.includes("operator"))return send(res,403,{code:"DURABLE_REMOTE_SCOPE_DENIED"});
+    return forwardDurable(req,res,scope,remote);
+  }
+  return handleScopedDurableRequest(req,res,scope,env);
+}
+export async function handleScopedDurableRequest(req:IncomingMessage,res:ServerResponse,scope:DurableScope,env:Env=process.env):Promise<void>{
   const u=new URL(req.url??"/","http://localhost");
   if(u.pathname==="/durable/status"&&req.method==="GET") {
     const configured=durableSupported(env);
     const healthy=configured&&await store(env).workerHealthy();
     return send(res,200,{enabled:healthy,persistence:configured?"PERSISTENT_FILESYSTEM_WITH_EXTERNAL_WORKER":"UNAVAILABLE",
       worker:healthy?"HEALTHY":"UNAVAILABLE",browser_independent:healthy,
-      production_supported:env.VERCEL!=="1"});
+      sandbox_configured:configured&&durableLocalSandboxConfigured(env),production_supported:env.VERCEL!=="1"});
   }
   if(!durableSupported(env))return send(res,503,{code:"DURABLE_BACKEND_NOT_CONFIGURED",
     error:"Trwałe wykonanie wymaga współdzielonego trwałego magazynu i osobnego workera. Zadanie nie zostało przyjęte."});
-  if(req.method==="POST"&&(u.pathname==="/durable/jobs"||/^\/durable\/jobs\/exec_[a-f0-9-]{36}\/cancel$/i.test(u.pathname))&&!sameOrigin(req,env))
-    return send(res,403,{code:"DURABLE_ORIGIN_DENIED"});
-  let scope:DurableScope;
-  try{scope=scopeFor(session,projectId);}catch{return send(res,403,{code:"DURABLE_SCOPE_DENIED"});}
   const backend=store(env);
   if(req.method==="POST"&&u.pathname==="/durable/jobs"&&!(await backend.workerHealthy()))
     return send(res,503,{code:"DURABLE_WORKER_UNAVAILABLE",error:"Worker nie potwierdził gotowości. Zadanie nie zostało przyjęte."});
@@ -54,7 +62,9 @@ export async function handleDurableRequest(
     try {body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}
     catch{return send(res,400,{code:"DURABLE_BAD_JSON"});}
     try {
-      const {job,created}=await backend.submit(scope,body);
+      const input=validateDurableInput(body);
+      if(input.artifact_target==="sandbox"&&!durableLocalSandboxConfigured(env))return send(res,403,{code:"DURABLE_SANDBOX_NOT_CONFIGURED"});
+      const {job,created}=await backend.submit(scope,input);
       return send(res,created?202:200,{...(await backend.publicStatus(job)),idempotent_replay:!created});
     }catch(e){
       if(e instanceof DurableConflict)return send(res,e.code==="DURABLE_ID_CONFLICT"?409:422,{code:e.code});

@@ -1,12 +1,16 @@
 import { timingSafeEqual } from "node:crypto";
 import { ChatDelivery } from "./chat-delivery";
 import { handleDurableRequest } from "./durable";
-import { executeUnified, installUnifiedTools, verifyUnifiedBundle } from "./unified";
+import { executeUnified, installUnifiedTools, selectUnifiedTool, verifyUnifiedBundle } from "./unified";
 import { handleTrustRequest } from "./trust";
 import { handleNvidiaRequest } from "./nvidia";
+import { createBuilderIntegration } from "./builder";
+import { CapabilityCatalog } from "../../../packages/capabilities/src";
+import { McpHttpIntegration } from "../../../packages/capabilities/src/mcp";
 import { LiveExecutionRegistry, handleLiveCancel } from "./live-execution";
 import { MemoryAccessError, MemoryService } from "./memory";
 import { PreviewOperator } from "./preview-operator";
+import { LocalOperator } from "./local-operator";
 import { handleGithubAuth, readGithubSession } from "./github-auth";
 import { handleSocialAuth, readSocialSession, publicProviderStatus } from "./social-auth";
 import { demoTeam, demoMission, demoTemplate, demoReport, validateDemoRequest, installDemoExecutors } from "../../../packages/demo-team/src";
@@ -17,9 +21,9 @@ import { PlatformControlPlane } from "../../../packages/platform/src";
 import { FleetQueue } from "../../../packages/fleet/src";
 import { DeploymentPlan } from "../../../packages/deployment/src";
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
-import { Mission, MissionRecord, RunResult, SessionRecord, TeamGraph } from "../../../packages/contracts/src";
+import { BrainRecallOptions, Mission, MissionRecord, RunResult, SessionRecord, TeamGraph } from "../../../packages/contracts/src";
 import { enterLayer, getLayerProfile, listLayerProfiles } from "../../../packages/access-control/src";
-import { createLocalDevIdentity } from "../../../packages/identity/src";
+import { createLocalDevIdentity, receiptSignerFromEnv } from "../../../packages/identity/src";
 import { ExecutorRegistry, OsaRuntime, MissionKernel, MissionStore, MissionConflictError } from "../../../packages/runtime/src";
 import { SessionStore } from "../../../packages/session/src";
 import { validateTeamGraph } from "../../../packages/team-graph/src";
@@ -92,6 +96,7 @@ export class ApiState {
   readonly organizations = new OrganizationStore();
   readonly missionKernel: MissionKernel;
   readonly memory: MemoryService;
+  readonly capabilities = new CapabilityCatalog();
 
   constructor(
     intelligence: IntelligenceRegistry = createBuiltinIntelligence(),
@@ -103,13 +108,18 @@ export class ApiState {
     readonly web3: Web3Service = new Web3Service(),
     readonly previewOperator?: PreviewOperator,
     readonly durableMissionStore?: MissionStore,
-    readonly durableJobStore?: FileDurableJobStore
+    readonly durableJobStore?: FileDurableJobStore,
+    readonly localOperator?: LocalOperator
   ) {
     this.intelligence = intelligence;
     this.datasets = datasets;
     this.evaluators = evaluators;
-    this.missionKernel = new MissionKernel(missionStore, undefined, brain);
+    // Receipt signing key comes only from host env/secure vault; unset = UNAVAILABLE, invalid = fail closed.
+    this.missionKernel = new MissionKernel(missionStore, undefined, brain, undefined, "ENFORCE", receiptSignerFromEnv(process.env));
     this.memory = new MemoryService(this.missionKernel.brain.memory);
+    if (localOperator && (authMode !== "session" || previewOperator || !this.memory.adapter))
+      throw new Error("LOCAL_MEMORY_PROFILE_REQUIRES_SCOPED_SESSION_AUTH");
+    if (localOperator) this.memory.authorize(localOperator.session);
   }
 
   teamKey(teamId: string, version: string): string {
@@ -147,6 +157,9 @@ function bearerToken(request: IncomingMessage): string | undefined {
 }
 
 function authenticatedSession(request: IncomingMessage, state: ApiState): SessionRecord | undefined {
+  // This separately enabled profile accepts only its private local capability.
+  // Cookies, developer sessions and request-body identity claims cannot override it.
+  if (state.localOperator) return state.localOperator.authenticate(request);
   // Vercel Deployment Protection is the entry gate for this isolated Preview.
   // App-level bearer tokens (including stale ones) must never override its
   // fixed, server-bound operator identity or NeurOSA organization/project scope.
@@ -224,6 +237,13 @@ export async function handleApiRequest(
       const url = new URL(request.url ?? "/", "http://localhost");
       const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
 
+      if (state.localOperator) {
+        if (!state.localOperator.originAllowed(request)) return send(response, 403, { code: "LOCAL_OPERATOR_ORIGIN_REJECTED" });
+        if (!state.localOperator.authenticate(request)) return send(response, 401, { code: "LOCAL_OPERATOR_AUTH_REQUIRED" });
+        if (!state.localOperator.allowsRoute(method, url.pathname))
+          return send(response, 403, { code: "LOCAL_MEMORY_PROFILE_ROUTE_DISABLED", model_execution: "DISABLED" });
+      }
+
       if (state.previewOperator && !state.previewOperator.sameOriginMutation(request))
         return send(response, 403, { code: "PREVIEW_ORIGIN_REJECTED", error: "Operacja wymaga tego samego chronionego originu Preview." });
       
@@ -258,11 +278,27 @@ export async function handleApiRequest(
         const session = requireSession(request, response, state);
         if (!session) return;
         if (method === "POST" && parts[1] === "diagnostic" && parts.length === 2) {
-          // The operator has already passed protected Preview entry and same-origin gate.
-          // Never enable this write-test on Production, Github OAuth or anonymous mode.
-          if (!state.previewOperator) return send(response, 404, { code: "MEMORY_DIAGNOSTIC_PREVIEW_ONLY" });
+          // Protected Preview or the separate authenticated loopback profile.
+          // Production, generic OAuth and anonymous modes do not get this write-test.
+          if (!state.previewOperator && !state.localOperator) return send(response, 404, { code: "MEMORY_DIAGNOSTIC_PREVIEW_ONLY" });
           try { return send(response, 200, await state.memory.diagnostic(session)); }
           catch { return send(response, 502, { code: "MEMORY_DIAGNOSTIC_FAILED", error: "Nie udało się udowodnić pełnego cyklu zapisu i recall." }); }
+        }
+        if (state.localOperator && method === "POST" && ["remember", "recall"].includes(parts[1]) && parts.length === 2) {
+          const body = await readJson<{ conversation_id?: unknown; text?: unknown; query?: unknown; options?: BrainRecallOptions }>(request);
+          if (!body || typeof body.conversation_id !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(body.conversation_id))
+            return send(response, 400, { code: "MEMORY_INPUT_INVALID" });
+          const content = parts[1] === "remember" ? body.text : body.query;
+          if (typeof content !== "string" || !content.trim() || content.length > 20000)
+            return send(response, 400, { code: "MEMORY_INPUT_INVALID" });
+          try {
+            return send(response, 200, parts[1] === "remember"
+              ? await state.memory.remember(session, body.conversation_id, content)
+              : await state.memory.recall(session, body.conversation_id, content, body.options));
+          } catch (error) {
+            if (error instanceof MemoryAccessError) throw error;
+            return send(response, 502, { code: "MEMORY_IO_UNCONFIRMED" });
+          }
         }
         if (method === "GET" && parts[1] === "receipts" && parts.length === 3) {
           if (!state.memory.adapter) return send(response, 503, { error: "Pamięć NeurOSA nie jest skonfigurowana." });
@@ -295,6 +331,10 @@ export async function handleApiRequest(
             try {return send(response,200,verifyUnifiedBundle(body as Parameters<typeof verifyUnifiedBundle>[0]));}
             catch {return send(response,400,{ok:false,errors:["UNIFIED_INVALID_BUNDLE"]});}
           }
+          if (state.localOperator && ((body as { tool?: unknown })?.tool !== undefined ||
+              typeof (body as { message?: unknown })?.message !== "string" ||
+              selectUnifiedTool((body as { message: string }).message) !== "osa.crypto.sha256.v1"))
+            return send(response, 403, { status: "BLOCKED", error: "LOCAL_MEMORY_PROFILE_NATIVE_SHA256_ONLY" });
           if((body as {tool?:unknown})?.tool!==undefined){
             const configured=process.env.OSA_UNIFIED_RUNTIME_TOKEN;
             const supplied=String(request.headers.authorization||"").replace(/^Bearer /,"");
@@ -369,6 +409,38 @@ export async function handleApiRequest(
         const session = requireSession(request, response, state);
         if (!session) return;
         return handleNvidiaRequest(request, response, url.pathname, state.memory, session, state.live, undefined, undefined, state.missionKernel);
+      }
+
+      if (parts[0] === "builder") {
+        const session = requireSession(request, response, state);
+        if (!session) return;
+        const builder = createBuilderIntegration(state.memory);
+        if (url.pathname.endsWith("/status") && request.method === "GET") {
+          return send(response, 200, builder.status());
+        }
+        return builder.handle(request, response, session);
+      }
+
+      if (parts[0] === "capabilities") {
+        const session = requireSession(request, response, state);
+        if (!session) return;
+        if (request.method === "GET" && parts.length === 1) {
+          return send(response, 200, { capabilities: state.capabilities.list(), count: state.capabilities.list().length });
+        }
+        if (request.method === "POST" && parts.length === 2 && parts[1] === "mcp/register") {
+          const body = await readJson<{ url: string; token?: string; server_id: string; version: string }>(request);
+          if (!body.url || !body.server_id || !body.version) {
+            return send(response, 400, { error: "MCP_CONFIG_REQUIRED", code: "MCP_CONFIG_REQUIRED" });
+          }
+          try {
+            const mcp = new McpHttpIntegration({ url: body.url, token: body.token, server_id: body.server_id, version: body.version });
+            await mcp.register(state.capabilities);
+            return send(response, 200, { ok: true, server_id: body.server_id, registered: state.capabilities.list().length });
+          } catch (e) {
+            return send(response, 502, { error: e instanceof Error ? e.message : String(e), code: "MCP_REGISTER_FAILED" });
+          }
+        }
+        return send(response, 404, { error: "CAPABILITIES_NOT_FOUND", code: "CAPABILITIES_NOT_FOUND" });
       }
 
       if (parts[0] === "templates" && parts[1] === "delivery-lab") {

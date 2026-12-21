@@ -19,6 +19,7 @@ test("guide passes authorized NeurOSA content to NVIDIA without writing memory",
       if (path.endsWith("/recall")) {
         if (failRecall) throw new Error("temporary failure");
         return Response.json({brainId:"OsaBrain",ledgerValid:true,ledgerHead:"test-ledger",
+          mode:"HISTORY",projectId:"osa-proof",scope:"ALL_ACTIONS",restrictions:[],
           text:"Źródło: fikcyjny projekt nazywa się Bursztyn.",
           references:[{documentId:"synthetic-document",revision:1}],truncated:false});
       }

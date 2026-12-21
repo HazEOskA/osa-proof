@@ -10,7 +10,10 @@ import {
   digestWithout,
   sealProofReceipt,
   verifyProofReceipt,
+  receiptProvenancePayload,
+  verifyTrustedReceiptProvenance,
 } from "../packages/proof-core/src";
+import { createAgentKeyPair, signTrustPayload } from "../packages/identity/src/agent-crypto";
 import { ExecutorRegistry, OsaRuntime } from "../packages/runtime/src";
 
 const CREATED_AT = "2026-09-28T12:00:00.000Z";
@@ -288,4 +291,30 @@ test("8. runtime failure: proof_id commits to FAILED, never to a prior VERIFIED 
 
   const failedEvent = result.events.find((event) => event.type === "RUN_FAILED");
   assert.equal(failedEvent?.payload.proof_id, result.proof.proof_id);
+});
+
+test("trusted detached receipt provenance requires an independent key, binding and intact evidence", async () => {
+  const run = await runtime(registry()).run(graph(), mission());
+  const keys = createAgentKeyPair();
+  const other = createAgentKeyPair();
+  const signature = signTrustPayload(receiptProvenancePayload(run.proof), keys.private_key_pem, keys.key_id);
+  const input = { receipt: run.proof, evidence: run.evidence, observations: run.observations,
+    final_output: run.final_output, tool_calls: run.tool_calls, expected_binding: { ...run.proof.binding },
+    trusted_public_key_pem: keys.public_key_pem, signature };
+  assert.equal(verifyTrustedReceiptProvenance(input).status, "PASS");
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, signature: undefined }).status, "UNKNOWN");
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, trusted_public_key_pem: undefined }).status, "UNKNOWN");
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, trusted_public_key_pem: other.public_key_pem }).status, "FAIL");
+  const forgedSignature = signTrustPayload(receiptProvenancePayload(run.proof), other.private_key_pem, other.key_id);
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, signature: forgedSignature }).status, "FAIL");
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, signature: { ...forgedSignature, key_id: keys.key_id } }).status, "FAIL");
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, signature: { ...signature, value: "A".repeat(86) } }).status, "FAIL");
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, expected_binding: { ...input.expected_binding, execution_id: "foreign" } }).status, "FAIL");
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, final_output: "modified" }).status, "FAIL");
+  const resealed = sealProofReceipt({ ...receiptBody(run.proof), verdict: "FAILED" });
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, receipt: resealed }).status, "FAIL");
+  const foreign = sealProofReceipt({ ...receiptBody(run.proof), execution_id: "foreign" });
+  const foreignSig = signTrustPayload(receiptProvenancePayload(foreign), keys.private_key_pem, keys.key_id);
+  assert.equal(verifyTrustedReceiptProvenance({ ...input, receipt: foreign, signature: foreignSig }).status, "FAIL");
+  assert.equal(verifyProofReceipt(input).ok, true);
 });
