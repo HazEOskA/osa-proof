@@ -27,6 +27,7 @@ export * from "./escape-scanner";
 export * from "./context-detector";
 export * from "./poc-runner";
 export * from "./deterministic-validators";
+export * from "./handoff-provenance";
 
 export const RUNTIME_EXECUTION_REQUIREMENT_ID = "__runtime_execution__";
 
