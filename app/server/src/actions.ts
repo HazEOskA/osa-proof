@@ -3440,6 +3440,12 @@ async function chatReply(
     .select()
     .from(schema.conversations)
     .where(eq(schema.conversations.id, conversationId));
+  if (conv?.agentId != null && !(await ensureFleet(ctx)).some((a) => a.id === conv.agentId)) {
+    return {
+      ok: false,
+      error: "Agent przypisany do tego wątku został usunięty. Utwórz nowy wątek z wybranym agentem; historia pozostaje bez zmian.",
+    };
+  }
   const agent = await agentById(ctx, conv?.agentId ?? null);
   const started = Date.now();
   try {
