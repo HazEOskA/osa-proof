@@ -207,3 +207,7 @@ export function demoReport(record:MissionRecord) {
     proof_id:run?.proof.proof_id??null,mission_receipt:record.mission_receipt??null,artifact:output?.artifact??null,
     limitations:['Starter output does not fulfill arbitrary objectives.','Model content is not proof of correctness.','Downloaded HTML is untrusted; preview is isolated.','Report success covers declared gates, not absence of bugs.']};
 }
+export { AGENT_TEMPLATES, templatesFor, EXTRA_TEMPLATES, ALL_TEMPLATES } from "./templates/agent-templates";
+export type { AgentTemplate } from "./templates/agent-templates";
+export { SAMPLE_MISSIONS } from "./templates/sample-missions";
+export type { SampleMission } from "./templates/sample-missions";
