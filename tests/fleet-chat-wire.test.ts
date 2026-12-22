@@ -41,8 +41,8 @@ test("session loader seeds at least 3 SAMPLE_MISSIONS into chat history", () => 
   assert.equal(repairLiveConversationId("seed-m01-traversal-real"), legacy[0].id);
   const existing = { ...seeds[0], id: "11111111-1111-4111-8111-111111111111", title: "Istniejąca" };
   const merged = mergeSeededHistory([existing], seeds);
-  assert.equal(merged[0].id, seeds[0].id);
-  assert.equal(merged.at(-1)?.id, existing.id);
+  assert.equal(merged[0].id, existing.id);
+  assert.deepEqual(merged.slice(1).map((session) => session.id), seeds.map((seed) => seed.id));
 });
 
 test("JeversonChat wires templates, seeded missions and OpenRouter ready label", () => {

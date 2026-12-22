@@ -94,7 +94,8 @@ export function seedFleetChatSessions(now = stamp()): SeedSession[] {
 export function mergeSeededHistory<T extends { id: string }>(sessions: T[], seeds: T[]): T[] {
   const ids = new Set(sessions.map((session) => session.id));
   const missing = seeds.filter((seed) => !ids.has(seed.id));
-  return [...missing, ...sessions].slice(0, 50);
+  // Keep the current conversation first; seeded missions appear in history beside it.
+  return [...sessions, ...missing].slice(0, 50);
 }
 
 export function shouldSeedFleetChatHistory(storage: FlagReader | null | undefined): boolean {
