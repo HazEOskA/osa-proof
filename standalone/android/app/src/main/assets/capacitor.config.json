@@ -1,0 +1,12 @@
+{
+	"appId": "dev.osatechgpt.osaproof",
+	"appName": "OSA Proof",
+	"webDir": "dist-client",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": false
+	},
+	"android": {
+		"allowMixedContent": false
+	}
+}
