@@ -65,7 +65,16 @@ def runtime_jars() -> list[Path]:
             continue
         if artifact in EXCLUDE_ARTIFACTS:
             continue
-        if "sources" in path.name or "javadoc" in path.name:
+        # NB: "-sources."/"-javadoc.", not bare "sources" — the latter
+        # also matches appcompat-resources and silently drops its
+        # classes (TintContextWrapper etc.) from the dex, crashing
+        # AppCompatActivity/BridgeActivity on launch.
+        if "-sources." in path.name or "-javadoc." in path.name:
+            continue
+        # listenablefuture 9999.0-empty-to-avoid-conflict-with-guava is
+        # an empty jar; picking it as "highest version" drops the
+        # ListenableFuture interface from the dex.
+        if version.startswith("9999.0-empty"):
             continue
         key = (group, artifact)
         vk = version_key(version)
