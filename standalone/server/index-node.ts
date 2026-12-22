@@ -14,6 +14,7 @@ import { Actions } from "./src/actions";
 import { privilegedHandlers } from "./src/privileged";
 import * as schema from "./src/schema";
 import { authenticate, handleAuth, initAuth, MEMBER_READ_ACTIONS, type Principal } from "./auth";
+import { handlePairRequest } from "./pairing";
 
 const ROOT = process.env.OSA_ROOT ? resolve(process.env.OSA_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 8787);
@@ -217,8 +218,14 @@ const MIME: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
-async function handleFetch(req: Request): Promise<Response> {
+async function handleFetch(req: Request, isLocal = false): Promise<Response> {
     const url = new URL(req.url);
+    // Parowanie QR: strona na komputerze + zgłoszenie telefonu.
+    // Przed auth: claim chroni jednorazowy kod, strona jest localhost-only.
+    if (url.pathname.startsWith("/pair")) {
+      const pairResponse = await handlePairRequest(req, { isLocal });
+      if (pairResponse) return pairResponse;
+    }
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
 
     const authResponse = await handleAuth(req, API_TOKEN);
@@ -298,7 +305,9 @@ const server = createServer(async (nodeReq, nodeRes) => {
       headers: nodeReq.headers as Record<string, string>,
       body: body.length && nodeReq.method !== "GET" && nodeReq.method !== "HEAD" ? body : undefined,
     });
-    const res = await handleFetch(req);
+    const remote = nodeReq.socket.remoteAddress ?? "";
+    const isLocal = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+    const res = await handleFetch(req, isLocal);
     const buf = Buffer.from(await res.arrayBuffer());
     nodeRes.writeHead(res.status, Object.fromEntries(res.headers.entries()));
     nodeRes.end(buf);

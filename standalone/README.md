@@ -136,3 +136,46 @@ Właściciel wchodzi od razu lokalnie (pełny dostęp na własnym urządzeniu).
 Test runtime wbudowanego poza WebView: `bun scripts/test-embedded.ts`
 (akcje na sql.js, migracje, receipt+verify, rejestr, replay, GATED
 Termux, persistencja bajtów SQLite).
+
+## Parowanie kodem QR (APK v7, versionCode 7)
+
+Łączenie telefonu z bazą na własnym komputerze bez przepisywania
+tokenów. Kreator w aplikacji (MCP → „Połącz z komputerem”) mówi
+prostym polskim: **1. Otwórz to na komputerze, 2. Zeskanuj kod QR
+telefonem, 3. Gotowe — połączone.**
+
+Na komputerze z bazą uruchom stronę parowania (backend standalone
+serwuje ją pod `/pair`, albo osobny lekki proces):
+
+```bash
+OSA_PAIR_MCP_URL=https://twoj-komputer.tailXXXX.ts.net/mcp \
+OSA_PAIR_TOKEN=<token bazy> \
+OSA_PAIR_PUBLIC_URL=https://twoj-komputer.tailXXXX.ts.net \
+bun scripts/pair-computer.ts
+# otwórz http://127.0.0.1:8790/pair i kliknij „Pokaż kod QR”
+```
+
+Telefon musi dotrzeć do `OSA_PAIR_PUBLIC_URL` i `OSA_PAIR_MCP_URL`
+(np. Tailscale Funnel). Strona i generowanie kodu działają tylko
+z tego komputera (localhost).
+
+Bezpieczeństwo: w kodzie QR jest tylko adres bazy, adres zgłoszenia
+i jednorazowy kod ważny 10 minut — **tokenu w QR nie ma**. Po
+zeskanowaniu telefon generuje jednorazową parę RSA-OAEP-256, wysyła
+klucz publiczny z kodem na komputer, komputer odsyła token
+zaszyfrowany tym kluczem, telefon odszyfrowuje go u siebie, sprawdza
+bazę prawdziwym `initialize` + `tools/list` i dopiero po sukcesie
+zapisuje adres i token (akcja `pairMcpFromQr`, 70. akcja). Kod jest
+jednorazowy (po użyciu albo 5 błędnych próbach znika), klucz
+prywatny nigdy nie opuszcza telefonu.
+
+Skan: w kreatorze (kamera + BarcodeDetector, jeśli WebView wspiera),
+zwykłym aparatem telefonu (link `osaproof://pair` otwiera aplikację
+i kończy parowanie sam) albo wklejeniem linku. Dotychczasowe
+parowanie agentowe/ręczne zostało jako „Inny sposób połączenia
+(zaawansowane)”.
+
+Test na mocku komputera i bazy: `bun scripts/test-pair-qr.ts`
+(6 PASS: strona 3 kroków, QR bez tokenu, parowanie end-to-end,
+ponowne użycie kodu odrzucone, zły kod odrzucony, claim bez kodu
+bez szyfrogramu).

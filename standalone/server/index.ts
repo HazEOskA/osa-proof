@@ -13,6 +13,7 @@ import { Actions } from "./src/actions";
 import { privilegedHandlers } from "./src/privileged";
 import * as schema from "./src/schema";
 import { authenticate, handleAuth, initAuth, MEMBER_READ_ACTIONS, type Principal } from "./auth";
+import { handlePairRequest } from "./pairing";
 
 const ROOT = process.env.OSA_ROOT ? resolve(process.env.OSA_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 8787);
@@ -220,8 +221,16 @@ const server = Bun.serve({
   port: PORT,
   hostname: HOST,
   idleTimeout: 240,
-  async fetch(req) {
+  async fetch(req, server) {
     const url = new URL(req.url);
+    // Parowanie QR: strona na komputerze + zgłoszenie telefonu.
+    // Przed auth: claim chroni jednorazowy kod, strona jest localhost-only.
+    if (url.pathname.startsWith("/pair")) {
+      const ip = server.requestIP(req)?.address ?? "";
+      const isLocal = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+      const pairResponse = await handlePairRequest(req, { isLocal });
+      if (pairResponse) return pairResponse;
+    }
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
 
     const authResponse = await handleAuth(req, API_TOKEN);

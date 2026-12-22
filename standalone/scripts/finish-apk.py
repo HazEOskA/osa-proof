@@ -118,6 +118,9 @@ def main() -> int:
 
     sources = sorted(
         list((ROOT / "node_modules/@capacitor/android/capacitor/src/main/java").rglob("*.java"))
+        # Pluginy Capacitor z node_modules (np. @capacitor/app: deep link
+        # osaproof://pair z kodu QR) — bez nich APK pada przy starcie.
+        + list((ROOT / "node_modules/@capacitor/app/android/src/main/java").rglob("*.java"))
         + list((ROOT / "android/app/src/main/java").rglob("*.java"))
     )
     print(f"java sources: {len(sources)}")

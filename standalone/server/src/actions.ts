@@ -1625,6 +1625,8 @@ async function verifyAndSaveMcpCandidate(
     previousServerName: string;
     previousServerVersion: string;
     onVerifyFailure: () => Promise<void>;
+    /** Parowanie QR: adres bazy z kodu QR zapisujemy dopiero po sukcesie. */
+    saveUrl?: boolean;
   },
 ): Promise<z.infer<typeof mcpPairingResultOut>> {
   const started = Date.now();
@@ -1632,6 +1634,7 @@ async function verifyAndSaveMcpCandidate(
     const conn = await mcpConnect(ctx, { url: args.url, token: args.candidate });
     const tools = await fetchMcpTools(conn.rpc);
     const durationMs = Date.now() - started;
+    if (args.saveUrl) await setSetting(ctx, "mcp_url", args.url);
     await saveMcpToken(ctx, args.candidate);
     await clearMcpPairing(ctx);
     await setSetting(ctx, "mcp_tools", JSON.stringify(tools));
@@ -6653,6 +6656,117 @@ export const Actions = {
           const nextAttempts = pairing.attempts + 1;
           if (nextAttempts >= 5) await clearMcpPairing(ctx);
           else await setSetting(ctx, "mcp_pairing_attempts", String(nextAttempts));
+        },
+      });
+    },
+  }),
+
+  pairMcpFromQr: defineAction({
+    description:
+      "Kończy parowanie kodem QR z komputera gate'em człowieka: kod QR niesie tylko adres bazy, adres zgłoszenia i jednorazowy kod (10 min) — tokenu w QR nie ma. Telefon generuje jednorazową parę RSA-OAEP-256, wysyła klucz publiczny z kodem na adres zgłoszenia komputera, komputer odsyła token zaszyfrowany tym kluczem, telefon odszyfrowuje go u siebie, sprawdza bazę prawdziwym initialize + tools/list i dopiero po sukcesie zapisuje adres i token. Klucz prywatny nigdy nie opuszcza telefonu i znika po próbie; token nie przechodzi przez QR, czat ani logi w postaci jawnej.",
+    request: z.object({
+      mcpUrl: z.string().trim().min(1).max(500),
+      claimUrl: z.string().trim().min(1).max(500),
+      pairingCode: z.string().trim().min(4).max(20),
+      gateApproved: z.literal(true),
+    }),
+    response: mcpPairingResultOut,
+    async handler(ctx, args) {
+      const mcpUrl = validateAgentUrl(args.mcpUrl, "Adres bazy");
+      const claimUrl = validateAgentUrl(args.claimUrl, "Adres komputera");
+      for (const [label, raw] of [
+        ["bazy", mcpUrl],
+        ["komputera", claimUrl],
+      ] as const) {
+        const u = new URL(raw);
+        const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+        if (u.protocol !== "https:" && !local) {
+          throw new Error(
+            `Adres ${label} musi zaczynać się od https://. Pokaż nowy kod QR na komputerze i spróbuj jeszcze raz.`,
+          );
+        }
+      }
+      const before = await readMcp(ctx);
+      const pair = (await crypto.subtle.generateKey(
+        {
+          name: "RSA-OAEP",
+          modulusLength: 4096,
+          publicExponent: new Uint8Array([1, 0, 1]),
+          hash: "SHA-256",
+        },
+        true,
+        ["encrypt", "decrypt"],
+      )) as unknown as CryptoKeyPair;
+      const publicKeyPem = pemEncode(
+        "PUBLIC KEY",
+        await crypto.subtle.exportKey("spki", pair.publicKey),
+      );
+      let claim: { encryptedToken?: unknown; mcpUrl?: unknown; error?: unknown };
+      try {
+        const res = await fetch(claimUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            code: args.pairingCode,
+            publicKeyPem,
+            algorithm: "RSA-OAEP-256",
+          }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        claim = (await res.json().catch(() => ({}))) as typeof claim;
+        if (!res.ok) {
+          throw new Error(
+            typeof claim.error === "string" && claim.error
+              ? claim.error
+              : "Komputer odrzucił połączenie. Pokaż nowy kod QR na komputerze i zeskanuj jeszcze raz.",
+          );
+        }
+      } catch (e) {
+        if (e instanceof Error && /Kod|Komputer|kod QR/.test(e.message)) throw e;
+        throw new Error(
+          "Nie mogę połączyć się z komputerem. Sprawdź, czy komputer jest włączony i czy telefon ma internet, potem pokaż nowy kod QR i spróbuj jeszcze raz.",
+        );
+      }
+      if (typeof claim.mcpUrl === "string" && claim.mcpUrl && claim.mcpUrl !== mcpUrl) {
+        throw new Error(
+          "Komputer zgłosił inny adres bazy niż kod QR. Pokaż nowy kod QR na komputerze i zeskanuj jeszcze raz.",
+        );
+      }
+      if (typeof claim.encryptedToken !== "string" || !claim.encryptedToken) {
+        throw new Error(
+          "Komputer nie odesłał połączenia. Pokaż nowy kod QR na komputerze i spróbuj jeszcze raz.",
+        );
+      }
+      let candidate: string;
+      try {
+        const ciphertext = decodeCiphertextBase64(claim.encryptedToken);
+        if (ciphertext.length !== 512) throw new Error("zły rozmiar szyfrogramu");
+        const plaintext = await crypto.subtle.decrypt(
+          { name: "RSA-OAEP" },
+          pair.privateKey,
+          ciphertext,
+        );
+        candidate = normalizeMcpToken(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
+      } catch {
+        throw new Error(
+          "Nie udało się otworzyć połączenia z komputera. Pokaż nowy kod QR na komputerze i spróbuj jeszcze raz.",
+        );
+      }
+      if (!candidate) {
+        throw new Error(
+          "Komputer odesłał puste połączenie. Sprawdź ustawienia bazy na komputerze i pokaż nowy kod QR.",
+        );
+      }
+      return verifyAndSaveMcpCandidate(ctx, {
+        url: mcpUrl,
+        candidate,
+        sourceLabel: "kodem QR z komputera",
+        previousTools: before.tools,
+        previousServerName: before.serverName,
+        previousServerVersion: before.serverVersion,
+        saveUrl: true,
+        onVerifyFailure: async () => {
+          // Kod QR zużyty po stronie komputera; stary adres i token bez zmian.
         },
       });
     },

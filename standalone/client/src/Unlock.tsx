@@ -34,6 +34,7 @@ import { agentStatusLabel, connectionLabel, connectionShortLabel } from "./Agent
 import { MascotActivityRow } from "./Mascot";
 import { DesktopCommanderPanel } from "./Integrations";
 import { N8 } from "./n8";
+import { PairWizard } from "./PairWizard";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -808,10 +809,9 @@ export function McpScreen({
     <div className="pb-10">
       <Header title="MCP" onBack={onBack} />
       <p className="px-2 pb-2 font-semibold text-[var(--dim)]">
-        NeurOSA przez MCP: podepnij serwer MCP (Streamable HTTP), zrób prawdziwy test initialize + tools/list.
-        Agent w czacie dostanie listę narzędzi w kontekście, a wywołanie narzędzia robisz Ty, gate'em człowieka,
-        w panelu poniżej. Kontrakt HISTORY i lokalny Memory dashboard są już w repo (PR #{N8.pr} N8,{" "}
-        {N8.commitShort}) — to nie zastępuje podpięcia produkcyjnego serwera tutaj.
+        Tu łączysz telefon z bazą na Twoim komputerze. Najprościej kodem QR poniżej:
+        otwórz stronę parowania na komputerze, zeskanuj kod i gotowe. Reszta tej strony
+        to ustawienia zaawansowane.
       </p>
       <Notice error={error} note={note} />
       {busy && (
@@ -865,6 +865,11 @@ export function McpScreen({
             </p>
           )}
         </div>
+      </Card>
+
+      <SectionLabel>Połącz z komputerem · kod QR</SectionLabel>
+      <Card>
+        <PairWizard />
       </Card>
 
       <SectionLabel>Kandydat MCP · QuanticData</SectionLabel>
@@ -1079,7 +1084,10 @@ export function McpScreen({
         </button>
       </div>
 
-      <SectionLabel>Synchronizacja tokenu z PC · parowanie</SectionLabel>
+      <details>
+        <summary className="cursor-pointer px-2 pt-6 pb-2 text-[15px] font-extrabold text-[var(--dim)]">
+          Inny sposób połączenia (dla agenta na komputerze, zaawansowane)
+        </summary>
       <Card>
         <div className="px-5 py-4">
           <p className="text-sm leading-relaxed font-semibold text-[var(--dim)]">
@@ -1191,6 +1199,7 @@ export function McpScreen({
           </div>
         </div>
       </Card>
+      </details>
 
       <SectionLabel>Narzędzia MCP ({mcp.tools.length})</SectionLabel>
       {mcp.tools.length === 0 ? (

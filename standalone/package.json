@@ -1,10 +1,12 @@
 {
   "dependencies": {
     "@capacitor/android": "^7.4.0",
+    "@capacitor/app": "^7.0.0",
     "@capacitor/core": "^7.4.0",
     "@tanstack/react-query": "5.100.10",
     "drizzle-orm": "0.45.2",
     "lucide-react": "^0.469.0",
+    "qrcode": "^1.5.4",
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "recharts": "2.15.3",
@@ -33,7 +35,9 @@
     "dev:server": "bun run server/index.ts",
     "start": "bun run server/index.ts",
     "test:smoke": "bun run scripts/smoke.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:pair-qr": "bun scripts/test-pair-qr.ts",
+    "pair:computer": "bun scripts/pair-computer.ts"
   },
   "type": "module",
   "version": "0.1.0"

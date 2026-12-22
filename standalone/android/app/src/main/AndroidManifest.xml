@@ -27,6 +27,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="osaproof" android:host="auth" />
+                <data android:scheme="osaproof" android:host="pair" />
             </intent-filter>
 
         </activity>
@@ -45,4 +46,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Skan kodu QR parowania w kreatorze (fallback: aparat telefonu / wklejenie linku) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>
