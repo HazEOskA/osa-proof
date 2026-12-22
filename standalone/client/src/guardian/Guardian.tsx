@@ -326,6 +326,7 @@ export function Guardian({
   const spaceBelow = progress.position.bottom - 12;
   const placeBelow = spaceAbove < 220 && spaceBelow > spaceAbove;
   const panelMaxHeight = Math.max(160, Math.min(650, placeBelow ? spaceBelow - 66 : spaceAbove));
+  const compactHeader = panelWidth < 280;
 
   return (
     <div data-testid="osa-guardian" data-guardian-view={view} style={{ position: "fixed", right: progress.position.right, bottom: progress.position.bottom, zIndex: 65, fontFamily: "system-ui, sans-serif" }}>
@@ -342,9 +343,9 @@ export function Guardian({
             boxShadow: "0 18px 55px rgba(0,0,0,.55)", backdropFilter: "blur(16px)",
           }}
         >
-          <header style={{ display: "flex", gap: 12, alignItems: "center" }}>
-            <img src={STARTER_MASCOT_IMG} alt="OSA Guardian" style={{ width: 54, height: 54, objectFit: "cover", objectPosition: "50% 18%", borderRadius: 999, border: "2px solid #e11d2e" }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
+          <header style={{ display: "flex", gap: compactHeader ? 8 : 12, alignItems: "center", flexWrap: "wrap" }}>
+            <img src={STARTER_MASCOT_IMG} alt="OSA Guardian" style={{ width: compactHeader ? 40 : 54, height: compactHeader ? 40 : 54, objectFit: "cover", objectPosition: "50% 18%", borderRadius: 999, border: "2px solid #e11d2e" }} />
+            <div style={{ flex: "1 1 120px", minWidth: 0 }}>
               <div style={{ fontWeight: 900, letterSpacing: ".04em" }}>OSA GUARDIAN</div>
               <div style={{ fontSize: 12, color: "#b9b9d6" }}>{ctx.title[lang]} · {status}</div>
             </div>
