@@ -43,7 +43,10 @@ try {
     await page.getByTestId("osa-jeverson-switch").click();
     assert.equal(await page.getByTestId("osa-jeverson-switch").getAttribute("aria-pressed"),"true");
     if(width>=768) assert.equal(await page.getByRole("button",{name:"Powrót do frameworka OSA Proof"}).count(),1,"Framework return on desktop");
-    assert.equal(await page.getByTestId("osa-session").count(),1,"Exactly one initial session");
+    assert.equal(await page.getByTestId("osa-session").count(),4,"Fresh history keeps the empty chat and three seeded sample missions");
+    assert.equal(await page.getByTestId("osa-session").filter({hasText:"Path traversal confirmed"}).count(),1);
+    assert.equal(await page.getByTestId("osa-session").filter({hasText:"SQLi false alarm"}).count(),1);
+    assert.equal(await page.getByTestId("osa-session").filter({hasText:"Shared context drift"}).count(),1);
     await page.getByRole("button",{name:"Wybierz agenta"}).click();
     await page.getByTestId("osa-agent-picker").getByRole("button",{name:/Agent programistyczny/}).click();
     assert.match(await page.getByRole("button",{name:"Wybierz agenta"}).innerText(),/Agent programistyczny/);
@@ -59,7 +62,7 @@ try {
     assert.equal(network.length,0,"Blocked LLM must never reach provider API");
     if(width<768)await page.getByRole("button",{name:"Otwórz historię"}).click();
     await page.getByTestId("osa-new-chat").click();
-    assert.equal(await page.getByTestId("osa-session").count(),2,"New chat creates exactly one session");
+    assert.equal(await page.getByTestId("osa-session").count(),5,"New chat creates exactly one session");
     assert.equal(await page.getByTestId("osa-message").count(),0,"New chat must not reuse previous messages");
     assert.equal(await page.getByTestId("osa-composer").inputValue(),"");
     await page.getByTestId("osa-composer").fill("P0: kontrola izolacji sesji B");
@@ -87,7 +90,7 @@ try {
     await shell.waitFor({state:"visible"});
     assert.equal(await page.getByText("Logowanie GitHub nie jest skonfigurowane.",{exact:true}).count(),0);
     assert.match(await page.getByTestId("osa-message").innerText(),/sesji A/);
-    assert.equal(await page.getByTestId("osa-session").count(),2,"Session persists after refresh");
+    assert.equal(await page.getByTestId("osa-session").count(),5,"Session persists after refresh");
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
     assert.ok(overflow<=1,name+" horizontal overflow "+overflow);
     assert.deepEqual(pageErrors,[],"No browser uncaught exceptions");

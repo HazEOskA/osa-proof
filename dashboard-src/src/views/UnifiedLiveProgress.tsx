@@ -15,6 +15,11 @@ const statusLabel:Record<string,string>={
   CANCEL_REQUESTED:"PRZERWANIE ZGŁOSZONE",CANCEL_UNCONFIRMED:"ANULOWANIE NIEPOTWIERDZONE"
 };
 type ReceiptStep={phase:string;state:"PENDING"|"OK"|"FAILED";detail?:string;receipt?:string};
+function phaseLabel(event:LiveTrace["events"][number]):string{
+  if(event.phase==="model_started")return (event.source||"Model")+" — oczekiwanie na model";
+  if(event.phase==="model_completed")return (event.source||"Model")+" — odpowiedź modelu";
+  return labels[event.phase]||event.phase;
+}
 export default function UnifiedLiveProgress({
   trace,active,onCancel,receiptSteps
 }:{
@@ -31,7 +36,7 @@ export default function UnifiedLiveProgress({
     <div className="mt-2 break-all font-mono text-[10px] text-dim">{trace.execution_id}</div>
     <ol className="mt-3 space-y-1" data-testid="osa-live-events">
       {trace.events.map((e,i)=><li key={e.at+"-"+i} className="flex flex-col rounded border border-line px-2 py-2">
-        <span className="flex justify-between gap-2"><strong>{labels[e.phase]||e.phase}</strong><time className="shrink-0 text-dim">{e.at.slice(11,19)}</time></span>
+        <span className="flex justify-between gap-2"><strong>{phaseLabel(e)}</strong><time className="shrink-0 text-dim">{e.at.slice(11,19)}</time></span>
         <span className={e.state==="FAILED"||e.state==="CANCEL_UNCONFIRMED"?"text-warn":"text-dim"}>
           {e.detail||e.source||e.state}{e.code?" · "+e.code:""}
         </span>

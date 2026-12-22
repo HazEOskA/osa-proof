@@ -13,6 +13,7 @@ const hash = (text: string) => createHash("sha256").update(text,"utf8").digest("
 export type CognitiveModelAnswer = {
   text: string;
   model: string;
+  provider?: string;
   provider_model?: string;
   provider_response_id: string | null;
   request_sha256: string;
@@ -74,12 +75,23 @@ export async function runCognitiveChat<T extends CognitiveModelAnswer>(options:C
   };
   let answer:T|undefined;
   let supervisor:SupervisorRelease|undefined;
+  // MissionKernel records executor failures as messages and does not rethrow.
+  // Keep the original provider error so chat can surface OpenRouter/NVIDIA codes.
+  let providerFailure:unknown;
+  const callComplete=async(repair?:SupervisorRepair)=>{
+    try{
+      return await options.complete(repair);
+    }catch(error){
+      providerFailure=error;
+      throw error;
+    }
+  };
   const registry=new ExecutorRegistry();
   registry.register(CHAT_EXECUTOR,async()=>{
-    answer=await options.complete();
+    answer=await callComplete();
     options.onAnswer?.(answer);
     return {output:answer.text,evidence:[{kind:"chat_provider_response",data:{
-      complete:true,model:answer.provider_model??answer.model,requested_model:answer.model,provider_response_id:answer.provider_response_id,
+      complete:true,provider:answer.provider??null,model:answer.provider_model??answer.model,requested_model:answer.model,provider_response_id:answer.provider_response_id,
       request_sha256:answer.request_sha256,response_sha256:hash(answer.text),
       ...(options.durableLease?{worker_id:options.durableLease.worker_id,lease_generation:options.durableLease.generation}:{}),
     },content:answer.text}]};
@@ -99,7 +111,7 @@ export async function runCognitiveChat<T extends CognitiveModelAnswer>(options:C
         feedback:supervisorRepairFeedback(review),prior_response_sha256:hash(answer.text),
       };
       options.onRepair?.(repair);
-      answer=await options.complete(repair);
+      answer=await callComplete(repair);
       options.onAnswer?.(answer);
     }
     if(!answer)throw Error("SUPERVISOR_MISSING_MODEL_ANSWER");
@@ -117,6 +129,7 @@ export async function runCognitiveChat<T extends CognitiveModelAnswer>(options:C
   });
   const {run,record}=await executeCognitiveMission(
     planningOnlyKernel(kernel,undefined,"REPORT_ONLY"),registry,team,mission,executionId,options.onPlanned);
+  if(providerFailure)throw providerFailure;
   if(!answer||!supervisor||run.execution_id!==executionId||
      !record.brain?.planning_receipt)
     throw Error("COGNITIVE_EXECUTION_INTEGRITY_MISSING");
