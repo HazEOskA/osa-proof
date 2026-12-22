@@ -1237,6 +1237,18 @@ const mcpToolOut = z.object({
 const mcpOut = z.object({
   url: z.string(),
   tokenSet: z.boolean(),
+  // Fingerprint = pierwsze 8 hex SHA-256 znormalizowanego tokenu. Pozwala
+  // porównać token zapisany tutaj z tokenem na PC bez ujawniania wartości.
+  tokenFingerprint: z.string(),
+  tokenLength: z.number(),
+  tokenUpdatedAt: z.string().nullable(),
+  pairingActive: z.boolean(),
+  pairingExpiresAt: z.string().nullable(),
+  // Szyfrowana synchronizacja agentowa: klucz publiczny jednorazowej pary
+  // RSA-OAEP-256 aktywnego parowania ("" = brak). Publiczny, więc bezpieczny
+  // w kliencie; klucz prywatny nigdy nie opuszcza serwera.
+  pairingPublicKeyPem: z.string(),
+  encryptedSyncActive: z.boolean(),
   status: z.enum(["unconnected", "unverified", "working", "fail"]),
   detail: z.string(),
   checkedAt: z.string().nullable(),
@@ -1248,12 +1260,150 @@ const mcpOut = z.object({
 
 type McpTool = z.infer<typeof mcpToolOut>;
 
-async function readMcp(ctx: Ctx): Promise<z.infer<typeof mcpOut>> {
-  const [url, token, status, detail, checkedAt, server, toolsRaw] = await Promise.all(
-    ["mcp_url", "mcp_token", "mcp_status", "mcp_detail", "mcp_checked_at", "mcp_server", "mcp_tools"].map(
-      (k) => getSetting(ctx, k),
-    ),
+/**
+ * Jeden magazyn tokenu MCP: settings.mcp_token. Ustawienia MCP, sekret
+ * integracji neurosa-mcp i parowanie z PC piszą/czytają wyłącznie ten klucz
+ * (INTEGRATION_SECRET_KEYS["neurosa-mcp"] === "mcp_token"), a testMcpConnection
+ * i callMcpTool idą przez wspólny mcpConnect, więc zawsze wysyłają ten sam
+ * token jako Authorization: Bearer.
+ *
+ * Normalizacja przy zapisie i odczycie: wklejony z PC token często niesie
+ * prefiks „Bearer ”, cudzysłowy z .env/JSON albo białe znaki — bez tego
+ * nagłówek wychodził jako „Bearer Bearer …” i serwer odrzucał token mimo
+ * tokenSet=true.
+ */
+function normalizeMcpToken(raw: string | null | undefined): string {
+  let t = (raw ?? "").trim();
+  if (
+    t.length >= 2 &&
+    ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'")))
+  ) {
+    t = t.slice(1, -1).trim();
+  }
+  while (/^bearer\s+/i.test(t)) t = t.replace(/^bearer\s+/i, "").trim();
+  return t.replace(/\s+/g, "");
+}
+
+async function readMcpToken(ctx: Ctx): Promise<string> {
+  return normalizeMcpToken(await getSetting(ctx, "mcp_token"));
+}
+
+async function saveMcpToken(ctx: Ctx, raw: string): Promise<string> {
+  const token = normalizeMcpToken(raw);
+  await setSetting(ctx, "mcp_token", token);
+  await setSetting(ctx, "mcp_token_updated_at", token ? new Date().toISOString() : "");
+  return token;
+}
+
+async function mcpTokenFingerprint(token: string): Promise<string> {
+  return token ? (await sha256Hex(token)).slice(0, 8) : "";
+}
+
+// --- Szyfrowana synchronizacja tokenu MCP (agentowa, bez czatu/UI) ---
+// startMcpTokenPairing generuje jednorazową parę RSA-OAEP-256 (OAEP z
+// SHA-256 i MGF1-SHA256, moduł 4096 bitów = token do 446 bajtów) i zwraca
+// klucz publiczny PEM + kod parowania. Agent na PC odczytuje token bridge'a
+// lokalnie, szyfruje go kluczem publicznym i woła
+// completeMcpEncryptedTokenPairing kodem + ciphertextem base64 — token nie
+// przechodzi przez czat, UI ani logi w postaci jawnej. Klucz prywatny żyje
+// wyłącznie w settings server-side (poza eksportem Self-Hosted, który jest
+// allowlistą), jest jednorazowy: kasowany po próbie odszyfrowania, po
+// sukcesie parowania ręcznego, po wyczerpaniu prób i po wygaśnięciu
+// (leniwie przy pierwszym odczycie stanu po terminie).
+const MCP_PAIRING_KEYS = [
+  "mcp_pairing_hash",
+  "mcp_pairing_expires_at",
+  "mcp_pairing_attempts",
+  "mcp_pairing_private_key",
+  "mcp_pairing_public_key",
+] as const;
+
+async function clearMcpPairing(ctx: Ctx): Promise<void> {
+  for (const key of MCP_PAIRING_KEYS) {
+    await setSetting(ctx, key, key === "mcp_pairing_attempts" ? "0" : "");
+  }
+}
+
+async function readMcpPairing(ctx: Ctx): Promise<{
+  hash: string | null;
+  expiresAt: string | null;
+  attempts: number;
+  privateKeyPem: string | null;
+  publicKeyPem: string | null;
+}> {
+  const [hash, expiresAt, attemptsRaw, privateKeyPem, publicKeyPem] = await Promise.all(
+    MCP_PAIRING_KEYS.map((k) => getSetting(ctx, k)),
   );
+  return {
+    hash: hash ?? null,
+    expiresAt: expiresAt ?? null,
+    attempts: Number.parseInt(attemptsRaw ?? "0", 10) || 0,
+    privateKeyPem: privateKeyPem ?? null,
+    publicKeyPem: publicKeyPem ?? null,
+  };
+}
+
+/** Sprawdza kod parowania (termin, limit prób, hash). Rzuca z przyczyną. */
+async function assertMcpPairingCode(
+  ctx: Ctx,
+  pairing: Awaited<ReturnType<typeof readMcpPairing>>,
+  pairingCode: string,
+): Promise<void> {
+  if (!pairing.hash || !pairing.expiresAt || Date.parse(pairing.expiresAt) <= Date.now()) {
+    await clearMcpPairing(ctx);
+    throw new Error("Brak aktywnego parowania albo kod wygasł. Wygeneruj nowy kod parowania.");
+  }
+  if (pairing.attempts >= 5) {
+    await clearMcpPairing(ctx);
+    throw new Error("Limit prób parowania wyczerpany. Wygeneruj nowy kod parowania.");
+  }
+  const codeRaw = pairingCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if ((await sha256Hex(codeRaw)) !== pairing.hash) {
+    await setSetting(ctx, "mcp_pairing_attempts", String(pairing.attempts + 1));
+    throw new Error("Kod parowania nie pasuje. Sprawdź kod i spróbuj jeszcze raz.");
+  }
+}
+
+/** Ciphertext base64 (przyjmuje też base64url i białe znaki) -> bajty. */
+function decodeCiphertextBase64(raw: string): Uint8Array {
+  const compact = raw.replace(/\s/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  const padded = compact + "=".repeat((4 - (compact.length % 4)) % 4);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(padded)) {
+    throw new Error("encryptedToken nie jest poprawnym base64 ciphertextu RSA-OAEP.");
+  }
+  try {
+    return b64decode(padded);
+  } catch {
+    throw new Error("encryptedToken nie jest poprawnym base64 ciphertextu RSA-OAEP.");
+  }
+}
+
+async function readMcp(ctx: Ctx): Promise<z.infer<typeof mcpOut>> {
+  const [url, tokenRaw, tokenUpdatedAt, status, detail, checkedAt, server, toolsRaw] =
+    await Promise.all(
+      [
+        "mcp_url",
+        "mcp_token",
+        "mcp_token_updated_at",
+        "mcp_status",
+        "mcp_detail",
+        "mcp_checked_at",
+        "mcp_server",
+        "mcp_tools",
+      ].map((k) => getSetting(ctx, k)),
+    );
+  const token = normalizeMcpToken(tokenRaw);
+  const pairing = await readMcpPairing(ctx);
+  const pairingActive = Boolean(
+    pairing.hash && pairing.expiresAt && Date.parse(pairing.expiresAt) > Date.now(),
+  );
+  if (!pairingActive && (pairing.hash || pairing.privateKeyPem || pairing.publicKeyPem)) {
+    // Wygasłe parowanie: jednorazowy klucz prywatny kasujemy przy pierwszym
+    // odczycie po terminie, nie zostaje w settings na później.
+    await clearMcpPairing(ctx);
+    pairing.privateKeyPem = null;
+    pairing.publicKeyPem = null;
+  }
   let tools: McpTool[] = [];
   try {
     const parsed = toolsRaw ? (JSON.parse(toolsRaw) as McpTool[]) : [];
@@ -1276,6 +1426,13 @@ async function readMcp(ctx: Ctx): Promise<z.infer<typeof mcpOut>> {
   return {
     url: cleanUrl,
     tokenSet: Boolean(token),
+    tokenFingerprint: await mcpTokenFingerprint(token),
+    tokenLength: token.length,
+    tokenUpdatedAt: tokenUpdatedAt || null,
+    pairingActive,
+    pairingExpiresAt: pairingActive ? (pairing.expiresAt ?? null) : null,
+    pairingPublicKeyPem: pairingActive ? (pairing.publicKeyPem ?? "") : "",
+    encryptedSyncActive: pairingActive && Boolean(pairing.privateKeyPem),
     status: !cleanUrl
       ? "unconnected"
       : status === "working" || status === "fail"
@@ -1343,7 +1500,7 @@ async function mcpConnect(
   const rawUrl = override ? override.url : (mcp?.url ?? "");
   if (!rawUrl) throw new Error("Brak URL serwera MCP. Ustaw go w Settings → MCP.");
   const url = validateAgentUrl(rawUrl, "MCP URL");
-  const token = override ? override.token : await getSetting(ctx, "mcp_token");
+  const token = override ? normalizeMcpToken(override.token) : await readMcpToken(ctx);
   if (token) {
     const parsed = new URL(url);
     const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
@@ -1377,8 +1534,17 @@ async function mcpConnect(
     const id = nextId++;
     const { status, text } = await post({ jsonrpc: "2.0", id, method, params });
     if (status < 200 || status >= 300) {
+      // Serwer NeurOSA zwraca identyczne „Bearer token required” dla braku
+      // nagłówka i dla złego tokenu, więc komunikat musi mówić, co naprawdę
+      // poleciało: token wysłany i odrzucony = zapisany token nieaktualny.
+      const authHint =
+        status === 401 || status === 403
+          ? token
+            ? " Token Bearer został wysłany, ale serwer go odrzucił — zapisany token jest prawdopodobnie nieaktualny wobec serwera. Porównaj fingerprint tokenu (Settings → MCP) z tokenem na PC albo zsynchronizuj token parowaniem."
+            : " Brak zapisanego tokenu Bearer — wpisz token serwera w Settings → MCP albo zsynchronizuj go parowaniem z PC."
+          : "";
       throw new Error(
-        redactKey(`MCP ${method}: HTTP ${status}: ${errorSnippet(text)}`, token),
+        redactKey(`MCP ${method}: HTTP ${status}: ${errorSnippet(text)}${authHint}`, token),
       );
     }
     const body = parseMcpBody(text, id);
@@ -1428,6 +1594,89 @@ async function fetchMcpTools(
       description: typeof t.description === "string" ? t.description.slice(0, 600) : "",
       inputSchema: JSON.stringify(t.inputSchema ?? {}).slice(0, 4000),
     }));
+}
+
+const mcpPairingResultOut = z.object({
+  ok: z.boolean(),
+  status: z.enum(["working", "fail"]),
+  detail: z.string(),
+  checkedAt: z.string(),
+  durationMs: z.number(),
+  tools: z.array(mcpToolOut),
+  serverName: z.string(),
+  serverVersion: z.string(),
+  mcp: mcpOut,
+});
+
+/**
+ * Wspólny finał parowania (ręcznego i szyfrowanego): kandydujący token jest
+ * weryfikowany prawdziwym initialize + tools/list do zapisanego URL-a i
+ * zapisywany do mcp_token tylko po sukcesie. Przy odrzuceniu stary token
+ * zostaje bez zmian, status FAIL z przyczyną; `onVerifyFailure` decyduje o
+ * losie parowania (ręczne: licznik prób; szyfrowane: klucz już zużyty).
+ */
+async function verifyAndSaveMcpCandidate(
+  ctx: Ctx,
+  args: {
+    url: string;
+    candidate: string;
+    sourceLabel: string;
+    previousTools: McpTool[];
+    previousServerName: string;
+    previousServerVersion: string;
+    onVerifyFailure: () => Promise<void>;
+  },
+): Promise<z.infer<typeof mcpPairingResultOut>> {
+  const started = Date.now();
+  try {
+    const conn = await mcpConnect(ctx, { url: args.url, token: args.candidate });
+    const tools = await fetchMcpTools(conn.rpc);
+    const durationMs = Date.now() - started;
+    await saveMcpToken(ctx, args.candidate);
+    await clearMcpPairing(ctx);
+    await setSetting(ctx, "mcp_tools", JSON.stringify(tools));
+    await setSetting(
+      ctx,
+      "mcp_server",
+      JSON.stringify({
+        name: conn.serverName,
+        version: conn.serverVersion,
+        protocolVersion: conn.protocolVersion,
+      }),
+    );
+    const detail = `Token zsynchronizowany ${args.sourceLabel} i zweryfikowany: serwer ${conn.serverName || "(bez nazwy)"} ${conn.serverVersion} odpowiedział na initialize i tools/list (narzędzi ${tools.length}). Fingerprint zapisanego tokenu: ${await mcpTokenFingerprint(args.candidate)}.`;
+    const checkedAt = await recordMcpStatus(ctx, "working", detail);
+    ctx.invalidateQueries();
+    return {
+      ok: true,
+      status: "working" as const,
+      detail,
+      checkedAt,
+      durationMs,
+      tools,
+      serverName: conn.serverName,
+      serverVersion: conn.serverVersion,
+      mcp: await readMcp(ctx),
+    };
+  } catch (e) {
+    const durationMs = Date.now() - started;
+    const reason = e instanceof Error ? e.message : "weryfikacja tokenu padła";
+    await args.onVerifyFailure();
+    const detail = `Parowanie tokenu MCP (${args.sourceLabel}): kandydat odrzucony, stary zapisany token bez zmian. ${reason}`;
+    const checkedAt = await recordMcpStatus(ctx, "fail", detail);
+    ctx.invalidateQueries();
+    return {
+      ok: false,
+      status: "fail" as const,
+      detail,
+      checkedAt,
+      durationMs,
+      tools: args.previousTools,
+      serverName: args.previousServerName,
+      serverVersion: args.previousServerVersion,
+      mcp: await readMcp(ctx),
+    };
+  }
 }
 
 
@@ -2103,7 +2352,10 @@ async function readIntegrations(ctx: Ctx): Promise<z.infer<typeof integrationsSt
   const secretSetByKey = new Map<string, boolean>();
   await Promise.all(
     secretKeys.map(async (k) => {
-      secretSetByKey.set(k, Boolean(await getSetting(ctx, k)));
+      const value = await getSetting(ctx, k);
+      // Token MCP liczony po normalizacji, jak w readMcp — sam prefiks
+      // „Bearer” albo białe znaki nie udają zapisanego tokenu.
+      secretSetByKey.set(k, k === "mcp_token" ? Boolean(normalizeMcpToken(value)) : Boolean(value));
     }),
   );
   const deepseekKeySet = secretSetByKey.get("integration_secret_deepseek") ?? false;
@@ -2162,7 +2414,7 @@ async function readIntegrations(ctx: Ctx): Promise<z.infer<typeof integrationsSt
           ? `Serwer ${mcp.serverName || "MCP"} odpowiada, narzędzi ${mcp.tools.length}. Wywołania tylko gate'em człowieka.`
           : mcp.status === "unconnected"
             ? "GATED: brak URL-a serwera MCP. Kontrakt N8 w repo (kontrakt+CI WORKING, native Windows UNKNOWN) nie zastępuje podpięcia produkcyjnego serwera."
-            : `UNKNOWN: ${mcp.detail || "brak udanego testu initialize + tools/list."}`,
+            : `UNKNOWN: ${mcp.detail || "brak udanego testu initialize + tools/list."}${mcp.tokenSet ? ` Zapisany token: fingerprint ${mcp.tokenFingerprint}, ${mcp.tokenLength} znaków (jeden magazyn dla Settings → MCP, biblioteki i parowania).` : " Brak zapisanego tokenu."}`,
       auth: "token",
       scope: "tools/list + tools/call gate'em, wynik do receiptu",
       secretLabel: "Token serwera MCP (Bearer)",
@@ -4379,6 +4631,651 @@ async function readMascotState(ctx: Ctx): Promise<MascotState> {
   return { activeId, items };
 }
 
+// --- Replay misji + graf dowodów + workflowy (22.12.2026) ---
+// Widok wykonania jak u Hermesa, ale na prawdziwych danych tej przestrzeni:
+// kroki odtwarzane z receiptów (w tym kroków zapisanych w payloadzie),
+// weryfikacji, wiadomości czatu, dostaw pluginów, powiadomień, zadań Code,
+// logu Termuxa i galerii maskotek. Zero wymyślonych misji: brak wierszy =
+// pusty replay z instrukcją. Graf: intent → evidence → receipt → anchor /
+// weryfikacja, plus ogniwa prev_hash między receiptami. Workflowy liczone
+// ze statusów fleet / MCP / pluginów / Termuxa / kontraktu / powiadomień.
+
+const missionStepStatusEnum = z.enum(["PASS", "FAIL", "BLOCKED", "UNKNOWN"]);
+const missionStepOut = z.object({
+  id: z.string(),
+  at: z.string(),
+  kind: z.enum([
+    "intent",
+    "thinking",
+    "tool",
+    "command",
+    "seal",
+    "verify",
+    "anchor",
+    "plugin",
+    "notification",
+    "task",
+    "mascot",
+  ]),
+  agent: z.string(),
+  tool: z.string(),
+  title: z.string(),
+  input: z.string(),
+  output: z.string(),
+  hash: z.string(),
+  status: missionStepStatusEnum,
+  receiptId: z.number().nullable(),
+  durationMs: z.number().nullable(),
+});
+type MissionStep = z.infer<typeof missionStepOut>;
+
+const missionNodeOut = z.object({
+  id: z.string(),
+  kind: z.enum(["task", "evidence", "receipt", "anchor", "verify"]),
+  label: z.string(),
+  sub: z.string(),
+  hash: z.string(),
+  status: missionStepStatusEnum,
+  receiptId: z.number().nullable(),
+  at: z.string(),
+  detail: z.string(),
+});
+
+const workflowOut = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.enum(["WORKING", "GATED", "UNKNOWN", "FAIL", "SOON"]),
+  detail: z.string(),
+  gate: z.string(),
+  dependsOn: z.array(z.string()),
+  steps: z.array(
+    z.object({
+      label: z.string(),
+      status: z.enum(["WORKING", "GATED", "UNKNOWN", "FAIL", "SOON"]),
+    }),
+  ),
+  lastAt: z.string().nullable(),
+});
+
+const clip = (s: string, n = 700): string => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+function payloadField(obj: Record<string, unknown> | null, keys: string[]): string {
+  if (!obj) return "";
+  for (const k of keys) {
+    const v = obj[k];
+    if (typeof v === "string" && v.trim()) return v;
+    if (typeof v === "number" || typeof v === "boolean") return String(v);
+  }
+  return "";
+}
+
+function statusFromText(raw: string): MissionStep["status"] {
+  const t = raw.toUpperCase();
+  if (/\b(FAIL|FAILED|ERROR|DENIED|REJECTED)\b/.test(t)) return "FAIL";
+  if (/\b(BLOCKED|GATED|STOP)\b/.test(t)) return "BLOCKED";
+  if (/\b(PASS|OK|WORKING|SUCCESS|DONE|ZAPAMIĘTANO|ANCHORED|SEALED)\b/.test(t)) return "PASS";
+  return "UNKNOWN";
+}
+
+async function buildMissionReplay(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const [receiptRows, verifs, msgs, convs, deliveries, notifs, tasks, mascotRows] =
+    await Promise.all([
+      allReceipts(ctx),
+      db.select().from(schema.verifications).orderBy(asc(schema.verifications.id)).limit(200),
+      db.select().from(schema.messages).orderBy(asc(schema.messages.id)).limit(400),
+      db.select().from(schema.conversations),
+      db
+        .select()
+        .from(schema.pluginDeliveries)
+        .orderBy(asc(schema.pluginDeliveries.id))
+        .limit(100),
+      db.select().from(schema.notifications).orderBy(asc(schema.notifications.id)).limit(200),
+      db.select().from(schema.codeTasks).orderBy(asc(schema.codeTasks.id)).limit(100),
+      db.select().from(schema.mascots).orderBy(asc(schema.mascots.id)).limit(50),
+    ]);
+  const convTitle = new Map(convs.map((c) => [c.id, c.title]));
+  const steps: MissionStep[] = [];
+
+  for (const m of msgs) {
+    const at = m.createdAt.toISOString();
+    if (m.role === "user") {
+      steps.push({
+        id: `msg-${m.id}`,
+        at,
+        kind: "intent",
+        agent: "Osa",
+        tool: convTitle.get(m.conversationId) ?? `Wątek #${m.conversationId}`,
+        title: "Intent / wiadomość",
+        input: clip(m.content),
+        output: "",
+        hash: "",
+        status: "UNKNOWN",
+        receiptId: null,
+        durationMs: null,
+      });
+    } else {
+      steps.push({
+        id: `msg-${m.id}`,
+        at,
+        kind: "thinking",
+        agent: m.agentName ?? "OSA",
+        tool: convTitle.get(m.conversationId) ?? `Wątek #${m.conversationId}`,
+        title: "Thinking → odpowiedź agenta",
+        input: clip(m.thought ?? ""),
+        output: clip(m.content),
+        hash: "",
+        status: "PASS",
+        receiptId: null,
+        durationMs: m.durationMs,
+      });
+    }
+  }
+
+  for (const r of receiptRows) {
+    const at = r.createdAt.toISOString();
+    let payloadObj: Record<string, unknown> | null = null;
+    try {
+      const parsed = JSON.parse(r.payload) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+        payloadObj = parsed as Record<string, unknown>;
+    } catch {
+      payloadObj = null;
+    }
+    // Kroki zapisane w payloadzie receiptu (misje E2E, tool calle, komendy)
+    // odtwarzane 1:1 — to jest replay „wszystkich kroków" z repo/misji.
+    const rawSteps = payloadObj && Array.isArray(payloadObj.steps) ? payloadObj.steps : [];
+    rawSteps.slice(0, 60).forEach((raw, i) => {
+      const s =
+        raw && typeof raw === "object" && !Array.isArray(raw)
+          ? (raw as Record<string, unknown>)
+          : null;
+      const tool = payloadField(s, ["tool", "name", "command", "cmd", "action"]) || "krok misji";
+      const isCommand = Boolean(payloadField(s, ["command", "cmd"])) || /command|shell|ssh/i.test(tool);
+      steps.push({
+        id: `receipt-${r.id}-step-${i}`,
+        at,
+        kind: isCommand ? "command" : "tool",
+        agent: payloadField(s, ["agent"]) || r.agentName || "OSA",
+        tool,
+        title: payloadField(s, ["title", "label"]) || tool,
+        input: clip(payloadField(s, ["input", "args", "arguments", "command", "cmd", "query"])),
+        output: clip(payloadField(s, ["output", "result", "detail", "evidence", "summary"])),
+        hash: payloadField(s, ["hash", "output_hash", "evidence_hash"]) || r.payloadHash,
+        status: statusFromText(payloadField(s, ["status", "result", "verdict"])),
+        receiptId: r.id,
+        durationMs: null,
+      });
+    });
+    const toolName =
+      payloadField(payloadObj, ["tool", "command", "cmd", "action", "source", "kind"]) ||
+      "proof-core · seal";
+    steps.push({
+      id: `receipt-${r.id}`,
+      at,
+      kind: "seal",
+      agent: r.agentName ?? "OSA",
+      tool: toolName,
+      title: `Receipt #${r.id} · ${r.title}`,
+      input: clip(r.intent, 400),
+      output: clip(
+        payloadField(payloadObj, ["result", "output", "summary", "detail", "verdict", "text"]) ||
+          r.payload,
+      ),
+      hash: r.receiptHash,
+      status: statusFromText(
+        payloadField(payloadObj, ["status", "verdict", "result"]) || "SEALED",
+      ),
+      receiptId: r.id,
+      durationMs: null,
+    });
+    if (r.anchorStatus !== "none") {
+      steps.push({
+        id: `anchor-${r.id}`,
+        at: (r.anchoredAt ?? r.createdAt).toISOString(),
+        kind: "anchor",
+        agent: "Solana Devnet",
+        tool: "anchor · memo tx",
+        title:
+          r.anchorStatus === "anchored"
+            ? `Anchor receiptu #${r.id} on-chain`
+            : `Receipt #${r.id} w kolejce anchorów`,
+        input: `merkle ${r.merkleRoot}`,
+        output: r.anchorTx ?? "czeka na zasilenie portfela / wysyłkę gate'em człowieka",
+        hash: r.merkleRoot,
+        status: r.anchorStatus === "anchored" ? "PASS" : "BLOCKED",
+        receiptId: r.id,
+        durationMs: null,
+      });
+    }
+  }
+
+  for (const v of verifs) {
+    let checks: { name: string; ok: boolean; detail: string }[] = [];
+    try {
+      checks = JSON.parse(v.checks) as typeof checks;
+    } catch {
+      checks = [];
+    }
+    steps.push({
+      id: `verify-${v.id}`,
+      at: v.createdAt.toISOString(),
+      kind: "verify",
+      agent: "verifier",
+      tool: "verify · hashe + podpis + Merkle",
+      title: `Weryfikacja ${v.receiptId ? `receiptu #${v.receiptId}` : "zewnętrzna"} · ${v.result.toUpperCase()}`,
+      input: v.receiptHash,
+      output: clip(checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.name}: ${c.detail}`).join("\n")),
+      hash: v.receiptHash,
+      status: v.result === "pass" ? "PASS" : "FAIL",
+      receiptId: v.receiptId,
+      durationMs: null,
+    });
+  }
+
+  for (const d of deliveries) {
+    steps.push({
+      id: `plugin-${d.id}`,
+      at: d.createdAt.toISOString(),
+      kind: "plugin",
+      agent: d.pluginName,
+      tool: `plugin · ${d.event}`,
+      title: `Dostawa pluginu ${d.pluginName} (${d.event})`,
+      input: d.event,
+      output: clip(`${d.httpStatus ? `HTTP ${d.httpStatus} · ` : ""}${d.detail}`),
+      hash: "",
+      status: d.ok === 1 ? "PASS" : "FAIL",
+      receiptId: null,
+      durationMs: d.durationMs,
+    });
+  }
+
+  for (const n of notifs) {
+    if (n.event === "receipt.sealed" || n.event === "receipt.anchored") continue;
+    steps.push({
+      id: `notif-${n.id}`,
+      at: n.createdAt.toISOString(),
+      kind: "notification",
+      agent: "powiadomienia",
+      tool: n.event,
+      title: n.title,
+      input: n.event,
+      output: clip(n.body),
+      hash: "",
+      status: /fail/i.test(`${n.event} ${n.title}`) ? "FAIL" : "UNKNOWN",
+      receiptId: n.receiptId,
+      durationMs: null,
+    });
+  }
+
+  for (const t of tasks) {
+    steps.push({
+      id: `task-${t.id}`,
+      at: t.updatedAt.toISOString(),
+      kind: "task",
+      agent: t.model,
+      tool: `${t.repo}${t.harness ? ` · ${t.harness}` : ""}`,
+      title: `Zadanie Code · ${t.title}`,
+      input: t.repo,
+      output: `status kolejki: ${t.status} (wykonawca niepodpięty, status zmienia człowiek)`,
+      hash: "",
+      status: t.status === "done" ? "PASS" : t.status === "blocked" ? "BLOCKED" : "UNKNOWN",
+      receiptId: null,
+      durationMs: null,
+    });
+  }
+
+  const [termuxLogRaw, termuxHost, termuxProbeRaw] = await Promise.all([
+    getSetting(ctx, "termux_log"),
+    getSetting(ctx, "termux_host"),
+    getSetting(ctx, "termux_probe"),
+  ]);
+  let termuxLog: TermuxLogEntry[] = [];
+  try {
+    const parsed = termuxLogRaw ? (JSON.parse(termuxLogRaw) as unknown) : [];
+    if (Array.isArray(parsed))
+      termuxLog = parsed.filter(
+        (e): e is TermuxLogEntry =>
+          typeof e === "object" &&
+          e !== null &&
+          typeof (e as TermuxLogEntry).command === "string",
+      );
+  } catch {
+    termuxLog = [];
+  }
+  for (const [i, e] of termuxLog.entries()) {
+    steps.push({
+      id: `termux-${i}-${e.at}`,
+      at: e.at,
+      kind: "command",
+      agent: "Termux · S22",
+      tool: `ssh · ${e.command}`,
+      title: `Ran command · ${e.command}`,
+      input: e.command,
+      output: clip(e.output || e.error || ""),
+      hash: "",
+      status: e.ok ? "PASS" : "FAIL",
+      receiptId: null,
+      durationMs: e.durationMs,
+    });
+  }
+
+  for (const m of mascotRows) {
+    steps.push({
+      id: `mascot-${m.id}`,
+      at: m.createdAt.toISOString(),
+      kind: "mascot",
+      agent: "Maskotka",
+      tool: m.source === "ai" ? "generate_media" : "upload",
+      title: `Maskotka · ${m.name}`,
+      input: clip(m.prompt ?? m.story),
+      output: clip(m.story),
+      hash: m.blobKey,
+      status: "PASS",
+      receiptId: null,
+      durationMs: null,
+    });
+  }
+
+  steps.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const capped = steps.slice(-300);
+
+  // Graf dowodów: ostatnie receipty, kolumny task → evidence → receipt →
+  // anchor/weryfikacja + ogniwa prev_hash.
+  const graphReceipts = receiptRows.slice(-24);
+  const latestVerif = new Map<number, (typeof verifs)[number]>();
+  for (const v of verifs) if (v.receiptId) latestVerif.set(v.receiptId, v);
+  const nodes: z.infer<typeof missionNodeOut>[] = [];
+  const edges: { from: string; to: string; label: string }[] = [];
+  for (const r of graphReceipts) {
+    const at = r.createdAt.toISOString();
+    nodes.push(
+      {
+        id: `task-${r.id}`,
+        kind: "task",
+        label: clip(r.intent, 60),
+        sub: r.agentName ?? "OSA",
+        hash: "",
+        status: "UNKNOWN",
+        receiptId: r.id,
+        at,
+        detail: r.intent,
+      },
+      {
+        id: `evidence-${r.id}`,
+        kind: "evidence",
+        label: `Evidence · payload #${r.id}`,
+        sub: `sha256 ${r.payloadHash.slice(0, 12)}…`,
+        hash: r.payloadHash,
+        status: "PASS",
+        receiptId: r.id,
+        at,
+        detail: clip(r.payload, 900),
+      },
+      {
+        id: `receipt-${r.id}`,
+        kind: "receipt",
+        label: `Receipt #${r.id} · ${clip(r.title, 44)}`,
+        sub: `hash ${r.receiptHash.slice(0, 12)}… · prev ${r.prevHash.slice(0, 8)}…`,
+        hash: r.receiptHash,
+        status: "PASS",
+        receiptId: r.id,
+        at,
+        detail: `receiptHash ${r.receiptHash}\nprevHash ${r.prevHash}\nmerkleRoot ${r.merkleRoot}\npodpis Ed25519 ${clip(r.signature, 120)}`,
+      },
+    );
+    edges.push(
+      { from: `task-${r.id}`, to: `evidence-${r.id}`, label: "intent" },
+      { from: `evidence-${r.id}`, to: `receipt-${r.id}`, label: "seal · gate człowieka" },
+    );
+    const prev = graphReceipts.find((p) => p.receiptHash === r.prevHash);
+    if (prev) edges.push({ from: `receipt-${prev.id}`, to: `receipt-${r.id}`, label: "prev_hash" });
+    if (r.anchorStatus !== "none") {
+      nodes.push({
+        id: `anchor-${r.id}`,
+        kind: "anchor",
+        label: r.anchorStatus === "anchored" ? `Anchor #${r.id} · Devnet` : `Anchor #${r.id} · kolejka`,
+        sub: r.anchorTx ? `tx ${r.anchorTx.slice(0, 12)}…` : "NOT FUNDED / czeka",
+        hash: r.anchorTx ?? r.merkleRoot,
+        status: r.anchorStatus === "anchored" ? "PASS" : "BLOCKED",
+        receiptId: r.id,
+        at: (r.anchoredAt ?? r.createdAt).toISOString(),
+        detail: r.anchorTx
+          ? `tx ${r.anchorTx}\nhttps://explorer.solana.com/tx/${r.anchorTx}?cluster=devnet`
+          : `Merkle root ${r.merkleRoot} czeka w kolejce anchorów.`,
+      });
+      edges.push({ from: `receipt-${r.id}`, to: `anchor-${r.id}`, label: "merkle anchor" });
+    }
+    const v = latestVerif.get(r.id);
+    if (v) {
+      nodes.push({
+        id: `verify-${r.id}`,
+        kind: "verify",
+        label: `Weryfikacja #${r.id} · ${v.result.toUpperCase()}`,
+        sub: v.createdAt.toISOString().slice(0, 16).replace("T", " "),
+        hash: v.receiptHash,
+        status: v.result === "pass" ? "PASS" : "FAIL",
+        receiptId: r.id,
+        at: v.createdAt.toISOString(),
+        detail: clip(v.checks, 900),
+      });
+      edges.push({ from: `receipt-${r.id}`, to: `verify-${r.id}`, label: "verifier" });
+    }
+  }
+
+  // Workflowy ze statusów istniejących modułów.
+  const [{ agent: active, agents: fleetRows }, mcp, plugins, notifState, contract] =
+    await Promise.all([
+      activeAgent(ctx),
+      readMcp(ctx),
+      readPluginsState(ctx),
+      readNotificationsState(ctx),
+      readContractRegistry(ctx),
+    ]);
+  const chain = await auditChain(receiptRows, await knownPublicKeys(ctx));
+  const wfStatus = (s: string): z.infer<typeof workflowOut>["status"] =>
+    s === "working"
+      ? "WORKING"
+      : s === "fail"
+        ? "FAIL"
+        : s === "unconnected" || s === "gated" || s === "empty"
+          ? "GATED"
+          : "UNKNOWN";
+  type TermuxProbeLite = { ok?: boolean; banner?: string | null; checkedAt?: string };
+  let termuxProbe: TermuxProbeLite | null = null;
+  try {
+    termuxProbe = termuxProbeRaw ? (JSON.parse(termuxProbeRaw) as TermuxProbeLite) : null;
+  } catch {
+    termuxProbe = null;
+  }
+  const queuedTasks = tasks.filter((t) => t.status === "queued").length;
+  const blockedTasks = tasks.filter((t) => t.status === "blocked").length;
+  const workflows: z.infer<typeof workflowOut>[] = [
+    {
+      id: "proof-core",
+      name: "Proof-core · intent → gate → receipt → anchor",
+      status: chain.integrity ? "WORKING" : "FAIL",
+      detail: `${chain.count} receiptów, integralność ${chain.integrity ? "PASS" : `FAIL przy #${chain.brokenAt ?? "?"}`}, Merkle ${chain.merkleRoot.slice(0, 12)}…`,
+      gate: "Pieczętowanie i anchor wyłącznie gate'em człowieka",
+      dependsOn: ["fleet", "mcp-neurosa"],
+      steps: [
+        { label: "Intent", status: "WORKING" },
+        { label: "Gate człowieka", status: "WORKING" },
+        { label: "Seal Ed25519 + Merkle", status: chain.integrity ? "WORKING" : "FAIL" },
+        {
+          label: "Anchor Devnet",
+          status: receiptRows.some((r) => r.anchorStatus === "anchored")
+            ? "WORKING"
+            : receiptRows.some((r) => r.anchorStatus === "queued")
+              ? "GATED"
+              : "UNKNOWN",
+        },
+        { label: "Verifier", status: verifs.length ? "WORKING" : "UNKNOWN" },
+      ],
+      lastAt: receiptRows.at(-1)?.createdAt.toISOString() ?? null,
+    },
+    {
+      id: "fleet",
+      name: `Fleet · model-mesh (${fleetRows.length} agentów)`,
+      status: fleetRows.some((a) => a.status === "working")
+        ? "WORKING"
+        : fleetRows.some((a) => a.status === "fail")
+          ? "FAIL"
+          : "UNKNOWN",
+      detail: `Aktywny: ${active.name}. ${fleetRows.map((a) => `${a.name}: ${a.status}`).join(" · ")}`,
+      gate: "Agent nie wykonuje mutacji; odpowiedź pieczętuje człowiek",
+      dependsOn: ["proof-core"],
+      steps: fleetRows.map((a) => ({
+        label: `${a.name}${a.id === active.id ? " (aktywny)" : ""}`,
+        status: wfStatus(a.status),
+      })),
+      lastAt: fleetRows.map((a) => a.statusCheckedAt?.toISOString() ?? "").sort().at(-1) || null,
+    },
+    {
+      id: "mcp-neurosa",
+      name: "MCP NeurOSA · pamięć remember/recall",
+      status: wfStatus(mcp.status),
+      detail:
+        mcp.status === "working"
+          ? `${mcp.serverName} ${mcp.serverVersion}, narzędzi ${mcp.tools.length}: ${mcp.tools.map((t) => t.name).join(", ")}`
+          : mcp.detail || "Brak połączenia — token parowany z PC, test initialize + tools/list.",
+      gate: "tools/call wyłącznie gate'em człowieka, wynik do receiptu",
+      dependsOn: ["proof-core"],
+      steps: [
+        { label: "Token server-side", status: mcp.tokenSet ? "WORKING" : "GATED" },
+        { label: "initialize + tools/list", status: wfStatus(mcp.status) },
+        { label: "remember (gate)", status: mcp.status === "working" ? "WORKING" : "GATED" },
+        { label: "recall read-only", status: mcp.status === "working" ? "WORKING" : "GATED" },
+        { label: "Receipt E2E", status: receiptRows.length ? "WORKING" : "UNKNOWN" },
+      ],
+      lastAt: mcp.checkedAt,
+    },
+    {
+      id: "termux",
+      name: "Termux · S22 sshd przez Tailscale",
+      status: !termuxHost
+        ? "GATED"
+        : termuxProbe?.ok
+          ? "WORKING"
+          : termuxProbe
+            ? "FAIL"
+            : "UNKNOWN",
+      detail: !termuxHost
+        ? "GATED: brak hosta Tailscale w panelu Termux."
+        : `Host skonfigurowany, probe ${termuxProbe ? (termuxProbe.ok ? `WORKING (${termuxProbe.banner ?? "banner SSH"})` : "FAIL") : "UNKNOWN — jeszcze nie było"}, komend w logu: ${termuxLog.length}.`,
+      gate: "Tylko allowlista read-only, każda komenda gate'em właściciela",
+      dependsOn: ["proof-core"],
+      steps: [
+        { label: "Konfiguracja hosta", status: termuxHost ? "WORKING" : "GATED" },
+        { label: "Probe banner SSH", status: termuxProbe?.ok ? "WORKING" : termuxProbe ? "FAIL" : "UNKNOWN" },
+        { label: "Komendy allowlisty", status: termuxLog.some((e) => e.ok) ? "WORKING" : "GATED" },
+        { label: "Receipt z wyniku", status: "WORKING" },
+      ],
+      lastAt: termuxLog[0]?.at ?? termuxProbe?.checkedAt ?? null,
+    },
+    {
+      id: "contract",
+      name: "Rejestr kontraktu v0 · paszporty i łańcuch",
+      status: wfStatus(contract.status),
+      detail: contract.detail,
+      gate: "Import bundle gate'em człowieka; backup/NeurOSA/anchor kontraktu GATED",
+      dependsOn: ["proof-core"],
+      steps: [
+        {
+          label: `Paszporty (${contract.passports.length})`,
+          status: contract.passports.length ? "WORKING" : "GATED",
+        },
+        {
+          label: `Receipty kontraktu (${contract.receipts.length})`,
+          status: contract.receipts.length ? "WORKING" : "GATED",
+        },
+        { label: "Walidacja przy odczycie", status: wfStatus(contract.status) },
+        { label: "Anchor / NeurOSA", status: "GATED" },
+      ],
+      lastAt: contract.importedAt,
+    },
+    {
+      id: "plugins",
+      name: "Plugins · webhooki zdarzeń proof",
+      status: wfStatus(plugins.status),
+      detail: `Włączonych ${plugins.enabledCount}, udanych dostaw ${plugins.okDeliveries}/${plugins.totalDeliveries}.`,
+      gate: "Manifest i włączenie gate'em; plugin nie widzi sekretów ani payloadu",
+      dependsOn: ["proof-core", "notifications"],
+      steps: [
+        { label: "Manifest", status: plugins.items.length ? "WORKING" : "UNKNOWN" },
+        { label: "receipt.sealed / anchored", status: wfStatus(plugins.status) },
+        { label: "verification.done", status: wfStatus(plugins.status) },
+        { label: "Log dostaw", status: "WORKING" },
+      ],
+      lastAt: plugins.deliveries[0]?.createdAt ?? null,
+    },
+    {
+      id: "notifications",
+      name: "Powiadomienia · inbox + kanał zewnętrzny",
+      status: wfStatus(notifState.status),
+      detail: `Nieprzeczytanych ${notifState.unread}/${notifState.total}, kanał: ${notifState.channelKind}, udanych dostaw ${notifState.okDeliveries}/${notifState.totalDeliveries}.`,
+      gate: "Kategorie kolorów: czerwone wymaga reakcji na górze",
+      dependsOn: ["proof-core"],
+      steps: notifState.categories.map((c) => ({
+        label: `${c.label} (${c.unread} nowych)`,
+        status: c.unread > 0 && c.id === "action" ? "FAIL" : "WORKING",
+      })),
+      lastAt: notifState.items[0]?.createdAt ?? null,
+    },
+    {
+      id: "code-queue",
+      name: "Code · kolejka zadań i harnessy",
+      status: blockedTasks ? "GATED" : tasks.length ? "UNKNOWN" : "SOON",
+      detail: `Zadań ${tasks.length}: queued ${queuedTasks}, blocked ${blockedTasks}, done ${tasks.filter((t) => t.status === "done").length}. Wykonawca kodujący niepodpięty — status zmienia człowiek, merge tylko człowiek.`,
+      gate: "DeepSeek/opencode GATED do klucza i dowodu wykonania",
+      dependsOn: ["fleet", "proof-core"],
+      steps: [
+        { label: "Kolejka zadań", status: tasks.length ? "WORKING" : "SOON" },
+        { label: "Harness wykonawczy", status: "GATED" },
+        { label: "Receipt wyniku", status: "WORKING" },
+        { label: "Merge (człowiek)", status: "GATED" },
+      ],
+      lastAt: tasks.at(-1)?.updatedAt.toISOString() ?? null,
+    },
+    {
+      id: "mascot",
+      name: "Studio maskotki · historia postaci",
+      status: "WORKING",
+      detail: `Własnych wersji: ${mascotRows.length}. Startowa maskotka Osy domyślna, aktywna pokazuje czynności we wszystkich widokach.`,
+      gate: "Upload/AI gate'em właściciela, bajty w blobs",
+      dependsOn: [],
+      steps: [
+        { label: "Startowa Osy", status: "WORKING" },
+        { label: "Upload zdjęcia", status: "WORKING" },
+        { label: "Grafika AI", status: "WORKING" },
+        { label: "Galeria + aktywna", status: "WORKING" },
+      ],
+      lastAt: mascotRows.at(-1)?.createdAt.toISOString() ?? null,
+    },
+  ];
+
+  return {
+    generatedAt: new Date().toISOString(),
+    steps: capped,
+    totalSteps: steps.length,
+    commands: capped.filter((s) => s.kind === "command").length,
+    toolCalls: capped.filter((s) => ["tool", "plugin", "verify", "anchor"].includes(s.kind)).length,
+    pass: capped.filter((s) => s.status === "PASS").length,
+    fail: capped.filter((s) => s.status === "FAIL").length,
+    blocked: capped.filter((s) => s.status === "BLOCKED").length,
+    chain: {
+      count: chain.count,
+      integrity: chain.integrity,
+      brokenAt: chain.brokenAt,
+      headHash: chain.headHash,
+      merkleRoot: chain.merkleRoot,
+    },
+    nodes,
+    edges,
+    workflows,
+  };
+}
+
 export const Actions = {
   getState: defineAction({
     description:
@@ -4896,7 +5793,10 @@ export const Actions = {
         throw new Error(
           "Ta integracja nie przyjmuje sekretu w bibliotece — jej klucz konfiguruje się w dedykowanym ekranie (Fleet/Plugins/Powiadomienia).",
         );
-      await setSetting(ctx, key, args.secret);
+      // neurosa-mcp pisze do tego samego magazynu co Settings → MCP
+      // (mcp_token) i z tą samą normalizacją — jeden token dla testu i call.
+      if (args.id === "neurosa-mcp") await saveMcpToken(ctx, args.secret);
+      else await setSetting(ctx, key, args.secret);
       if (args.id === "neurosa-mcp") {
         await setSetting(ctx, "mcp_status", "unverified");
         await setSetting(ctx, "mcp_detail", "Token MCP zmieniony w bibliotece integracji — zrób Test połączenia.");
@@ -4918,7 +5818,8 @@ export const Actions = {
     async handler(ctx, args) {
       const key = INTEGRATION_SECRET_KEYS[args.id];
       if (!key) throw new Error("Ta integracja nie ma sekretu zapisywanego w bibliotece.");
-      await setSetting(ctx, key, "");
+      if (args.id === "neurosa-mcp") await saveMcpToken(ctx, "");
+      else await setSetting(ctx, key, "");
       if (args.id === "neurosa-mcp") {
         await setSetting(ctx, "mcp_status", "unverified");
         await setSetting(ctx, "mcp_detail", "Token MCP usunięty w bibliotece integracji — zrób Test połączenia.");
@@ -5502,8 +6403,8 @@ export const Actions = {
       const changed =
         (url !== undefined && url !== before.url) || args.token !== undefined || args.clearToken === true;
       if (url !== undefined) await setSetting(ctx, "mcp_url", url);
-      if (args.token !== undefined) await setSetting(ctx, "mcp_token", args.token);
-      if (args.clearToken === true) await setSetting(ctx, "mcp_token", "");
+      if (args.token !== undefined) await saveMcpToken(ctx, args.token);
+      if (args.clearToken === true) await saveMcpToken(ctx, "");
       if (changed) {
         await setSetting(ctx, "mcp_status", "unverified");
         await setSetting(
@@ -5588,6 +6489,172 @@ export const Actions = {
           serverVersion: before.serverVersion,
         };
       }
+    },
+  }),
+
+  startMcpTokenPairing: defineAction({
+    description:
+      "Startuje jednorazowe parowanie tokenu MCP NeurOSA gate'em człowieka/właściciela: generuje kod parowania ważny 10 minut (server-side tylko hash SHA-256) oraz jednorazową parę kluczy RSA-OAEP-256 (OAEP SHA-256/MGF1-SHA256, moduł 4096) i zwraca kod + klucz publiczny PEM do szyfrowanej synchronizacji agentowej (completeMcpEncryptedTokenPairing). Klucz prywatny zostaje wyłącznie server-side, jednorazowy, kasowany po użyciu/wygaśnięciu; ręczne parowanie (completeMcpTokenPairing) działa dalej jako fallback na tym samym kodzie.",
+    request: z.object({ gateApproved: z.literal(true) }),
+    response: z.object({
+      pairingCode: z.string(),
+      expiresAt: z.string(),
+      publicKeyPem: z.string(),
+      algorithm: z.literal("RSA-OAEP-256"),
+      detail: z.string(),
+      mcp: mcpOut,
+    }),
+    async handler(ctx): Promise<{
+      pairingCode: string;
+      expiresAt: string;
+      publicKeyPem: string;
+      algorithm: "RSA-OAEP-256";
+      detail: string;
+      mcp: z.infer<typeof mcpOut>;
+    }> {
+      const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      const raw = [...bytes].map((b) => alphabet[b % alphabet.length] ?? "A").join("");
+      const pairingCode = `${raw.slice(0, 4)}-${raw.slice(4)}`;
+      const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+      const pair = (await crypto.subtle.generateKey(
+        {
+          name: "RSA-OAEP",
+          modulusLength: 4096,
+          publicExponent: new Uint8Array([1, 0, 1]),
+          hash: "SHA-256",
+        },
+        true,
+        ["encrypt", "decrypt"],
+      )) as unknown as CryptoKeyPair;
+      const privateKeyPem = pemEncode(
+        "PRIVATE KEY",
+        await crypto.subtle.exportKey("pkcs8", pair.privateKey),
+      );
+      const publicKeyPem = pemEncode(
+        "PUBLIC KEY",
+        await crypto.subtle.exportKey("spki", pair.publicKey),
+      );
+      await setSetting(ctx, "mcp_pairing_hash", await sha256Hex(raw));
+      await setSetting(ctx, "mcp_pairing_expires_at", expiresAt);
+      await setSetting(ctx, "mcp_pairing_attempts", "0");
+      await setSetting(ctx, "mcp_pairing_private_key", privateKeyPem);
+      await setSetting(ctx, "mcp_pairing_public_key", publicKeyPem);
+      ctx.invalidateQueries();
+      return {
+        pairingCode,
+        expiresAt,
+        publicKeyPem,
+        algorithm: "RSA-OAEP-256",
+        detail:
+          "Parowanie ważne 10 minut. Synchronizacja agentowa: na PC odczytaj token bridge'a NeurOSA z jego konfiguracji/środowiska (nie wklejaj go do czatu ani UI), zaszyfruj go kluczem publicznym RSA-OAEP-256 (OAEP z SHA-256 i MGF1-SHA256, sam token bez słowa Bearer, maks. 446 bajtów) i wywołaj completeMcpEncryptedTokenPairing z kodem parowania oraz ciphertextem base64. Serwer odszyfruje token wyłącznie u siebie, zweryfikuje go prawdziwym initialize + tools/list i zapisze tylko po sukcesie; klucz prywatny jest jednorazowy i znika po użyciu albo wygaśnięciu. Fallback ręczny: wpisz token w polu parowania poniżej wraz z kodem.",
+        mcp: await readMcp(ctx),
+      };
+    },
+  }),
+
+  completeMcpEncryptedTokenPairing: defineAction({
+    description:
+      "Kończy szyfrowaną synchronizację tokenu MCP NeurOSA bez ujawniania tokenu: przyjmuje jednorazowy kod parowania i token zaszyfrowany kluczem publicznym RSA-OAEP-256 z startMcpTokenPairing (ciphertext base64), sprawdza kod (hash, termin, limit prób), odszyfrowuje wyłącznie server-side jednorazowym kluczem prywatnym (kasowanym przy tej próbie, nigdy nie wraca do klienta), weryfikuje token prawdziwym initialize + tools/list do zapisanego URL-a i zapisuje go do mcp_token tylko po sukcesie (status WORKING). Przy odrzuceniu stary token bez zmian; przy porażce rozpocznij nowe parowanie.",
+    request: z.object({
+      pairingCode: z.string().trim().min(4).max(20),
+      encryptedToken: z.string().trim().min(1).max(4096),
+    }),
+    response: mcpPairingResultOut,
+    async handler(ctx, args) {
+      const pairing = await readMcpPairing(ctx);
+      await assertMcpPairingCode(ctx, pairing, args.pairingCode);
+      if (!pairing.privateKeyPem) {
+        throw new Error(
+          "To parowanie nie ma klucza szyfrowania (start sprzed szyfrowanej synchronizacji). Wygeneruj nowy kod parowania albo użyj fallbacku ręcznego.",
+        );
+      }
+      const before = await readMcp(ctx);
+      if (!before.url) {
+        throw new Error("Brak URL serwera MCP. Ustaw URL w Settings → MCP przed parowaniem tokenu.");
+      }
+      // Klucz jednorazowy: parowanie i klucz prywatny kasujemy przed
+      // odszyfrowaniem, więc żadna porażka dalej nie zostawia klucza do
+      // ponownego użycia — agent startuje wtedy nowe parowanie.
+      const privateKeyPem = pairing.privateKeyPem;
+      await clearMcpPairing(ctx);
+      let candidate: string;
+      try {
+        const ciphertext = decodeCiphertextBase64(args.encryptedToken);
+        if (ciphertext.length !== 512) {
+          throw new Error(
+            `Ciphertext RSA-4096 ma mieć 512 bajtów, przyszło ${ciphertext.length}. Zaszyfruj sam token kluczem publicznym z tego parowania (RSA-OAEP, SHA-256) i rozpocznij nowe parowanie.`,
+          );
+        }
+        const privateKey = await crypto.subtle.importKey(
+          "pkcs8",
+          pemDecode(privateKeyPem),
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["decrypt"],
+        );
+        const plaintext = await crypto.subtle.decrypt(
+          { name: "RSA-OAEP" },
+          privateKey,
+          ciphertext,
+        );
+        candidate = normalizeMcpToken(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith("Ciphertext RSA-4096")) throw e;
+        if (e instanceof Error && e.message.includes("nie jest poprawnym base64")) throw e;
+        throw new Error(
+          "Nie udało się odszyfrować tokenu jednorazowym kluczem parowania (RSA-OAEP-256). Sprawdź, czy ciphertext powstał kluczem publicznym z tego parowania i OAEP z SHA-256/MGF1-SHA256, potem rozpocznij nowe parowanie.",
+        );
+      }
+      if (!candidate) {
+        throw new Error("Odszyfrowany token po normalizacji jest pusty — szyfruj sam token, bez słowa Bearer. Rozpocznij nowe parowanie.");
+      }
+      return verifyAndSaveMcpCandidate(ctx, {
+        url: before.url,
+        candidate,
+        sourceLabel: "szyfrowaną synchronizacją agentową (RSA-OAEP-256)",
+        previousTools: before.tools,
+        previousServerName: before.serverName,
+        previousServerVersion: before.serverVersion,
+        onVerifyFailure: async () => {
+          // Klucz i parowanie już zużyte przed odszyfrowaniem.
+        },
+      });
+    },
+  }),
+
+  completeMcpTokenPairing: defineAction({
+    description:
+      "Fallback ręczny parowania tokenu MCP z PC gate'em człowieka: sprawdza jednorazowy kod parowania (hash, termin, limit prób), weryfikuje wpisany token prawdziwym initialize + tools/list do zapisanego URL-a i zapisuje go do wspólnego magazynu mcp_token tylko po sukcesie (status WORKING). Przy odrzuceniu stary token zostaje bez zmian, status FAIL z przyczyną; token nigdy nie wraca do klienta ani logów. Preferowana jest szyfrowana synchronizacja agentowa (completeMcpEncryptedTokenPairing) bez wklejania tokenu.",
+    request: z.object({
+      pairingCode: z.string().trim().min(4).max(20),
+      token: z.string().trim().min(1).max(500),
+      gateApproved: z.literal(true),
+    }),
+    response: mcpPairingResultOut,
+    async handler(ctx, args) {
+      const pairing = await readMcpPairing(ctx);
+      await assertMcpPairingCode(ctx, pairing, args.pairingCode);
+      const before = await readMcp(ctx);
+      if (!before.url) {
+        throw new Error("Brak URL serwera MCP. Ustaw URL w Settings → MCP przed parowaniem tokenu.");
+      }
+      const candidate = normalizeMcpToken(args.token);
+      if (!candidate) throw new Error("Token po normalizacji jest pusty — wpisz sam token, bez słowa Bearer.");
+      return verifyAndSaveMcpCandidate(ctx, {
+        url: before.url,
+        candidate,
+        sourceLabel: "parowaniem ręcznym z PC",
+        previousTools: before.tools,
+        previousServerName: before.serverName,
+        previousServerVersion: before.serverVersion,
+        onVerifyFailure: async () => {
+          const nextAttempts = pairing.attempts + 1;
+          if (nextAttempts >= 5) await clearMcpPairing(ctx);
+          else await setSetting(ctx, "mcp_pairing_attempts", String(nextAttempts));
+        },
+      });
     },
   }),
 
@@ -6436,6 +7503,36 @@ export const Actions = {
         };
       }
       return importContractBundle(ctx, CONTRACT_REGISTRY_SEED_JSON);
+    },
+  }),
+
+
+  missionReplay: defineAction({
+    description:
+      "Replay wszystkich kroków misji z prawdziwych danych przestrzeni (receipty z krokami payloadu, weryfikacje, czat, pluginy, powiadomienia, zadania Code, log Termuxa, maskotki), graf dowodów task→evidence→receipt→anchor/weryfikacja z ogniwami prev_hash oraz workflowy fleet/MCP NeurOSA/Termux/kontrakt/pluginy/powiadomienia/Code/maskotka ze statusami i bramkami człowieka.",
+    request: z.object({}),
+    response: z.object({
+      generatedAt: z.string(),
+      steps: z.array(missionStepOut),
+      totalSteps: z.number(),
+      commands: z.number(),
+      toolCalls: z.number(),
+      pass: z.number(),
+      fail: z.number(),
+      blocked: z.number(),
+      chain: z.object({
+        count: z.number(),
+        integrity: z.boolean(),
+        brokenAt: z.number().nullable(),
+        headHash: z.string(),
+        merkleRoot: z.string(),
+      }),
+      nodes: z.array(missionNodeOut),
+      edges: z.array(z.object({ from: z.string(), to: z.string(), label: z.string() })),
+      workflows: z.array(workflowOut),
+    }),
+    async handler(ctx) {
+      return buildMissionReplay(ctx);
     },
   }),
 
