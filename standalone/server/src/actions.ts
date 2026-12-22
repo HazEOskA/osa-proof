@@ -7145,10 +7145,11 @@ export const Actions = {
 
   importState: defineAction({
     description:
-      "Importuje eksport JSON OSA Proof po walidacji łańcucha (hashe, ogniwa prev_hash, podpisy Ed25519 kluczami publicznymi z eksportu, Merkle root) i gate człowieka. Łańcuch dowodowy jest append-only: import dokłada brakujące receipti albo odrzuca rozjechany łańcuch; ustawienia/fleet (bez kluczy)/pluginy/MCP (bez tokenu) są scalane.",
+      "Importuje eksport JSON OSA Proof po walidacji łańcucha (hashe, ogniwa prev_hash, podpisy Ed25519 kluczami publicznymi z eksportu, Merkle root) i gate człowieka. Zgodny łańcuch: import dokłada brakujące receipti. Rozjechany łańcuch: odrzucenie bez zapisu, chyba że człowiek jawnie zatwierdzi replaceLocalChain — wtedy lokalny łańcuch (np. seed/startowy) jest zastępowany zwalidowanym eksportem. Ustawienia/fleet (bez kluczy)/pluginy/MCP (bez tokenu) są scalane.",
     request: z.object({
       json: z.string().trim().min(2).max(2_000_000),
       gateApproved: z.literal(true),
+      replaceLocalChain: z.boolean().optional(),
     }),
     response: z.object({
       ok: z.boolean(),
@@ -7156,6 +7157,10 @@ export const Actions = {
       receiptsImported: z.number(),
       receiptsSkipped: z.number(),
       merkleRoot: z.string(),
+      conflict: z.boolean().optional(),
+      localReceipts: z.number().optional(),
+      importedReceipts: z.number().optional(),
+      replacedLocalReceipts: z.number().optional(),
       selfHost: selfHostStateOut,
     }),
     async handler(ctx, args) {
@@ -7206,8 +7211,9 @@ export const Actions = {
       const common = Math.min(currentHashes.length, importedHashes.length);
       let prefix = 0;
       while (prefix < common && currentHashes[prefix] === importedHashes[prefix]) prefix++;
-      if (prefix < common) {
-        const detail = `Łańcuch z eksportu rozjeżdża się z lokalnym przy pozycji ${prefix + 1} (lokalny #${current[prefix]?.id ?? "?"}, eksport #${receipts[prefix]?.id ?? "?"}). Łańcuch dowodowy jest append-only — importuj do pustej instancji albo instancji z tym samym łańcuchem. Nic nie zapisano.`;
+      const conflict = prefix < common;
+      if (conflict && !args.replaceLocalChain) {
+        const detail = `Konflikt łańcuchów: eksport rozjeżdża się z lokalnym przy pozycji ${prefix + 1} (lokalny #${current[prefix]?.id ?? "?"}, eksport #${receipts[prefix]?.id ?? "?"}; lokalnie ${current.length} receiptów, w eksporcie ${receipts.length}). Nic nie zapisano. Jeśli lokalny łańcuch to seed/startowy albo świadomie chcesz go zastąpić, zaznacz gate „Zastąp lokalny łańcuch eksportem” i importuj ponownie.`;
         await recordSelfHostStatus(ctx, "fail", detail);
         ctx.invalidateQueries();
         return {
@@ -7216,13 +7222,24 @@ export const Actions = {
           receiptsImported: 0,
           receiptsSkipped: 0,
           merkleRoot: audit.merkleRoot,
+          conflict: true,
+          localReceipts: current.length,
+          importedReceipts: receipts.length,
+          replacedLocalReceipts: 0,
           selfHost: await readSelfHostState(ctx),
         };
       }
-      const toInsert = receipts.slice(current.length);
+      // Jawny gate człowieka: zastępujemy lokalny łańcuch zwalidowanym
+      // eksportem (walidacja pliku przeszła wyżej, przed jakąkolwiek mutacją).
+      let replacedLocalReceipts = 0;
+      if (conflict && args.replaceLocalChain) {
+        replacedLocalReceipts = current.length;
+        await db.delete(schema.receipts);
+      }
+      const toInsert = conflict ? receipts : receipts.slice(current.length);
       for (const r of toInsert) {
         await db.insert(schema.receipts).values({
-          id: current.length === 0 ? r.id : undefined,
+          id: current.length === 0 || conflict ? r.id : undefined,
           title: r.title,
           intent: r.intent,
           payload: r.payload,
@@ -7439,7 +7456,7 @@ export const Actions = {
         );
         await setSetting(ctx, "notify_events", JSON.stringify(events));
       }
-      const detail = `${audit.detail} Zaimportowano receiptów: ${toInsert.length}, pominięto już obecnych: ${receipts.length - toInsert.length}; fleet scalony: ${fleetTouched} agentów (bez kluczy API), pluginów: ${pluginsTouched}, MCP bez tokenu, kanał powiadomień bez URL-a — sekrety wpisz na tej instancji i zrób testy połączeń. Merkle root ${audit.merkleRoot}.`;
+      const detail = `${audit.detail} ${replacedLocalReceipts > 0 ? `Zastąpiono lokalny łańcuch (${replacedLocalReceipts} receiptów) eksportem za gate'em człowieka. ` : ""}Zaimportowano receiptów: ${toInsert.length}, pominięto już obecnych: ${receipts.length - toInsert.length}; fleet scalony: ${fleetTouched} agentów (bez kluczy API), pluginów: ${pluginsTouched}, MCP bez tokenu, kanał powiadomień bez URL-a — sekrety wpisz na tej instancji i zrób testy połączeń. Merkle root ${audit.merkleRoot}.`;
       await recordSelfHostStatus(ctx, "working", detail);
       ctx.invalidateQueries();
       return {
@@ -7448,6 +7465,10 @@ export const Actions = {
         receiptsImported: toInsert.length,
         receiptsSkipped: receipts.length - toInsert.length,
         merkleRoot: audit.merkleRoot,
+        conflict,
+        localReceipts: current.length,
+        importedReceipts: receipts.length,
+        replacedLocalReceipts,
         selfHost: await readSelfHostState(ctx),
       };
     },

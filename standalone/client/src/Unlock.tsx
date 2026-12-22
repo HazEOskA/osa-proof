@@ -637,6 +637,8 @@ export function McpScreen({
   const [toolName, setToolName] = useState("");
   const [toolArgs, setToolArgs] = useState("{}");
   const [gate, setGate] = useState(false);
+  const [replaceGate, setReplaceGate] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [result, setResult] = useState<{
     toolName: string;
     args: string;
@@ -2307,6 +2309,8 @@ export function SelfHostedScreen({
   const [note, setNote] = useState("");
   const [importJson, setImportJson] = useState("");
   const [gate, setGate] = useState(false);
+  const [replaceGate, setReplaceGate] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const fail = (e: unknown) => {
     setNote("");
     setError(e instanceof Error ? e.message : "Nie udało się. Spróbuj jeszcze raz.");
@@ -2330,13 +2334,17 @@ export function SelfHostedScreen({
     onError: fail,
   });
   const importMut = useMutation({
-    mutationFn: () => api.importState({ json: importJson.trim(), gateApproved: true }),
+    mutationFn: () =>
+      api.importState({ json: importJson.trim(), gateApproved: true, replaceLocalChain: replaceGate }),
     onSuccess: (r) => {
       if (r.ok) {
         ok(r.detail);
         setImportJson("");
         setGate(false);
+        setReplaceGate(false);
+        setConflict(false);
       } else {
+        setConflict(r.conflict === true);
         fail(new Error(r.detail));
       }
       invalidate();
@@ -2418,9 +2426,9 @@ export function SelfHostedScreen({
       <Card>
         <div className="px-5 py-4">
           <p className="pb-3 text-sm leading-relaxed font-semibold text-[var(--dim)]">
-            Wgraj eksport z innej instancji. Serwer najpierw waliduje łańcuch z pliku (hashe, ogniwa, podpisy
-            Ed25519, Merkle) i dopiero potem scala: receipti append-only, fleet bez kluczy, pluginy, MCP bez
-            tokenu. Rozjechany łańcuch = odrzucenie bez zapisu.
+            Wgraj eksport z innej instancji. Najpierw walidacja łańcucha z pliku (hashe, ogniwa, podpisy
+            Ed25519, Merkle), potem scalanie. Rozjechany łańcuch lokalny (np. seed/startowy receipt) nie
+            nadpisze się cicho — zastąpisz go tylko jawnym gate'em poniżej.
           </p>
           <label className="block pb-3">
             <span className="block pb-2 font-extrabold">Plik eksportu JSON</span>
@@ -2472,6 +2480,28 @@ export function SelfHostedScreen({
               </span>
             </span>
           </label>
+          {(conflict || replaceGate) && (
+            <label
+              className="mt-4 flex cursor-pointer items-center gap-4 rounded-3xl px-5 py-4"
+              style={{ ...inputStyle, border: "2px solid #f87171" }}
+            >
+              <input
+                type="checkbox"
+                aria-label="Gate: zastąp lokalny łańcuch eksportem"
+                checked={replaceGate}
+                onChange={(e) => setReplaceGate(e.target.checked)}
+                className="h-6 w-6 shrink-0"
+                style={{ accentColor: "#f87171" }}
+              />
+              <span className="font-bold">
+                Gate: zastąp lokalny łańcuch eksportem
+                <span className="block text-sm font-semibold text-[var(--dim)]">
+                  Konflikt łańcuchów wykryty. Zaznaczenie usuwa lokalne receipti (np. seed) i wstawia
+                  zwalidowany łańcuch z pliku. Bez tego nic się nie zapisze.
+                </span>
+              </span>
+            </label>
+          )}
           <button
             type="button"
             disabled={busy || !gate || !importJson.trim()}
@@ -2479,7 +2509,12 @@ export function SelfHostedScreen({
             className={primaryBtn + " mt-4 flex items-center gap-2 px-6"}
             style={{ background: "var(--accent)" }}
           >
-            <Upload size={20} /> {importMut.isPending ? "Waliduję i importuję…" : "Importuj stan"}
+            <Upload size={20} />{" "}
+            {importMut.isPending
+              ? "Waliduję i importuję…"
+              : replaceGate
+                ? "Zastąp łańcuch i importuj"
+                : "Importuj stan"}
           </button>
         </div>
       </Card>
