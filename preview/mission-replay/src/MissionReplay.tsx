@@ -116,6 +116,14 @@ export function MissionReplayScreen({
   const [verifyResult, setVerifyResult] = useState<{ receiptId: number; text: string } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    setVerifyResult(null);
+    setSelectedNode(null);
+    setOpenStep(null);
+    setCursor(null);
+    setPlaying(false);
+  }, [data, verifications, exportedAt]);
+
   const verifyReceiptOffline = (id: number) => {
     const v = verifications.find((x) => x.receiptId === id);
     setVerifyResult({

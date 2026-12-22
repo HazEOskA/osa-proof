@@ -7,19 +7,30 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [sourceName, setSourceName] = useState("demo-snapshot.json (wbudowany)");
   const fileRef = useRef<HTMLInputElement>(null);
+  const loadGeneration = useRef(0);
 
   useEffect(() => {
+    const generation = ++loadGeneration.current;
     fetch("./demo-snapshot.json")
       .then((r) => r.json())
-      .then((j) => setSnapshot(parseSnapshot(j)))
-      .catch((e) => setError(String(e)));
+      .then((j) => {
+        if (generation !== loadGeneration.current) return;
+        setSnapshot(parseSnapshot(j));
+      })
+      .catch((e) => {
+        if (generation === loadGeneration.current) setError(String(e));
+      });
   }, []);
 
   const onFile = async (f: File) => {
+    const generation = ++loadGeneration.current;
     try {
       const snap = parseSnapshot(JSON.parse(await f.text()));
+      if (generation !== loadGeneration.current) return;
       setSnapshot(snap); setSourceName(f.name); setError(null);
-    } catch (e) { setError(String(e)); }
+    } catch (e) {
+      if (generation === loadGeneration.current) setError(String(e));
+    }
   };
 
   return (
