@@ -21,7 +21,7 @@ async function submitAndExpectAccepted(page){
 }
 (async()=>{
   await ready();
-  const browser=await chromium.launch({headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  const browser=await chromium.launch({headless:true,...(process.env.OSA_CHROMIUM_EXECUTABLE?{executablePath:process.env.OSA_CHROMIUM_EXECUTABLE}:{}),args:["--no-sandbox","--disable-dev-shm-usage"]});
   try{
     for(const [name,width,height] of [["android-390",390,844],["desktop-1440",1440,900]]){
       const context=await browser.newContext({viewport:{width,height}});
@@ -32,7 +32,7 @@ async function submitAndExpectAccepted(page){
         const p=await context.newPage();
         p.on("pageerror",e=>errors.push(e.message));
         await p.goto(url);
-        await p.locator('section[aria-label="Uruchamianie"]').getByRole("button",{name:"Czat floty agentów",exact:true}).click();
+        await p.getByTestId("osa-native-chat").waitFor({state:"visible"});
         await p.getByTestId("osa-durable-ready").waitFor();
         await p.waitForFunction(()=>document.querySelector('[data-testid="osa-history-status"]')?.textContent?.includes("ZAPISANO W INDEXEDDB"),null,{timeout:20000});
         return p;
@@ -56,7 +56,7 @@ async function submitAndExpectAccepted(page){
       }
       assert.equal(await page.getByText("DURABLE MODEL ODZYSKANY: P0 prompt po zgaszeniu ekranu").count(),1);
       await page.screenshot({path:path.join(out,name+"-model-recovered.png")});
-      if(width<768) await page.getByRole("button",{name:"Opcje czatu"}).click();
+      await page.getByRole("button",{name:"Opcje czatu"}).click();
       await page.getByRole("button",{name:"Utwórz artefakt",exact:true}).click();
       await page.getByTestId("osa-composer").fill("Zbuduj bezpieczną stronę po polsku");
       await page.waitForFunction(()=>{const b=document.querySelector('[data-testid="osa-send"]');return b instanceof HTMLButtonElement&&!b.disabled;},null,{timeout:20000});

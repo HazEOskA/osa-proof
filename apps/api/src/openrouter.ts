@@ -86,6 +86,7 @@ function prepareOpenRouterRequest(prompt: unknown, config: OpenRouterConfig, con
   }
 
   const agents: Record<string, string> = {
+    jarvis: "Jesteś Jarvisem, konwersacyjnym agentem OSA. Pracujesz z informacjami dostępnymi w rozmowie, wyraźnie rozróżniasz dowody od planów.",
     jeverson: "Jesteś Jeversonem, konwersacyjnym agentem OSA. Pracujesz z informacjami dostępnymi w rozmowie, wyraźnie rozróżniasz dowody od planów.",
     leader: "Jesteś Liderem floty OSA. Pomagasz planować, delegować w planie i analizować architekturę.",
     coding: "Jesteś Agentem programistycznym OSA. Doradzasz w projektowaniu kodu, testach i przeglądach.",
