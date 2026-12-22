@@ -38,7 +38,9 @@ export default defineConfig({
       },
       {
         find: /^@space\/privileged$/,
-        replacement: resolve(__dirname, "server/src/privileged.ts"),
+        // Kontrakty (czysty zod) — handlery privileged z node:* żyją tylko
+        // w backendzie zdalnym; w APK wbudowanym są uczciwie GATED.
+        replacement: resolve(__dirname, "server/.generated/privileged.contract.ts"),
       },
     ],
   },

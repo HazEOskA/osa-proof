@@ -109,3 +109,30 @@ Credentials → Create OAuth client ID (Web application), redirect URI:
 Backend Node/Termux: `bun scripts/build-backend-node.ts` buduje
 `dist-backend-node.mjs`; na S22 uruchamiaj z `OSA_ROOT` wskazującym
 katalog z `drizzle/` i danymi.
+
+## APK v4 — backend wbudowany (1:1 na klik)
+
+Od v4 (versionCode 3) APK nie wymaga osobnego serwera: te same 69 akcji
+biegną lokalnie w WebView aplikacji (`client/src/embedded/runtime.ts`),
+SQLite (sql.js/WASM) + Drizzle, migracje z `drizzle/`, baza i bloby
+trwałe w IndexedDB urządzenia. Instalujesz, klikasz, działa jak
+przestrzeń — zero adresu backendu, zero tokenu, zero Termuxa.
+Właściciel wchodzi od razu lokalnie (pełny dostęp na własnym urządzeniu).
+
+- OFFLINE (49 akcji): receipti/weryfikacja/rejestr/replay/maskotki/czat
+  CRUD/ustawienia/Code/integracje/pluginy/powiadomienia/export-import.
+- GATED w trybie wbudowanym: panel Termux SSH (privileged wymaga proxy
+  Tailscale backendu zdalnego), generowanie grafik, wbudowany model bez
+  skonfigurowanego endpointu inference.
+- Sieciowe przez fetch urządzenia (gdy jest sieć): MCP, anchor Solana
+  Devnet, GitHub API, agenty fleet openai/webhook; offline prawdziwy
+  błąd/UNKNOWN, nigdy udawany PASS.
+- Import danych z przestrzeni/backendu: akcje `exportState`/`importState`
+  w UI (JSON), tak jak wcześniej.
+- Tryb zdalny (backend S22 + social login GitHub/Google, role
+  owner/member read-only) zostaje jako opcja:
+  `localStorage osa-proof-mode=remote`.
+
+Test runtime wbudowanego poza WebView: `bun scripts/test-embedded.ts`
+(akcje na sql.js, migracje, receipt+verify, rejestr, replay, GATED
+Termux, persistencja bajtów SQLite).

@@ -1,10 +1,9 @@
-import { clearSession, getEndpoint, getSession, spaceQueryClient } from "@hatch/space-sdk/client";
+import { spaceQueryClient } from "@hatch/space-sdk/client";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { isNativeShell } from "./EndpointSettings";
-import { Login, fetchMe } from "./Login";
 import "./theme.css";
 
 const rootEl = document.querySelector<HTMLElement>("[data-generated-space-root]");
@@ -12,69 +11,21 @@ if (!rootEl) {
   throw new Error("missing generated space root element");
 }
 
-// Standalone/APK: social login gate in front of the exported space UI.
-// Served by the backend itself (same origin, loopback dev) the app
-// starts straight into the space UI; in the native shell a backend
-// session (GitHub/Google) or the admin fallback token is required.
+// v4: backend wbudowany w APK — instalujesz, klikasz, działa jak
+// przestrzeń. Zero adresu backendu, zero tokenu, zero logowania na
+// start; właściciel wchodzi od razu lokalnie, baza żyje na urządzeniu.
+// Tryb zdalny (backend S22 + social login, role owner/member) zostaje
+// jako opcja w ustawieniach zaawansowanych (osa-proof-mode=remote).
 function Root() {
   const native = isNativeShell();
-  const [authed, setAuthed] = useState<boolean | null>(() => (native ? null : true));
-  const [userLabel, setUserLabel] = useState("");
-  const [showAccount, setShowAccount] = useState(false);
-
-  useEffect(() => {
-    if (!native) return;
-    let alive = true;
-    void fetchMe().then((me) => {
-      if (!alive) return;
-      setAuthed(Boolean(me));
-      setUserLabel(me ? `${me.login} · ${me.role}` : "");
-    });
-    const onExpired = () => { setAuthed(false); setUserLabel(""); };
-    window.addEventListener("osa-auth-expired", onExpired);
-    return () => { alive = false; window.removeEventListener("osa-auth-expired", onExpired); };
-  }, [native]);
-
-  async function logout() {
-    try {
-      await fetch(`${getEndpoint()}/auth/logout`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${getSession()}` },
-      });
-    } catch { /* session cleared locally regardless */ }
-    clearSession();
-    localStorage.removeItem("osa-proof-token");
-    setShowAccount(false);
-    setAuthed(false);
-    setUserLabel("");
-    void spaceQueryClient.clear();
-  }
-
-  if (authed === null) {
-    return (
-      <div style={{ minHeight: "100dvh", background: "#05051f", color: "#9a9ac0", padding: 48, fontFamily: "system-ui, sans-serif" }}>
-        Sprawdzam sesję…
-      </div>
-    );
-  }
-  if (!authed) {
-    return (
-      <Login
-        onDone={() => {
-          setAuthed(true);
-          void fetchMe().then((me) => setUserLabel(me ? `${me.login} · ${me.role}` : ""));
-          void spaceQueryClient.invalidateQueries();
-        }}
-      />
-    );
-  }
+  const [showInfo, setShowInfo] = useState(false);
   return (
     <>
       <App />
       {native && (
         <button
-          aria-label="Konto i ustawienia backendu"
-          onClick={() => setShowAccount((v) => !v)}
+          aria-label="Informacje o trybie wbudowanym"
+          onClick={() => setShowInfo((v) => !v)}
           style={{
             position: "fixed", right: 10,
             bottom: "calc(env(safe-area-inset-bottom, 0px) + 84px)",
@@ -86,26 +37,21 @@ function Root() {
           ⚙
         </button>
       )}
-      {native && showAccount && (
+      {native && showInfo && (
         <div style={{
           position: "fixed", right: 10, zIndex: 61,
           bottom: "calc(env(safe-area-inset-bottom, 0px) + 126px)",
           background: "#171736", color: "#f4f4ff", border: "1px solid #2a2a55",
           borderRadius: 16, padding: 16, fontFamily: "system-ui, sans-serif", maxWidth: 300,
         }}>
-          <div style={{ fontWeight: 800 }}>OSA Proof</div>
-          <div style={{ color: "#9a9ac0", fontSize: 13, marginTop: 4, wordBreak: "break-all" }}>
-            {userLabel || "zalogowano"}<br />{getEndpoint()}
+          <div style={{ fontWeight: 800 }}>OSA Proof — backend wbudowany</div>
+          <div style={{ color: "#9a9ac0", fontSize: 13, marginTop: 4 }}>
+            Cała przestrzeń działa lokalnie na tym urządzeniu: 69 akcji,
+            baza SQLite w aplikacji, zero serwera i tokenu. Panel Termux
+            SSH i generowanie grafik są GATED w tym trybie; MCP, anchor
+            i agenty działają przez sieć urządzenia. Dane przeniesiesz
+            akcjami export/import w ustawieniach.
           </div>
-          <button
-            onClick={() => void logout()}
-            style={{
-              marginTop: 12, width: "100%", padding: 12, borderRadius: 12, border: 0,
-              background: "#2b4bff", color: "#fff", fontWeight: 800,
-            }}
-          >
-            Wyloguj
-          </button>
         </div>
       )}
     </>

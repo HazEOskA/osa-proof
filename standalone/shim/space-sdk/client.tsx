@@ -77,6 +77,25 @@ export function createActionClient<T>(): ActionClient<T> {
       get(_target, prop) {
         if (typeof prop !== "string") return undefined;
         return async (args: unknown = {}) => {
+          // v4: backend wbudowany w APK — akcje biegną lokalnie
+          // (SQLite w aplikacji), zero adresu i tokenu. Tryb zdalny
+          // (backend S22 + social login) tylko po świadomym przełączeniu
+          // localStorage osa-proof-mode=remote.
+          let mode = "embedded";
+          try {
+            mode = localStorage.getItem("osa-proof-mode") ?? "embedded";
+          } catch { /* ignore */ }
+          if (mode !== "remote") {
+            const { dispatchEmbedded } = await import(
+              "../../client/src/embedded/runtime"
+            );
+            const { data, invalidated } = await dispatchEmbedded(
+              prop,
+              args ?? {},
+            );
+            if (invalidated) void spaceQueryClient.invalidateQueries();
+            return data;
+          }
           const endpoint = getEndpoint();
           const token = getSession() || getToken();
           let res: Response;
