@@ -37,7 +37,8 @@
     "test:smoke": "bun run scripts/smoke.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:pair-qr": "bun scripts/test-pair-qr.ts",
-    "pair:computer": "bun scripts/pair-computer.ts"
+    "pair:computer": "bun scripts/pair-computer.ts",
+    "test:guardian": "bun scripts/test-guardian.ts --json docs/guardian/OSA_GUARDIAN_TEST_REPORT_v1.0.json"
   },
   "type": "module",
   "version": "0.1.0"

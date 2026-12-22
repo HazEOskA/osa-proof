@@ -179,3 +179,8 @@ Test na mocku komputera i bazy: `bun scripts/test-pair-qr.ts`
 (6 PASS: strona 3 kroków, QR bez tokenu, parowanie end-to-end,
 ponowne użycie kodu odrzucone, zły kod odrzucony, claim bez kodu
 bez szyfrogramu).
+
+
+## OSA Guardian Mobile v1
+
+Kontekstowy asystent w APK: TEACH/GUIDE offline, EXECUTE tylko przez istniejącą akcję `createReceipt` za Human Gate, VERIFY/RECOVERY i komendy 0–9. Dokumentacja: `docs/guardian/OSA_GUARDIAN_IMPLEMENTATION_v1.0.md`; testy: `bun run test:guardian`.
