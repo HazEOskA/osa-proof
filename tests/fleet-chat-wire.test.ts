@@ -277,6 +277,87 @@ test("fleet-live OpenRouter cancel aborts the in-flight provider request", { tim
   }
 });
 
+test("overlapping OpenRouter gateway calls keep cancel signals separate", { timeout: 8000 }, async () => {
+  const { completeSelectedChat } = await import("../apps/api/src/chat-gateway");
+  const env = { OPENROUTER_API_KEY: "sk-or-live-key", OPENROUTER_MODEL: "anthropic/claude-3.5-sonnet" };
+  const routing = {
+    provider: "openrouter" as const,
+    model: "anthropic/claude-3.5-sonnet",
+    fallbackAvailable: false,
+    reason: "test",
+    estimatedInputTokens: 8,
+    estimatedOutputTokens: 8,
+  };
+  const first = new AbortController();
+  const second = new AbortController();
+  let started = 0;
+  let bothStarted = () => {};
+  const ready = new Promise<void>((resolve) => { bothStarted = resolve; });
+  let finishSecond = (_response: Response) => {};
+  const hanging = (slot: AbortController, onStart: () => void) => (async (_url: unknown, init?: RequestInit) => {
+    onStart();
+    return await new Promise<Response>((resolve, reject) => {
+      if (slot === second) finishSecond = resolve;
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+    });
+  }) as typeof fetch;
+  const mark = () => { started += 1; if (started === 2) bothStarted(); };
+  const firstCall = completeSelectedChat({
+    routing, prompt: "pierwsza rozmowa", env, fetcher: hanging(first, mark), signal: first.signal,
+  });
+  const secondCall = completeSelectedChat({
+    routing, prompt: "druga rozmowa", env, fetcher: hanging(second, mark), signal: second.signal,
+  });
+  await Promise.race([ready, new Promise<void>((_, reject) => setTimeout(() => reject(Error("OPENROUTER_PROVIDER_NOT_STARTED")), 4000))]);
+  first.abort();
+  await assert.rejects(firstCall, (error: unknown) => error instanceof OpenRouterError && error.code === "OPENROUTER_CANCEL_UNCONFIRMED");
+  assert.equal(second.signal.aborted, false);
+  finishSecond(Response.json({
+    id: "or-second-response",
+    model: "anthropic/claude-3.5-sonnet",
+    choices: [{ message: { content: "Druga rozmowa dokończona." }, finish_reason: "stop" }],
+  }));
+  const answer = await secondCall;
+  assert.equal(answer.provider, "OPENROUTER");
+  assert.equal(answer.text, "Druga rozmowa dokończona.");
+});
+
+test("OpenRouter gateway still calls the provider after global fetch is dispatched", { timeout: 8000 }, async () => {
+  const { completeSelectedChat } = await import("../apps/api/src/chat-gateway");
+  const env = { OPENROUTER_API_KEY: "sk-or-live-key", OPENROUTER_MODEL: "anthropic/claude-3.5-sonnet" };
+  const routing = {
+    provider: "openrouter" as const,
+    model: "anthropic/claude-3.5-sonnet",
+    fallbackAvailable: false,
+    reason: "test",
+    estimatedInputTokens: 8,
+    estimatedOutputTokens: 8,
+  };
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    return Response.json({
+      id: "or-dispatch-response",
+      model: "anthropic/claude-3.5-sonnet",
+      choices: [{ message: { content: "Odpowiedź po instalacji fetch." }, finish_reason: "stop" }],
+    });
+  }) as typeof fetch;
+  try {
+    const answer = await completeSelectedChat({
+      routing,
+      prompt: "Sprawdź domyślny fetch.",
+      env,
+      fetcher: globalThis.fetch,
+      signal: new AbortController().signal,
+    });
+    assert.equal(calls, 1);
+    assert.equal(answer.text, "Odpowiedź po instalacji fetch.");
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
 test("fleet-live accepts a seeded mission conversation id and reports OpenRouter errors", async () => {
   const identity = session("or-seed");
   const registry = new LiveExecutionRegistry();

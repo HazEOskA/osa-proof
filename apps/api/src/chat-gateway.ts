@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import {
   createModelProvider,
@@ -98,14 +99,41 @@ function abortingFetcher(fetcher: typeof fetch, signal?: AbortSignal): typeof fe
   }) as typeof fetch;
 }
 
+const requestFetch = new AsyncLocalStorage<typeof fetch>();
+let fallbackFetch: typeof fetch | undefined;
+let dispatchedCalls = 0;
+const dispatchFetch: typeof fetch = ((input, init) => {
+  const current = requestFetch.getStore() ?? fallbackFetch ?? globalThis.fetch;
+  return current(input, init);
+}) as typeof fetch;
+
+function ambientFetch(): typeof fetch {
+  if (globalThis.fetch === dispatchFetch) return fallbackFetch ?? globalThis.fetch;
+  return globalThis.fetch;
+}
+
+function underlyingFetch(fetcher: typeof fetch): typeof fetch {
+  return fetcher === dispatchFetch ? ambientFetch() : fetcher;
+}
+
+function installFetchDispatch(): void {
+  if (globalThis.fetch === dispatchFetch) return;
+  fallbackFetch = globalThis.fetch;
+  globalThis.fetch = dispatchFetch;
+}
+
 async function withFetcher<T>(fetcher: typeof fetch, run: () => Promise<T>): Promise<T> {
-  if (fetcher === fetch) return run();
-  const previous = globalThis.fetch;
-  globalThis.fetch = fetcher;
+  // Adapter HTTP calls use global fetch. Keep each chat's fetcher and cancel
+  // signal in async context so overlapping requests cannot abort each other.
+  installFetchDispatch();
+  dispatchedCalls += 1;
   try {
-    return await run();
+    return await requestFetch.run(fetcher, run);
   } finally {
-    globalThis.fetch = previous;
+    dispatchedCalls -= 1;
+    if (dispatchedCalls === 0 && globalThis.fetch === dispatchFetch && fallbackFetch) {
+      globalThis.fetch = fallbackFetch;
+    }
   }
 }
 
@@ -160,7 +188,7 @@ export async function completeSelectedChat(options: {
   signal?: AbortSignal;
 }): Promise<ChatGatewayAnswer> {
   const env = options.env ?? process.env;
-  const fetcher = abortingFetcher(options.fetcher ?? fetch, options.signal);
+  const fetcher = abortingFetcher(underlyingFetch(options.fetcher ?? ambientFetch()), options.signal);
   const nvidia = await nvidiaApi();
   if (options.signal?.aborted) {
     throw options.routing.provider === "openrouter"
