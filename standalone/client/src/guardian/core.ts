@@ -2,7 +2,7 @@
 // Model text is untrusted input here. It can never grant a capability,
 // approve a Human Gate, or become execution proof.
 
-import { guardianContext, type GuardianLang, type GuardianMode } from "./context";
+import { guardianContext, type GuardianLang, type GuardianMode, type GuardianModeCommand } from "./context";
 
 export type GuardianCommand = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
@@ -40,11 +40,35 @@ export function parseGuardianCommand(input: string): GuardianCommand | null {
   return WORD_COMMANDS[first] ?? null;
 }
 
+const MODE_WORDS: Record<string, GuardianModeCommand> = {
+  teach: "teach", ucz: "teach", wyjasnij: "teach", explain: "teach",
+  guide: "guide", prowadz: "guide", przewodnik: "guide",
+  execute: "execute", wykonanie: "execute",
+  verify: "verify", weryfikuj: "verify", weryfikacja: "verify",
+  recovery: "recovery", odzyskaj: "recovery", odzyskiwanie: "recovery",
+  stop: "stop", halt: "stop",
+};
+
+/**
+ * TEACH/GUIDE/EXECUTE/VERIFY/RECOVERY/STOP as typed commands.
+ * Switching mode grants nothing: EXECUTE still needs plan + Human Gate,
+ * STOP halts delegation. Note "wykonaj/execute" as a numeric command (1)
+ * keeps its old meaning in parseGuardianCommand; mode parsing is checked
+ * first by the UI only for the exact mode words above except "execute",
+ * which the UI must route to mode, not to approval.
+ */
+export function parseGuardianModeCommand(input: string): GuardianModeCommand | null {
+  const normalized = input.trim().toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z ]/g, " ").trim();
+  const first = normalized.split(/\s+/)[0] ?? "";
+  return MODE_WORDS[first] ?? null;
+}
+
 /** Actions Guardian may call. Everything else is denied by default. */
 export const GUARDIAN_CAPABILITIES = {
   read: ["getState", "verifyReceipt", "missionReplay", "getContractRegistry"],
   write: ["createReceipt"],
-  navigate: ["home", "chat", "cli", "code", "receipts", "replay", "contract", "settings", "mcp"],
+  navigate: ["home", "chat", "cli", "code", "codespace", "order", "receipts", "replay", "contract", "settings", "mcp"],
 } as const;
 
 export type GuardianAction = (typeof GUARDIAN_CAPABILITIES.read)[number] | (typeof GUARDIAN_CAPABILITIES.write)[number];

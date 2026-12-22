@@ -1,0 +1,75 @@
+{
+  "name": "OSA CodeSpace",
+  "version": "1.0.0",
+  "date": "2026-12-22",
+  "stage": "F",
+  "claim_policy": "CLAIM != PROOF; status per capability: WORKING/BLOCKED/UNKNOWN",
+  "capabilities": [
+    {
+      "id": "mini-ide-ui",
+      "name": "Mini IDE 11 zakładek (Explorer/Editor/Terminal/Git Diff/Build/Test/Problems/Preview/Agent Chat/Checkpoints/Proof Center)",
+      "status": "WORKING",
+      "evidence": "build klienta PASS, APK v12 versionCode 12; wygląd na S22 UNKNOWN"
+    },
+    {
+      "id": "worker-client",
+      "name": "Klient workera HTTP JSON + Bearer + timeouty, BLOCKED bez workera",
+      "status": "WORKING",
+      "evidence": "client/src/codespace/worker.ts w bundle APK v12"
+    },
+    {
+      "id": "workspace-identity",
+      "name": "PersonalWorkspace: lifecycle, capability_scope, limity, checkpoint SHA-256, Human Gate",
+      "status": "WORKING",
+      "evidence": "bun test etap B 9 PASS (lokalny executor)"
+    },
+    {
+      "id": "coding-loop",
+      "name": "Loop DISCOVERY..PROOF, FAIL=>FIX->RETEST, brak komendy=>BLOCKED",
+      "status": "WORKING",
+      "evidence": "CS04/CS05/CS06 PASS lokalnie"
+    },
+    {
+      "id": "proof-engine",
+      "name": "Hash-chain 13 typów zdarzeń, redakcja sekretów, receipt jako ref",
+      "status": "WORKING",
+      "evidence": "CS11/CS16/CS17 PASS; persystencja BLOCKED (pamięć procesu)"
+    },
+    {
+      "id": "pre-pr-gate",
+      "name": "READY_FOR_PR/BLOCKED/FAIL, stale verification/approval, self-approval=FAIL",
+      "status": "WORKING",
+      "evidence": "CS12/CS13 PASS lokalnie; utworzenie PR poza zakresem"
+    },
+    {
+      "id": "guardian-codespace",
+      "name": "Guardian kontekst codespace + nawigacja",
+      "status": "WORKING",
+      "evidence": "Guardian 15 PASS / 1 GATED"
+    },
+    {
+      "id": "docker-executor",
+      "name": "Izolacja kontenera Docker",
+      "status": "BLOCKED",
+      "evidence": "brak docker CLI w środowisku Osmana"
+    },
+    {
+      "id": "remote-worker",
+      "name": "Serwer workera (kontrakt API v1.0)",
+      "status": "BLOCKED",
+      "evidence": "klient gotowy, serwer niezbudowany"
+    },
+    {
+      "id": "preview",
+      "name": "Preview dev servera",
+      "status": "BLOCKED",
+      "evidence": "wymaga workera"
+    },
+    {
+      "id": "apk-v12",
+      "name": "APK debug v12 (versionCode 12, versionName 1.10)",
+      "status": "WORKING",
+      "evidence": "apksigner verify PASS, scrub sekretów 0 trafień; runtime na S22 UNKNOWN"
+    }
+  ]
+}

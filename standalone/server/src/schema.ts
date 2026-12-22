@@ -202,3 +202,54 @@ export const notificationDeliveries = sqliteTable("notification_deliveries", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+// Karczma v1: rejestr sesji CLI/agentów + zdarzenia do pollingu.
+// Trzy osie osobno: activity / connection (wyliczane z last_seen_at) /
+// lifecycle — disconnected ≠ stopped ≠ unknown (shared/tavern-session.ts).
+// Izolacja projektów logiczna (project_id); embedded = jeden właściciel,
+// to nie granica tenantów. Sekrety nie trafiają tu (redakcja na ingest).
+export const tavernSessions = sqliteTable("tavern_sessions", {
+  id: text("id").primaryKey(),
+  agentId: text("agent_id").notNull(),
+  projectId: text("project_id").notNull(),
+  missionId: text("mission_id"),
+  workspaceId: text("workspace_id"),
+  conversationId: text("conversation_id"),
+  agentName: text("agent_name").notNull().default(""),
+  host: text("host"),
+  activity: text("activity").notNull().default("UNKNOWN"),
+  lifecycle: text("lifecycle").notNull().default("active"),
+  stopState: text("stop_state").notNull().default("none"),
+  executorKind: text("executor_kind").notNull().default("unknown"),
+  executorWorkspaceId: text("executor_workspace_id"),
+  executorProcessId: text("executor_process_id"),
+  executorEndpointRef: text("executor_endpoint_ref"),
+  supportsCancel: integer("supports_cancel").notNull().default(0),
+  capabilities: text("capabilities").notNull().default("[]"),
+  leaseHolderId: text("lease_holder_id"),
+  leaseHolderKind: text("lease_holder_kind"),
+  leaseAcquiredAt: integer("lease_acquired_at", { mode: "timestamp_ms" }),
+  leaseExpiresAt: integer("lease_expires_at", { mode: "timestamp_ms" }),
+  fencingToken: integer("fencing_token").notNull().default(0),
+  evidenceRefs: text("evidence_refs").notNull().default("[]"),
+  detail: text("detail"),
+  lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
+  stoppedAt: integer("stopped_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const tavernEvents = sqliteTable("tavern_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  sessionId: text("session_id").notNull(),
+  projectId: text("project_id").notNull(),
+  type: text("type").notNull(),
+  payload: text("payload").notNull().default("{}"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
