@@ -1,0 +1,1 @@
+ALTER TABLE code_tasks ADD COLUMN harness TEXT NOT NULL DEFAULT '';

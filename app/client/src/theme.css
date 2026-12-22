@@ -1,0 +1,238 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+/* Układ ze screenshotów: głęboki granat, indygowe karty. Ciemny motyw jest
+   tu wyborem projektowym (Look & Feel: Dark), nie auto-inwersją. */
+:root {
+  color-scheme: dark;
+  --bg: #05051f;
+  --surface: #171736;
+  --surface-2: #1e1e42;
+  --text: #f4f4ff;
+  --dim: #9a9ac0;
+  --border: #2a2a55;
+  --accent: #2b4bff;
+  --on-accent: #ffffff;
+  --working: #34d399;
+  --soon: #fbbf24;
+  --broken: #f87171;
+  --radius: 28px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #05051f;
+    --surface: #171736;
+    --surface-2: #1e1e42;
+    --text: #f4f4ff;
+    --dim: #9a9ac0;
+    --border: #2a2a55;
+    --accent: #2b4bff;
+    --on-accent: #ffffff;
+  }
+}
+
+body {
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+}
+
+.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* Maskotka agenta (Mascot.tsx): postać z grafiki Osy — czarny kaptur,
+   czerwone oczy. Idle stoi i oddycha, working/verifying/analyzing
+   podskakują jak przy pisaniu na klawiaturze, planning/thinking kołyszą
+   się powoli z ręką pod brodą, searching/verifying mają pasek skanowania. */
+.mascot-fade {
+  -webkit-mask-image: radial-gradient(ellipse 88% 84% at 50% 46%, #000 58%, transparent 98%);
+  mask-image: radial-gradient(ellipse 88% 84% at 50% 46%, #000 58%, transparent 98%);
+}
+.mascot-breathe { animation: mascot-breathe 3.6s ease-in-out infinite; }
+.mascot-typing { animation: mascot-typing 0.42s ease-in-out infinite alternate; }
+.mascot-think { animation: mascot-think 2.8s ease-in-out infinite; }
+.mascot-scanbar { top: 0; animation: mascot-scanbar 1.7s ease-in-out infinite alternate; }
+.mascot-badge { animation: mascot-pulse 1.2s ease-in-out infinite; }
+.mascot-dot { animation: mascot-dot 0.9s ease-in-out infinite; }
+.mascot-react { animation: mascot-react 0.55s ease-out; }
+
+@keyframes mascot-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.012); }
+}
+@keyframes mascot-typing {
+  from { transform: translateY(0) rotate(0deg); }
+  to { transform: translateY(-2.4px) rotate(-0.5deg); }
+}
+@keyframes mascot-think {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(-2px) rotate(-0.8deg); }
+  65% { transform: translateY(1px) rotate(0.6deg); }
+}
+@keyframes mascot-scanbar {
+  from { transform: translateY(-10%); }
+  to { transform: translateY(560%); }
+}
+@keyframes mascot-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.14); }
+}
+@keyframes mascot-dot {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@keyframes mascot-react {
+  0% { translate: 0 0; rotate: 0deg; }
+  35% { translate: 0 -10px; rotate: -2deg; }
+  65% { translate: 0 1px; rotate: 1.2deg; }
+  100% { translate: 0 0; rotate: 0deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot-breathe, .mascot-typing, .mascot-think, .mascot-scanbar, .mascot-badge,
+  .mascot-dot, .mascot-react { animation: none; }
+}
+
+/* Blade tło u dołu ekranu głównego, jak line-art na screenie. */
+.bg-art {
+  background:
+    radial-gradient(ellipse 90% 46% at 50% 108%, rgba(43, 75, 255, 0.2) 0%, rgba(43, 75, 255, 0) 70%),
+    radial-gradient(ellipse 60% 34% at 82% 100%, rgba(229, 99, 140, 0.12) 0%, rgba(229, 99, 140, 0) 70%);
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}
+
+/* Pasek Working w czacie: obracające się czerwone kropki jak w referencji. */
+@keyframes spin-dots { to { transform: rotate(360deg); } }
+.working-dots { animation: spin-dots 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .working-dots { animation: none; } }
+
+/* Look & Feel: wskaźniki ładowania, suwak, wyłączenia animacji */
+.lf-pixel { animation: lf-pixel 1.1s ease-in-out infinite; opacity: .18; }
+@keyframes lf-pixel { 0%,100% { opacity:.15; transform:scale(.75);} 50% { opacity:1; transform:scale(1);} }
+.lf-orb { animation: lf-orb 1.8s ease-in-out infinite; }
+@keyframes lf-orb { 0%,100% { transform:scale(.82) rotate(0deg); filter:brightness(.9);} 50% { transform:scale(1) rotate(24deg); filter:brightness(1.25);} }
+.lf-dots { animation: lf-dots 1.6s linear infinite; }
+@keyframes lf-dots { to { transform: rotate(360deg); } }
+.lf-ring { animation: lf-ring 1.8s ease-in-out infinite; }
+@keyframes lf-ring { 0%,100% { transform:scale(.9) rotate(-8deg); opacity:.5;} 50% { transform:scale(1.02) rotate(10deg); opacity:1;} }
+.lf-range { -webkit-appearance:none; appearance:none; height:5px; border-radius:99px; background:linear-gradient(90deg,var(--accent),var(--border)); outline:none; }
+.lf-range::-webkit-slider-thumb { -webkit-appearance:none; width:30px; height:30px; border-radius:50%; background:#fff; border:1px solid var(--border); box-shadow:0 2px 8px rgba(0,0,0,.35); cursor:pointer; }
+.lf-range::-moz-range-thumb { width:30px; height:30px; border-radius:50%; background:#fff; border:1px solid var(--border); cursor:pointer; }
+html[data-animate-characters="off"] .mascot-breathe,
+html[data-animate-characters="off"] .mascot-typing,
+html[data-animate-characters="off"] .mascot-think,
+html[data-animate-characters="off"] .mascot-badge,
+html[data-animate-characters="off"] .mascot-dot,
+html[data-animate-characters="off"] .mascot-react { animation:none !important; }
+html[data-animate-characters="off"] .mascot-scanbar { display:none !important; }
+html[data-animate-characters="off"] .mascot-look { transform:none !important; }
+html[data-reduce-motion="on"] *, html[data-reduce-motion="on"] *::before, html[data-reduce-motion="on"] *::after {
+  animation-duration:.001s !important; animation-iteration-count:1 !important; transition-duration:.001s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-pixel,.lf-orb,.lf-dots,.lf-ring { animation:none; }
+}
+/* Czat w jasnym motywie: ciemne bąbelki zostają, tekst listy/headera ciemnieje */
+.chat-light .text-white { color:#14141f !important; }
+.chat-light .text-white\/85,.chat-light .text-white\/75 { color:rgba(20,20,31,.8) !important; }
+.chat-light .text-white\/60,.chat-light .text-white\/55 { color:rgba(20,20,31,.62) !important; }
+.chat-light .text-white\/45,.chat-light .text-white\/40,.chat-light .text-white\/35 { color:rgba(20,20,31,.45) !important; }
+.chat-light .working-bar .text-white,.chat-light .keep-dark .text-white { color:#fff !important; }
+.chat-light .working-bar .text-white\/55,.chat-light .keep-dark .text-white\/55 { color:rgba(255,255,255,.6) !important; }
+
+/* CLI Agent OSATECH (screenshoty Osy 19.12.2026): graffiti cyan/magenta,
+   neonowe panele terminala, orby profilu i konstelacja pamięci. */
+.graffiti-cyan {
+  color: #a5f3fc;
+  letter-spacing: -0.02em;
+  transform: rotate(-2deg) skewX(-6deg);
+  text-shadow:
+    2px 2px 0 #0891b2, 4px 4px 0 rgba(8, 145, 178, .55),
+    0 0 18px rgba(34, 211, 238, .85), 0 0 42px rgba(34, 211, 238, .45);
+  -webkit-text-stroke: 1.5px #22d3ee;
+}
+.graffiti-pink {
+  color: #f5d0fe;
+  letter-spacing: -0.02em;
+  transform: rotate(-3deg) skewX(-8deg);
+  text-shadow:
+    2px 2px 0 #a21caf, 4px 4px 0 rgba(162, 28, 175, .5),
+    0 0 18px rgba(232, 121, 249, .85), 0 0 42px rgba(192, 38, 211, .45);
+  -webkit-text-stroke: 1.5px #e879f9;
+}
+.osa-tools-outline {
+  color: transparent;
+  -webkit-text-stroke: 1.6px #e2e8f0;
+  text-shadow: 0 0 14px rgba(34, 211, 238, .35);
+}
+.neon-panel {
+  border: 1px solid rgba(14, 116, 144, .75);
+  background: linear-gradient(180deg, rgba(2, 12, 24, .92), rgba(2, 6, 17, .96));
+  box-shadow: inset 0 0 24px rgba(8, 145, 178, .08), 0 0 12px rgba(8, 145, 178, .12);
+}
+.orb-planet {
+  background:
+    radial-gradient(circle at 32% 28%, rgba(254, 215, 170, .95), rgba(217, 119, 87, .75) 38%, rgba(88, 28, 135, .9) 72%, #1e1b4b);
+  box-shadow: inset -14px -10px 28px rgba(0, 0, 0, .55), 0 0 26px rgba(168, 85, 247, .28);
+}
+.orb-teal {
+  background:
+    radial-gradient(circle at 38% 30%, rgba(240, 253, 250, .96), rgba(153, 246, 228, .8) 34%, rgba(20, 184, 166, .72) 62%, #042f2e);
+  box-shadow: inset -18px -14px 34px rgba(0, 0, 0, .5), 0 0 34px rgba(45, 212, 191, .3);
+}
+.constellation {
+  background:
+    radial-gradient(ellipse 62% 46% at 50% 46%, rgba(127, 29, 45, .34), transparent 72%),
+    radial-gradient(circle at 14% 18%, rgba(255,255,255,.75) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 78% 12%, rgba(255,255,255,.6) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 88% 58%, rgba(255,255,255,.55) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 26% 84%, rgba(255,255,255,.5) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 62% 90%, rgba(255,255,255,.65) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 44% 30%, rgba(255,255,255,.45) 0 1px, transparent 1.6px),
+    #101013;
+  background-size: auto, 173px 149px, 211px 181px, 197px 167px, 229px 191px, 181px 157px, 163px 139px, auto;
+}
+.cli-cursor { animation: cli-blink 1.05s steps(1) infinite; }
+@keyframes cli-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cli-cursor { animation: none; } }
+html[data-reduce-motion="on"] .cli-cursor { animation: none !important; }
+
+/* Sekcja Code: szuflada Tasks/Repos wjeżdża z lewej jak na screenie. */
+.code-drawer { animation: code-drawer-in .22s ease-out; }
+@keyframes code-drawer-in {
+  from { transform: translateX(-24px); opacity: .4; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .code-drawer { animation: none; } }
+html[data-reduce-motion="on"] .code-drawer { animation: none !important; }

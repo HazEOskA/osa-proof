@@ -11,8 +11,9 @@ import { MissionKernel } from "../../../packages/runtime/src";
 import { runCognitiveChat } from "./chat-cognitive";
 import type { SupervisorRelease } from "../../../packages/supervisor-adapter/src/chat-supervisor";
 import { assessChatContent } from "./chat-assurance";
-import { openrouterStatus, openrouterRequestConfig, openrouterComplete, OpenRouterError } from "./openrouter";
+import { openrouterStatus, OpenRouterError } from "./openrouter";
 import { chooseModels, type ProviderStatus, type RoutingDecision } from "../../../packages/adapters/src/model-routing";
+import { completeSelectedChat, type ChatGatewayAnswer } from "./chat-gateway";
 
 export const NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
 const ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
@@ -161,7 +162,7 @@ export async function handleNvidiaRequest(request: IncomingMessage, response: Se
     const openrouter = openrouterStatus(providerEnv);
     return send(200, {
       nvidia: { configured: nvidia.configured, model: nvidia.model },
-      openrouter: { configured: openrouter.configured, model: openrouter.model, models: openrouter.models },
+      openrouter: { configured: openrouter.configured, model: openrouter.model, models: openrouter.models, provider: openrouter.configured ? "OPENROUTER" : null },
       available: nvidia.configured || openrouter.configured,
       default: nvidia.configured ? "nvidia" : (openrouter.configured ? "openrouter" : null),
     });
@@ -215,6 +216,10 @@ export async function handleNvidiaRequest(request: IncomingMessage, response: Se
     const useOpenRouter = routing.provider === "openrouter" && !body.remember && !memory.adapter;
     const conversation = fleet ? { agent: body.agent, history: body.history, view: body.view } : {};
     const config = useOpenRouter ? providerEnv : nvidiaRequestConfig(fleet || memory.adapter ? {} : body, providerEnv);
+    const selectedSource = useOpenRouter ? "OPENROUTER" : (nvidiaStatus(config).provider === "Ollama (local)" ? "Ollama" : "NVIDIA");
+    const selectedModel = useOpenRouter
+      ? (typeof body.model === "string" ? body.model : routing.model)
+      : nvidiaStatus(config).model;
     if (!useOpenRouter) prepareNvidiaRequest(body.prompt, config, conversation);
     if(live){
       if(!registry||!session||typeof body.execution_id!=="string"||
@@ -265,72 +270,32 @@ export async function handleNvidiaRequest(request: IncomingMessage, response: Se
     }
     if(memory.adapter||body.remember)progress("context_completed","RUNNING",{source:"MEMORY",detail:memoryUnavailable?"Odczyt niedostępny — model może odpowiedzieć bez pamięci":"Kontekst sprawdzony"});
     if(signal?.aborted)throw new NvidiaError(409,"NVIDIA_CANCEL_UNCONFIRMED","Żądano anulowania przed wywołaniem dostawcy.");
-    // OpenRouter: direct provider call (no APR). Optional NVIDIA transport fallback.
-    if(useOpenRouter){
-      const executionId=liveId??"exec_"+randomUUID();
-      const orEnv={...providerEnv, OPENROUTER_MODEL: (typeof body.model==="string"?body.model:routing.model)};
-      const orModel=openrouterRequestConfig({},orEnv).model;
-      progress("model_started","RUNNING",{source:"OPENROUTER",model:orModel,detail:"Oczekiwanie na odpowiedź modelu OpenRouter"});
-      let answer:Awaited<ReturnType<typeof openrouterComplete>>;
-      try{
-        answer=await openrouterComplete(body.prompt,orEnv,providerFetch,{agent:body.agent,history:body.history},signal);
-      }catch(e){
-        const retryable=e instanceof OpenRouterError && (e.status===429||e.status===502||e.status===504);
-        if(retryable && routing.fallbackAvailable && routing.fallbackProvider==="nvidia"){
-          progress("provider_fallback","RUNNING",{source:"ROUTER",from:"openrouter",to:"nvidia",detail:"Fallback na NVIDIA po błędzie OpenRouter"});
-          const nvidiaConfig=nvidiaRequestConfig({},providerEnv);
-          prepareNvidiaRequest(body.prompt,nvidiaConfig,conversation);
-          progress("model_started","RUNNING",{source:"NVIDIA",model:nvidiaStatus(nvidiaConfig).model,detail:"Fallback: oczekiwanie na NVIDIA"});
-          const fb=await nvidiaComplete(body.prompt,nvidiaConfig,providerFetch,conversation,signal);
-          progress("model_completed","COMPLETED",{source:"NVIDIA",provider_response_id:fb.provider_response_id,
-            latency_ms:fb.latency_ms,request_sha256:fb.request_sha256,detail:"Odebrano odpowiedź fallback NVIDIA (bez pełnego APR)"});
-          const disclosure="Treść nie została niezależnie zweryfikowana. Fallback NVIDIA po OpenRouter bez pełnego łańcucha APR.";
-          if(liveId){
-            emit("audit",{schema:"osa.chat_audit.v1",execution_id:executionId,conversation_id:conversationId,execution_verdict:"PROVIDER_RESPONSE",final_output:fb.text,response_sha256:createHash("sha256").update(fb.text,"utf8").digest("hex"),content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null},supervisor:{decision:"RELEASED",content_verdict:"UNKNOWN",repair_count:0,attempts:[],reason_code:"PROVIDER_FALLBACK"},tool_calls:[],observations:[],memory_status:"UNAVAILABLE"});
-            emit("complete",{...fb,execution_verdict:"PROVIDER_RESPONSE"});
-            if(session)registry?.finish(session,liveId,"COMPLETED");
-            progress("completed","COMPLETED",{source:"API",detail:"Odpowiedź kompletna (fallback NVIDIA)"});
-          }
-          return send(200,{...fb,content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null}});
-        }
-        if(live)progress("model_completed","FAILED",{source:"OPENROUTER",code:e instanceof OpenRouterError?e.code:"OPENROUTER_FAILED"});
-        if(e instanceof OpenRouterError) throw new NvidiaError(e.status,e.code,e.message);
-        throw e;
-      }
-      progress("model_completed","COMPLETED",{source:"OPENROUTER",provider_response_id:answer.provider_response_id,
-        latency_ms:answer.latency_ms,request_sha256:answer.request_sha256,detail:"Odebrano odpowiedź z OpenRouter"});
-      const disclosure="Treść nie została niezależnie zweryfikowana. OpenRouter bez APR.";
-      if(liveId){
-        emit("audit",{schema:"osa.chat_audit.v1",execution_id:executionId,conversation_id:conversationId,execution_verdict:"PROVIDER_RESPONSE",final_output:answer.text,response_sha256:createHash("sha256").update(answer.text,"utf8").digest("hex"),content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null},supervisor:{decision:"RELEASED",content_verdict:"UNKNOWN",repair_count:0,attempts:[],reason_code:"PROVIDER_DIRECT"},tool_calls:[],observations:[],memory_status:"UNAVAILABLE"});
-        emit("complete",{...answer,execution_verdict:"PROVIDER_RESPONSE",content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null}});
-        if(session)registry?.finish(session,liveId,"COMPLETED");
-        progress("completed","COMPLETED",{source:"API",detail:"Odpowiedź kompletna (OpenRouter)"});
-      }
-      return send(200,{...answer,content_assurance:{verdict:"UNKNOWN",disclosure_pl:disclosure},memory_assurance:{state:"NO_CONTEXT",context_sha256:null,evidence_receipt_sha256:null}});
-    }
     // Every chat entrypoint goes through the same pinned Brain -> MissionKernel
-    // -> OsaRuntime -> APR chain used by canonical missions.
+    // -> OsaRuntime -> APR chain used by canonical missions. The selected
+    // provider is chosen by routing and executed through the model gateway.
     if(!session)throw new NvidiaError(403,"COGNITIVE_SESSION_REQUIRED","Wymagana jest uwierzytelniona sesja.");
     const executionId=liveId??"exec_"+randomUUID();
     const projectId=memory.adapter
       ? memory.scope(session,"chat_"+(typeof body.conversation_id==="string"?body.conversation_id:randomUUID())).project_id
       : "project_chat_delivery";
-    let observed:Awaited<ReturnType<typeof nvidiaComplete>>|undefined;
+    let observed:ChatGatewayAnswer|undefined;
     progress("cognitive_planning_started","RUNNING",{source:"BRAIN",detail:"Planowanie misji i kontrola uprawnień"});
-    let cognitive:{answer:Awaited<ReturnType<typeof nvidiaComplete>>;supervisor:SupervisorRelease;run:RunResult;record:MissionRecord};
+    let cognitive:{answer:ChatGatewayAnswer;supervisor:SupervisorRelease;run:RunResult;record:MissionRecord};
     try {
       cognitive=await runCognitiveChat({
         kernel:missionKernel,session,projectId,prompt:body.prompt as string,executionId,
         onPlanned:()=>{
           progress("cognitive_plan_accepted","RUNNING",{source:"BRAIN",detail:"Zaakceptowano plan powiązany z misją"});
-          progress("model_started","RUNNING",{source:"NVIDIA",model:nvidiaStatus(config).model,detail:"Oczekiwanie na odpowiedź modelu"});
+          progress("model_started","RUNNING",{source:selectedSource,model:selectedModel,detail:"Oczekiwanie na odpowiedź modelu"});
         },
-        complete:(repair)=>nvidiaComplete(body.prompt,config,providerFetch,
-          {...conversation,...(context?{memory:context}:{}),...(repair?{repair}:{})},signal),
+        complete:(repair)=>completeSelectedChat({
+          routing,prompt:body.prompt as string,model:body.model,env:config,fetcher:providerFetch,
+          context:{...conversation,...(context?{memory:context}:{}),...(repair?{repair}:{})},signal,
+        }),
         onAnswer:a=>{
           observed=a;
-          progress("model_completed","RUNNING",{source:"NVIDIA",provider_response_id:a.provider_response_id,
-            latency_ms:a.latency_ms,request_sha256:a.request_sha256,detail:"Odebrano odpowiedź roboczą NVIDIA"});
+          progress("model_completed","RUNNING",{source:a.provider,provider_response_id:a.provider_response_id,
+            latency_ms:a.latency_ms,request_sha256:a.request_sha256,detail:"Odebrano odpowiedź roboczą "+a.provider});
         },
         onSupervisor:(review,attempt)=>progress("supervisor_checked","RUNNING",{
           source:"SUPERVISOR",attempt,verdict:review.verdict,
@@ -440,9 +405,10 @@ export async function handleNvidiaRequest(request: IncomingMessage, response: Se
     const cancelled=Boolean(liveId&&session&&registry?.requested(session,liveId));
     if(liveId&&session)registry?.finish(session,liveId,cancelled?"CANCEL_UNCONFIRMED":"FAILED");
     if(liveId)progress(cancelled?"cancel_unconfirmed":"failed",cancelled?"CANCEL_UNCONFIRMED":"FAILED",{
-      source:"API",code:error instanceof NvidiaError||error instanceof MemoryAccessError?error.code:"NVIDIA_EXECUTION_FAILED",
+      source:"API",code:error instanceof NvidiaError||error instanceof OpenRouterError||error instanceof MemoryAccessError?error.code:"NVIDIA_EXECUTION_FAILED",
       detail:cancelled?"Próba anulowania wysłana; nie potwierdzono zatrzymania dostawcy.":"Wykonanie nie zakończyło się potwierdzoną odpowiedzią"});
     if (error instanceof LiveControlError)return send(error.status,{error:error.code,code:error.code});
+    if (error instanceof OpenRouterError) return send(error.status, { error: error.message + (remembered ? " Zapis Twojej wiadomości w pamięci został potwierdzony." : ""), code: error.code, ...(error.review ? {review:error.review}:{}), ...(remembered ? { memory_write: remembered } : {}) });
     if (error instanceof NvidiaError) return send(error.status, { error: error.message + (remembered ? " Zapis Twojej wiadomości w pamięci został potwierdzony." : ""), code: error.code, ...(error.review ? {review:error.review}:{}), ...(remembered ? { memory_write: remembered } : {}) });
     if (error instanceof MemoryAccessError) return send(error.status, { error: error.message, code: error.code, ...(remembered ? { memory_write: remembered } : {}) });
     if (memory.adapter) return send(502, { error: remembered

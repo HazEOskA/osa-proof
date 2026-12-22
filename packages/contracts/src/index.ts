@@ -1,5 +1,6 @@
 export * from "./mission-kernel";
 export * from "./brain";
+export * from "./code";
 export type RunVerdict = "VERIFIED" | "FAILED" | "INCOMPLETE";
 
 export type EdgeKind = "handoff";
