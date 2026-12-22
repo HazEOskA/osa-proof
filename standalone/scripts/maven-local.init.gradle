@@ -1,0 +1,49 @@
+// Redirect all repositories to a local Maven repository (file:// or
+// http://127.0.0.1 proxy) for sandboxes where Java egress is blocked.
+// Usage: OSA_MAVEN_PROXY=file:///path/to/maven-local \
+//   gradle -I scripts/maven-local.init.gradle --offline assembleDebug
+def proxyUrl = System.getenv("OSA_MAVEN_PROXY") ?: "http://127.0.0.1:18080"
+
+def useLocal = { repos ->
+    repos.clear()
+    repos.maven {
+        url proxyUrl
+        allowInsecureProtocol = true
+    }
+}
+
+gradle.beforeProject { project ->
+    useLocal(project.buildscript.repositories)
+    useLocal(project.repositories)
+    // build.gradle files re-add google()/mavenCentral() during
+    // evaluation; clear again afterwards so offline resolution only
+    // consults the local repository.
+    project.afterEvaluate {
+        useLocal(project.buildscript.repositories)
+        useLocal(project.repositories)
+    }
+}
+
+gradle.projectsLoaded {
+    gradle.rootProject {
+        allprojects {
+            plugins.withId("com.android.library") {
+                android.buildToolsVersion = "35.0.0"
+            }
+            plugins.withId("com.android.application") {
+                android.buildToolsVersion = "35.0.0"
+            }
+        }
+    }
+}
+
+// Constrained sandbox: compile Java in-process, no worker daemon fork.
+gradle.projectsLoaded {
+    gradle.rootProject {
+        allprojects {
+            tasks.withType(JavaCompile).configureEach {
+                options.fork = false
+            }
+        }
+    }
+}
