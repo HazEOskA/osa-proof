@@ -1,0 +1,290 @@
+{
+  "generated": "2026-12-22",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "size": 1068,
+      "sha256": "91dcc9f60559d38057b72738fa0e666e8a43f96b522bc50c21065813b32fd194"
+    },
+    {
+      "path": "DATA-PLAN.md",
+      "size": 54874,
+      "sha256": "f5f212d94b566e04bf7caa3867422779e2ef37e6caa43d375c9f330f1c28ce3a"
+    },
+    {
+      "path": "bun.lock",
+      "size": 19793,
+      "sha256": "c8e5b2775228804a6324f6e056afb1860e67798926ebefd28752524b2e1b7696"
+    },
+    {
+      "path": "bunfig.toml",
+      "size": 497,
+      "sha256": "77c99038fe2cbbdb274e3b324fc20cd0a02a3d3c1db2674d8703e0d2c8b7145e"
+    },
+    {
+      "path": "client/build.mjs",
+      "size": 361,
+      "sha256": "e828666e5d505cbc481c7ddddd0d16000832fc26faf4177f3e312db2fdf1c4cc"
+    },
+    {
+      "path": "client/index.html",
+      "size": 592,
+      "sha256": "f9d80a9bbec7270a43df715ea246513a9f90e2bf696fdeb47baf5a63cfe6d86e"
+    },
+    {
+      "path": "client/src/AgentSettings.tsx",
+      "size": 18779,
+      "sha256": "f904587149e080627ed5f0fb52cd16797358e96a67b53a5df46521cab1d03865"
+    },
+    {
+      "path": "client/src/App.tsx",
+      "size": 120452,
+      "sha256": "42d8f6ac4e621410f84bfb734917896d27430f1982cb775865a9d7b01cb0094f"
+    },
+    {
+      "path": "client/src/Chat.tsx",
+      "size": 56715,
+      "sha256": "bebb1808c3c60e384c4acf2e78c0508d3cdac1f6a868c67ebcf939b9e19decfb"
+    },
+    {
+      "path": "client/src/ChatSettings.tsx",
+      "size": 11735,
+      "sha256": "b32ac398ffb88e2089909f89c831072c99f1e3baf34a28f04627d6e7742e6568"
+    },
+    {
+      "path": "client/src/CliAgent.tsx",
+      "size": 78456,
+      "sha256": "eb2527a908eccfd60239dd9fcbc1790003b3c8ce7b5d392b10590a3f0b5e372b"
+    },
+    {
+      "path": "client/src/Code.tsx",
+      "size": 72445,
+      "sha256": "7864090554974895dd4e4d169385d217fd888d99a615aaaec333d40d0c203292"
+    },
+    {
+      "path": "client/src/ContractRegistry.tsx",
+      "size": 23850,
+      "sha256": "1fa3c05e61365996d7867a1123dc06816f1f6a329d2e3d8282fb85dc714e1569"
+    },
+    {
+      "path": "client/src/Integrations.tsx",
+      "size": 39137,
+      "sha256": "3d018b9ff2936d4c33d2df801db488c2715604931caa946775fd1c091bd979ad"
+    },
+    {
+      "path": "client/src/LookFeel.tsx",
+      "size": 16820,
+      "sha256": "9aa71782a6dbe4131af7bf2f39dba58b23ab5a7604ddd01bae4022ed48eae5f7"
+    },
+    {
+      "path": "client/src/Mascot.tsx",
+      "size": 15745,
+      "sha256": "9cf1462efad46d7c3d485777275ce2499cabf1d9657864cf876f83f72dfd27a6"
+    },
+    {
+      "path": "client/src/MascotStudio.tsx",
+      "size": 26867,
+      "sha256": "cd40009c365dfb34c47e54786389352bce41f841dc0aeff791a5cfd4b63cd8f4"
+    },
+    {
+      "path": "client/src/ProConsole.tsx",
+      "size": 94734,
+      "sha256": "a6e28aab77937ff795b341c4e2d6cb8718cc0826eb51659dcc62f08dc3adb492"
+    },
+    {
+      "path": "client/src/TermuxPanel.tsx",
+      "size": 25646,
+      "sha256": "e762b009c3b4a3c2124738319d50606199e635bd8408fcb9afc9fa0da07ea82a"
+    },
+    {
+      "path": "client/src/Unlock.tsx",
+      "size": 95670,
+      "sha256": "bf5d32a88b714d4ba104fc83e1241272e1ccbaae6d598e8684812355b3b31783"
+    },
+    {
+      "path": "client/src/api.ts",
+      "size": 935,
+      "sha256": "b37eff4d0ae161ae983d7fe49eab48f352dd64b832deb93d6298d7e689885f69"
+    },
+    {
+      "path": "client/src/assets/cli-avatar.webp",
+      "size": 4794,
+      "sha256": "b2af6fac21e571f0fdd5e60bf0991ce2a909b0330053977ccec1884ae1140a9f"
+    },
+    {
+      "path": "client/src/assets/cli-ghost-artwork.webp",
+      "size": 110232,
+      "sha256": "7099fb31a6adf25a927a690fb19a520eb1ac0482f7ae3e96340468a0bae9e029"
+    },
+    {
+      "path": "client/src/assets/hooded-bg.webp",
+      "size": 351012,
+      "sha256": "4de89ddfda53bf1e9292ed780566eaaf01c7bb9869f115cd6a5cb16a9a127df0"
+    },
+    {
+      "path": "client/src/assets/mascot-analyzing.webp",
+      "size": 55368,
+      "sha256": "7a607dcbd2d2622e8b6adf71af7bc9baa23d146447f764ab20490150be85e538"
+    },
+    {
+      "path": "client/src/assets/mascot-idle.jpg",
+      "size": 45355,
+      "sha256": "fed12162674d2315690ddebd2f51139a16b0623b31445a2d01fe2bd0a1c4001b"
+    },
+    {
+      "path": "client/src/assets/mascot-planning.webp",
+      "size": 48670,
+      "sha256": "fc9804b5cd47122f9d4f859b151a1dbf410acc0e57996a9d2d65c53bc70b14d3"
+    },
+    {
+      "path": "client/src/assets/mascot-searching.webp",
+      "size": 137294,
+      "sha256": "fc51e9d8dee47198fa44114abf96703a95b4c8e0ecff41b3408b2845b55decb2"
+    },
+    {
+      "path": "client/src/assets/mascot-thinking.webp",
+      "size": 35840,
+      "sha256": "6d028c05e201a1f0afbc359dcb06662ade1560c3ed913a74d09c53ccd1abd2f3"
+    },
+    {
+      "path": "client/src/assets/mascot-verifying.webp",
+      "size": 57976,
+      "sha256": "9ee5729d7fe8961b85be6cdd8351f6ca34913d42af561d73a34def06ca451830"
+    },
+    {
+      "path": "client/src/assets/mascot-working.webp",
+      "size": 128726,
+      "sha256": "f84aa42553d7722cb854deb87d60e7460018750c6b1c5c90f7aaac168c6de1da"
+    },
+    {
+      "path": "client/src/assets/osatech-artwork.webp",
+      "size": 125580,
+      "sha256": "20055ad45a785ff738e1b4f916b0948766658f44b55bd0ad25827d8e3a2f5c9b"
+    },
+    {
+      "path": "client/src/globals.d.ts",
+      "size": 73,
+      "sha256": "ebf0062758f9119c23e9e8fe519ed53bb076893e79e572ac45de2ccf11e4e0a3"
+    },
+    {
+      "path": "client/src/main.tsx",
+      "size": 1151,
+      "sha256": "300d8cb852036ce595743f0941fe91a34f16714730d40718ff6712e6d9253b2a"
+    },
+    {
+      "path": "client/src/n8.ts",
+      "size": 2293,
+      "sha256": "e38055eb963baae2f155f13b848fb9028eeadcac40f317d6ff67111f6434111f"
+    },
+    {
+      "path": "client/src/theme.css",
+      "size": 10290,
+      "sha256": "646ec0bcb121197b6035a58987d4927e6fe48582e7b73d6d2953de41b19dfdac"
+    },
+    {
+      "path": "client/tsconfig.json",
+      "size": 430,
+      "sha256": "d9cc6609a832013b9cdb0d81c0c997a426e20b94c93fee3fa1472916bb42c971"
+    },
+    {
+      "path": "drizzle/0001_initial.sql",
+      "size": 265,
+      "sha256": "9d0ce3a4104592ad945fa542a9a987544fd27f214e2214f15af1b9d1c38ea8f4"
+    },
+    {
+      "path": "drizzle/0002_osa_proof_receipts.sql",
+      "size": 779,
+      "sha256": "8aebb3d8e9225bc1087f7caebf567cbc9fe63a28784c7f3105e670c520b12382"
+    },
+    {
+      "path": "drizzle/0003_chat_conversations_messages.sql",
+      "size": 425,
+      "sha256": "c7bd9b2df734de5344b0675cf04d3b5bd255a6e7281859bc91563b054e4ae21b"
+    },
+    {
+      "path": "drizzle/0004_anchor_tx_on_receipts.sql",
+      "size": 126,
+      "sha256": "8acf71c66468719f9676721e2f5dc1867f8f6b7282021d886482a0dd09ef5f95"
+    },
+    {
+      "path": "drizzle/0005_fleet_mcp_plugins.sql",
+      "size": 1588,
+      "sha256": "9b3de56c210706de61fd10d7870b5f42624d8b97697827e05e9db06759c5befb"
+    },
+    {
+      "path": "drizzle/0006_notifications_inbox_and_deliveries.sql",
+      "size": 567,
+      "sha256": "65c0b30bcc73b62a092eb935254eb044ac3f8a6b56a251560b6c89232301a9a6"
+    },
+    {
+      "path": "drizzle/0007_code_tasks_queue.sql",
+      "size": 239,
+      "sha256": "8cefc8b0a0398ba423fa35d8e5b2562cfe8b5dd5fab225cd4a407b543f6a3fe9"
+    },
+    {
+      "path": "drizzle/0008_code_tasks_harness.sql",
+      "size": 68,
+      "sha256": "79280289c4bfbade3cd19eb2f3cee941e5ccf1aa83c0f637b9894e4dccf2878a"
+    },
+    {
+      "path": "drizzle/0009_mascots_gallery.sql",
+      "size": 235,
+      "sha256": "dcccbb70e7940ca057a8c8ab0c17a581d54c352dfc1683ba00abc91e7b6d7150"
+    },
+    {
+      "path": "drizzle/meta/_journal.json",
+      "size": 1388,
+      "sha256": "de03f27e517962c736352028e33194d8bc68ac0333924d95e548a035a21841e5"
+    },
+    {
+      "path": "icon.webp",
+      "size": 21762,
+      "sha256": "acc73c986c7d87399e78e9dac3337a3d96d4a098c3c869ce97f9944145d1d76c"
+    },
+    {
+      "path": "package.json",
+      "size": 1147,
+      "sha256": "1cf13049e69f8b38ef590e8665bfb0d4f69c125f6010ebcf48f618a6da794967"
+    },
+    {
+      "path": "server/.generated/privileged.contract.ts",
+      "size": 1523,
+      "sha256": "cc955189a75e5dfcd5acc7cf6d09a42364713a3edb8889dd2899411235dc3598"
+    },
+    {
+      "path": "server/src/actions.ts",
+      "size": 289578,
+      "sha256": "a37da5ae461c29e84b77bc695e2b2cb80be62ad88d48e88d65ef98fb044a34f1"
+    },
+    {
+      "path": "server/src/contractRegistrySeed.ts",
+      "size": 13479,
+      "sha256": "ed7c751532132d841b29b15661d8c36da387c6c72dd342a1722664eb6bad4bc7"
+    },
+    {
+      "path": "server/src/privileged.ts",
+      "size": 17850,
+      "sha256": "7f794537b290a668089b6f788ccf0fce09a0d253b2933b53686a2bb740aaef6f"
+    },
+    {
+      "path": "server/src/schema.ts",
+      "size": 8739,
+      "sha256": "1bab1c35358395b2ebea82fe68798bc2467474263b602ea6e990f6859783e171"
+    },
+    {
+      "path": "server/tsconfig.json",
+      "size": 343,
+      "sha256": "5698f6c130a85287640ab69e8ea859d49aba21266333a68494afc52e92c335a5"
+    },
+    {
+      "path": "space.json",
+      "size": 10776,
+      "sha256": "c4b49a69d5fdd1e83ccd9cb3cb33743afe4f7074f87c5e335180da40a08281ea"
+    },
+    {
+      "path": "tsconfig.base.json",
+      "size": 635,
+      "sha256": "1000b5fb48cee172a53a1ad37c821330b3f48b227f4fc580070b393e1d80ba1f"
+    }
+  ]
+}
