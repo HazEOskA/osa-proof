@@ -1,0 +1,209 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { SessionRecord } from "../packages/contracts/src";
+import { LiveExecutionRegistry } from "../apps/api/src/live-execution";
+import { handleNvidiaRequest } from "../apps/api/src/nvidia";
+import { MemoryService } from "../apps/api/src/memory";
+import { runCognitiveChat } from "../apps/api/src/chat-cognitive";
+import { MissionKernel } from "../packages/runtime/src";
+import { SAMPLE_MISSIONS } from "../packages/demo-team/src/templates/sample-missions";
+import { AGENT_TEMPLATES } from "../packages/demo-team/src/templates/agent-templates";
+import { OpenRouterError } from "../apps/api/src/openrouter";
+import {
+  LIVE_CONVERSATION_ID,
+  mergeSeededHistory,
+  repairLiveConversationId,
+  repairLiveConversationIds,
+  seedFleetChatSessions,
+  SEEDED_MISSION_COUNT,
+} from "../dashboard-src/src/lib/chat-session-loader";
+
+const session = (subject: string): SessionRecord => ({
+  identity: { identity_id: subject, organization_id: "org_test", verified: true } as SessionRecord["identity"],
+  session_id: "ses_" + subject, token: "", created_at: new Date().toISOString(),
+  expires_at: new Date(Date.now() + 600000).toISOString(),
+} as SessionRecord);
+
+test("session loader seeds at least 3 SAMPLE_MISSIONS into chat history", () => {
+  assert.ok(SAMPLE_MISSIONS.length >= 3);
+  assert.ok(AGENT_TEMPLATES.length >= 9);
+  const seeds = seedFleetChatSessions("2026-12-22T00:00:00.000Z");
+  assert.equal(seeds.length, SEEDED_MISSION_COUNT);
+  assert.deepEqual(seeds.map((s) => s.title), SAMPLE_MISSIONS.slice(0, 3).map((m) => m.title));
+  assert.equal(new Set(seeds.map((s) => s.id)).size, seeds.length);
+  for (const seed of seeds) assert.match(seed.id, LIVE_CONVERSATION_ID);
+  const legacy = repairLiveConversationIds([{ id: "seed-m01-traversal-real", title: "legacy" }]);
+  assert.match(legacy[0].id, LIVE_CONVERSATION_ID);
+  assert.equal(repairLiveConversationId("seed-m01-traversal-real"), legacy[0].id);
+  const existing = { ...seeds[0], id: "11111111-1111-4111-8111-111111111111", title: "Istniejąca" };
+  const merged = mergeSeededHistory([existing], seeds);
+  assert.equal(merged[0].id, seeds[0].id);
+  assert.equal(merged.at(-1)?.id, existing.id);
+});
+
+test("JeversonChat wires templates, seeded missions and OpenRouter ready label", () => {
+  const source = readFileSync(join(process.cwd(), "dashboard-src/src/views/JeversonChat.tsx"), "utf8");
+  const loader = readFileSync(join(process.cwd(), "dashboard-src/src/lib/chat-session-loader.ts"), "utf8");
+  assert.match(loader, /AGENT_TEMPLATES/);
+  assert.match(loader, /SAMPLE_MISSIONS/);
+  assert.match(source, /osa-template-picker/);
+  assert.match(source, /OpenRouter · gotowy/);
+  assert.match(source, /repairLiveConversationIds/);
+  assert.doesNotMatch(source, /current\.model==="openrouter"&&!modelsStatus\?\.openrouter\?\.configured/);
+  const progress = readFileSync(join(process.cwd(), "dashboard-src/src/views/UnifiedLiveProgress.tsx"), "utf8");
+  assert.match(progress, /event\.source\|\|"Model"/);
+});
+
+test("models status reports OpenRouter when OPENROUTER_API_KEY is set", async () => {
+  const identity = session("status");
+  const env = { OPENROUTER_API_KEY: "sk-or-test-key", OPENROUTER_MODEL: "anthropic/claude-3.5-sonnet" };
+  const server = createServer((req, res) => handleNvidiaRequest(req, res, "/nvidia/models/status", new MemoryService(), identity, undefined, fetch, env));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("NO_PORT");
+    const response = await fetch("http://127.0.0.1:" + address.port + "/nvidia/models/status");
+    assert.equal(response.status, 200);
+    const body = await response.json() as { openrouter: { configured: boolean; provider: string | null; model: string | null }; available: boolean; default: string | null };
+    assert.equal(body.openrouter.configured, true);
+    assert.equal(body.openrouter.provider, "OPENROUTER");
+    assert.equal(body.openrouter.model, "anthropic/claude-3.5-sonnet");
+    assert.equal(body.available, true);
+    assert.equal(body.default, "openrouter");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("cognitive chat rethrows the original OpenRouter provider error", async () => {
+  await assert.rejects(runCognitiveChat({
+    kernel: new MissionKernel(),
+    session: session("provider-error"),
+    projectId: "project_chat_delivery",
+    prompt: "Kim jesteś?",
+    executionId: "exec_" + randomUUID(),
+    complete: async () => {
+      throw new OpenRouterError(502, "OPENROUTER_REJECTED", "openrouter request failed: fetch failed");
+    },
+  }), (error: unknown) => error instanceof OpenRouterError && error.code === "OPENROUTER_REJECTED");
+});
+
+test("cognitive evidence records the actual provider and model", async () => {
+  const { run } = await runCognitiveChat({
+    kernel: new MissionKernel(),
+    session: session("evidence"),
+    projectId: "project_chat_delivery",
+    prompt: "Kim jesteś?",
+    executionId: "exec_" + randomUUID(),
+    complete: async () => ({
+      text: "Jestem asystentem OSA.",
+      model: "anthropic/claude-3.5-sonnet",
+      provider: "OPENROUTER",
+      provider_model: "anthropic/claude-3.5-sonnet",
+      provider_response_id: "or-1",
+      request_sha256: "a".repeat(64),
+    }),
+  });
+  const evidence = run.evidence.find((item) => item.kind === "chat_provider_response");
+  assert.ok(evidence);
+  assert.equal(evidence.data.provider, "OPENROUTER");
+  assert.equal(evidence.data.model, "anthropic/claude-3.5-sonnet");
+});
+
+test("fleet-live OpenRouter goes through the gateway and cognitive APR", async () => {
+  const identity = session("or-live");
+  const registry = new LiveExecutionRegistry();
+  const conversation = randomUUID();
+  const execution = "exec_" + randomUUID();
+  const env = { OPENROUTER_API_KEY: "sk-or-live-key", OPENROUTER_MODEL: "anthropic/claude-3.5-sonnet" };
+  let calls = 0;
+  const provider = (async (url: unknown, init?: RequestInit) => {
+    calls++;
+    assert.equal(String(url), "https://openrouter.ai/api/v1/chat/completions");
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.model, "anthropic/claude-3.5-sonnet");
+    assert.match(String(body.messages[0].content), /po polsku/);
+    return Response.json({
+      id: "or-live-response",
+      model: "anthropic/claude-3.5-sonnet",
+      choices: [{ message: { content: "OpenRouter odpowiedział przez bramkę." }, finish_reason: "stop" }],
+    });
+  }) as typeof fetch;
+  const server = createServer((req, res) => handleNvidiaRequest(req, res, "/nvidia/fleet-live", new MemoryService(), identity, registry, provider, env));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("NO_PORT");
+    const response = await fetch("http://127.0.0.1:" + address.port + "/nvidia/fleet-live", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Przedstaw się krótko.",
+        agent: "jeverson",
+        history: [],
+        conversation_id: conversation,
+        execution_id: execution,
+        remember: false,
+        provider: "openrouter",
+      }),
+    });
+    assert.equal(response.status, 200);
+    const stream = await response.text();
+    assert.equal(calls, 1);
+    assert.match(stream, /OpenRouter odpowiedział przez bramkę/);
+    assert.match(stream, /"source":"OPENROUTER"/);
+    const rawAudit = stream.split("\n\n").find((block) => block.startsWith("event: audit\n"));
+    assert.ok(rawAudit, "APR audit SSE frame must be present for OpenRouter");
+    const payload = rawAudit.split("\n").find((line) => line.startsWith("data: "));
+    assert.ok(payload);
+    const audit = JSON.parse(payload.slice(6));
+    assert.equal(audit.execution_verdict, "VERIFIED");
+    const evidence = (audit.evidence as Array<{ kind: string; data: { provider?: string; model?: string } }>).find((item) => item.kind === "chat_provider_response");
+    assert.equal(evidence?.data.provider, "OPENROUTER");
+    assert.equal(evidence?.data.model, "anthropic/claude-3.5-sonnet");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("fleet-live accepts a seeded mission conversation id and reports OpenRouter errors", async () => {
+  const identity = session("or-seed");
+  const registry = new LiveExecutionRegistry();
+  const conversation = seedFleetChatSessions("2026-12-22T00:00:00.000Z")[0].id;
+  const execution = "exec_" + randomUUID();
+  const env = { OPENROUTER_API_KEY: "sk-or-live-key", OPENROUTER_MODEL: "anthropic/claude-3.5-sonnet" };
+  const provider = (async () => {
+    throw new Error("openrouter unreachable");
+  }) as typeof fetch;
+  const server = createServer((req, res) => handleNvidiaRequest(req, res, "/nvidia/fleet-live", new MemoryService(), identity, registry, provider, env));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("NO_PORT");
+    const response = await fetch("http://127.0.0.1:" + address.port + "/nvidia/fleet-live", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Przedstaw się krótko.",
+        agent: "research",
+        history: [],
+        conversation_id: conversation,
+        execution_id: execution,
+        remember: false,
+        provider: "openrouter",
+      }),
+    });
+    const stream = await response.text();
+    assert.doesNotMatch(stream, /LIVE_CONVERSATION_ID_INVALID/);
+    assert.match(stream, /"source":"OPENROUTER"/);
+    assert.match(stream, /OPENROUTER_REJECTED/);
+    assert.doesNotMatch(stream, /NVIDIA_INTERNAL_ERROR/);
+    assert.doesNotMatch(stream, /Błąd mostu NVIDIA/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

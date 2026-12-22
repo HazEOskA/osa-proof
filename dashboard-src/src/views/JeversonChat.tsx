@@ -8,6 +8,7 @@ import { appendLiveEvent, clientTraceEvent, newLiveTrace, streamLiveChat, downlo
 import type { RegistryReadback } from "../lib/live-execution";
 import { streamDelivery, verifyDelivery, type DeliveryBundle } from "../lib/chat-delivery";
 import { loadChatHistory, saveChatHistory } from "../lib/chat-history";
+import { SAMPLE_MISSIONS, markFleetChatHistorySeeded, mergeSeededHistory, repairLiveConversationId, repairLiveConversationIds, seedFleetChatSessions, shouldSeedFleetChatHistory, templatesForChat } from "../lib/chat-session-loader";
 import { canon, sha256, verifyRun } from "../lib/verify";
 import { statusText } from "../ui/primitives";
 import { ThemeSwitch } from "../ui/Themes";
@@ -163,9 +164,15 @@ export default function JeversonChat() {
       if(!mounted)return;
       const valid=stored.filter(s=>s&&typeof s.id==="string"&&typeof s.title==="string"&&Array.isArray(s.messages)&&
         AGENTS.some(a=>a.id===s.agent)&&["auto","nvidia","openrouter"].includes(s.model)).slice(0,50);
-      const saved=valid.length?valid:[empty()];
-      setSessions(saved);
-      setActiveId(activeId&&saved.some(s=>s.id===activeId)?activeId:saved[0].id);
+      const saved=repairLiveConversationIds(valid.length?valid:[empty()]);
+      let loaded=saved;
+      if(shouldSeedFleetChatHistory(typeof localStorage==="undefined"?null:localStorage)){
+        loaded=mergeSeededHistory(saved,seedFleetChatSessions() as Session[]);
+        markFleetChatHistorySeeded(typeof localStorage==="undefined"?null:localStorage);
+      }
+      const selected=activeId?repairLiveConversationId(activeId):null;
+      setSessions(loaded);
+      setActiveId(selected&&loaded.some(s=>s.id===selected)?selected:loaded[0].id);
       setHistoryState(source==="fallback"?"FALLBACK":"SAVED");
       setStorageProblem(source==="fallback");
       setCacheReady(true);
@@ -478,10 +485,6 @@ export default function JeversonChat() {
       return;
     }
     if(command(text)&&remember){rejectPrompt("Zapis wiadomości dotyczy rozmowy. Wyłącz tę opcję przed wykonaniem narzędzia.");return;}
-    if(!command(text)&&current.model==="openrouter"&&!modelsStatus?.openrouter?.configured){
-      rejectPrompt("OPENROUTER NIEDOSTĘPNY · Brak klucza OpenRouter na serwerze. Wybierz Automatycznie lub NVIDIA.");
-      return;
-    }
     if(!command(text)&&!modelsStatus){
       rejectPrompt("Nie udało się sprawdzić dostępności modelu. Odśwież stan i spróbuj ponownie.");return;
     }
@@ -597,6 +600,11 @@ export default function JeversonChat() {
       {agentOpen&&<div data-testid="osa-agent-picker" className="absolute inset-x-2 top-[60px] z-20 max-h-[min(75dvh,530px)] overflow-y-auto rounded-xl border border-line2 bg-panel p-3 shadow-2xl sm:left-auto sm:right-3 sm:w-[350px] md:top-[90px]">
         <div className="mb-2 flex items-center justify-between text-xs"><strong>Wybór agenta</strong><button onClick={()=>setAgentOpen(false)} aria-label="Zamknij wybór">✕</button></div>
         {AGENTS.map(a=><button key={a.id} onClick={()=>selectAgent(a.id)} aria-pressed={a.id===current.agent} className={(a.id===current.agent?"bg-cyan/10":"hover:bg-white/5")+" mb-1 w-full rounded-lg p-3 text-left"}><span className="flex items-center justify-between text-xs"><strong>{a.icon} {a.name}</strong><span className="text-[9px] text-dim">{a.state}</span></span><span className="mt-1 block text-[11px] text-dim">{a.purpose}</span></button>)}
+        <div data-testid="osa-template-picker" className="mt-3 border-t border-line pt-3">
+          <div className="mb-2 text-[10px] uppercase tracking-wider text-dim">Szablony agentów · opcjonalnie</div>
+          <p className="mb-2 text-[10px] text-dim">{SAMPLE_MISSIONS.length} przykładowych misji w katalogu. Szablon wstawia podpowiedź celu; nic nie uruchamia bez Twojej decyzji.</p>
+          {templatesForChat().map(template=><button key={template.template_id} type="button" data-testid="osa-agent-template" onClick={()=>{setDraft(template.objective_hint);setAgentOpen(false);}} className="mb-1 w-full rounded-lg p-2 text-left hover:bg-white/5"><span className="flex items-center justify-between text-xs"><strong>{template.role}</strong><span className="text-[9px] text-dim">{template.template_id}</span></span><span className="mt-1 block text-[11px] text-dim">{template.objective_hint}</span></button>)}
+        </div>
         <p className="mt-2 text-[10px] text-warn">Widoczność agenta nie oznacza uruchomionego runtime. Mutacje wymagają Approval Gate.</p>
       </div>}
       <div className={(mobileOptions?"flex":"hidden md:flex")+" osa-chat-agents shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2"}>
@@ -636,7 +644,7 @@ export default function JeversonChat() {
         <div className={"osa-compose-settings "+(mobileOptions?"is-open":"")}><div className="osa-compose-modes mb-2 flex flex-wrap items-center gap-2 text-xs"><button type="button" aria-pressed={!artifactMode} disabled={busy} onClick={()=>setArtifactMode(false)} className="rounded border border-line px-3 py-2">Rozmowa</button><button type="button" aria-pressed={artifactMode} disabled={busy} onClick={()=>setArtifactMode(true)} className="rounded border border-cyan/40 px-3 py-2 text-cyan">Utwórz artefakt</button>{artifactMode&&<label>Format <select aria-label="Format artefaktu" disabled={busy} value={artifactKind} onChange={e=>setArtifactKind(e.target.value)} className="rounded border border-line bg-panel p-1"><option value="webapp">Aplikacja HTML</option><option value="document">Dokument Markdown</option></select></label>}{artifactMode&&sandboxConfigured&&<label>Wykonanie <select data-testid="osa-artifact-target" aria-label="Wykonanie artefaktu" disabled={busy} value={artifactTarget} onChange={e=>setArtifactTarget(e.target.value==="sandbox"?"sandbox":"artifact")} className="rounded border border-line bg-panel p-1"><option value="sandbox">Izolowany Docker: build i kontrola bajtów</option><option value="artifact">Tylko artefakt</option></select></label>}</div>
         {artifactMode&&<p className="osa-compose-hint mb-2 text-[10px] text-dim">Prompt → model → przebieg agentów → artefakt + bundle + evidence + replay. Bez automatycznego wdrożenia.</p>}
         <div className="osa-compose-memory mb-2 flex flex-wrap items-center gap-3 text-[11px] text-dim">{memoryState.error || <MemoryStatusLine status={memoryState.status}/>}<button type="button" className="underline" onClick={()=>{void memoryState.refresh();void api<ModelsStatus>("/nvidia/models/status").then(setModelsStatus).catch(()=>setModelsStatus(null));}}>Odśwież stan</button><label className="flex items-center gap-1"><input type="checkbox" checked={remember} disabled={memoryState.status?.state!=="AVAILABLE"||busy} onChange={e=>setRemember(e.target.checked)}/>Zapamiętaj moją wiadomość</label></div>
-        <div className="osa-chat-model-row flex flex-wrap items-center gap-2 border-t border-line pt-2"><label className="text-[10px] text-dim">Dostawca <select aria-label="Wybierz dostawcę modelu" value={current.model} onChange={e=>selectModel(e.target.value as ModelId)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg"><option value="auto">Automatycznie</option><option value="nvidia" disabled={!modelsStatus?.nvidia?.configured}>{modelsStatus?.nvidia?.configured?"NVIDIA":"NVIDIA · brak klucza"}</option><option value="openrouter" disabled={!modelsStatus?.openrouter?.configured}>{modelsStatus?.openrouter?.configured?"OpenRouter":"OpenRouter · brak klucza"}</option></select></label>{current.model==="openrouter"&&modelsStatus?.openrouter?.models?.length?<label className="text-[10px] text-dim">Model OR <select aria-label="Wybierz model OpenRouter" value={openRouterModel||modelsStatus.openrouter.model||modelsStatus.openrouter.models[0]} onChange={e=>setOpenRouterModel(e.target.value)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg">{modelsStatus.openrouter.models.map(m=><option key={m} value={m}>{m.includes("hermes")?"Hermes · "+m:m}</option>)}</select></label>:null}<button type="button" onClick={()=>void trace()} disabled={busy} className="rounded border border-line p-2 text-[10px] text-cyan disabled:opacity-50">ŚLEDZENIE OSA</button><span className="ml-auto hidden text-[10px] text-dim sm:inline">{current.model==="openrouter"?"PŁATNE WYWOŁANIA OPENROUTER":modelsStatus?.nvidia?.configured?"BEZ PŁATNYCH WYWOŁAŃ (NVIDIA)":"PŁATNE WYWOŁANIA OPENROUTER"}</span></div></div>
+        <div className="osa-chat-model-row flex flex-wrap items-center gap-2 border-t border-line pt-2"><label className="text-[10px] text-dim">Dostawca <select aria-label="Wybierz dostawcę modelu" value={current.model} onChange={e=>selectModel(e.target.value as ModelId)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg"><option value="auto">Automatycznie</option><option value="nvidia" disabled={!modelsStatus?.nvidia?.configured}>{modelsStatus?.nvidia?.configured?"NVIDIA":"NVIDIA · brak klucza"}</option><option value="openrouter" disabled={!modelsStatus?.openrouter?.configured}>{modelsStatus?.openrouter?.configured?"OpenRouter · gotowy":"OpenRouter · brak klucza"}</option></select></label>{current.model==="openrouter"&&modelsStatus?.openrouter?.models?.length?<label className="text-[10px] text-dim">Model OR <select aria-label="Wybierz model OpenRouter" value={openRouterModel||modelsStatus.openrouter.model||modelsStatus.openrouter.models[0]} onChange={e=>setOpenRouterModel(e.target.value)} className="rounded border border-line bg-panel p-1 text-[11px] text-fg">{modelsStatus.openrouter.models.map(m=><option key={m} value={m}>{m.includes("hermes")?"Hermes · "+m:m}</option>)}</select></label>:null}<button type="button" onClick={()=>void trace()} disabled={busy} className="rounded border border-line p-2 text-[10px] text-cyan disabled:opacity-50">ŚLEDZENIE OSA</button><span className="ml-auto hidden text-[10px] text-dim sm:inline">{current.model==="openrouter"?"PŁATNE WYWOŁANIA OPENROUTER":modelsStatus?.nvidia?.configured?"BEZ PŁATNYCH WYWOŁAŃ (NVIDIA)":"PŁATNE WYWOŁANIA OPENROUTER"}</span></div></div>
         {artifactMode&&<p className="osa-compose-active mb-2 text-xs text-cyan">Tryb: tworzenie artefaktu · {artifactKind==="webapp"?"Aplikacja HTML":"Dokument Markdown"}</p>}
         <textarea aria-label="Wiadomość do OSA" data-testid="osa-composer" placeholder={"Wiadomość do "+agent.name+"..."} rows={2} maxLength={20000} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={key} className="block max-h-[160px] min-h-[52px] w-full resize-y bg-transparent text-sm outline-none placeholder:text-dim"/>
         <div className="osa-compose-actions flex items-center gap-2 pt-2"><button type="button" aria-label="Opcje czatu" aria-expanded={mobileOptions} onClick={()=>setMobileOptions(!mobileOptions)} className="osa-options-button focus-ring inline-flex h-10 w-10 items-center justify-center rounded-full border border-line2 text-xl md:hidden">{mobileOptions?"×":"+"}</button><span className="text-xs text-dim md:hidden">{artifactMode?"Artefakt":"Wiadomość"}</span>{busy?<button type="button" onClick={()=>cancel()} className="ml-auto shrink-0 rounded-lg border border-line px-3 py-2 text-xs text-warn">Przerwij</button>:<button data-testid="osa-send" disabled={!draft.trim()||!cacheReady} className="ml-auto shrink-0 rounded-lg bg-cyan px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">Wyślij ↑</button>}</div>
