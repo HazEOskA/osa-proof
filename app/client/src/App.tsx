@@ -68,6 +68,7 @@ import { CliAgentScreen } from "./CliAgent";
 import { CodeScreen } from "./Code";
 import { IntegrationsScreen } from "./Integrations";
 import { ContractRegistryScreen } from "./ContractRegistry";
+import { MissionReplayScreen } from "./MissionReplay";
 import { N8, N8_SHORT } from "./n8";
 
 setFailureNoticeText(() => "Coś się wysypało po stronie serwera. Spróbuj jeszcze raz.");
@@ -100,6 +101,7 @@ type View =
   | "mcp"
   | "integrations"
   | "contract"
+  | "replay"
   | "plugins"
   | "notifications"
   | "selfhosted"
@@ -287,6 +289,7 @@ const GATE_ROWS: { name: string; status: Status; proof: string }[] = [
   { name: "Desktop Commander Remote MCP", status: "GATED", proof: "Settings → MCP / Integracje: nazwana integracja zamiast generycznego tunelu URL/token — endpoint https://mcp.desktopcommander.app/mcp, OAuth, urządzenie OSA, PowerShell domyślną powłoką, wymagany User-Agent: MuseAgent (bez niego HTTP 403). Kontrakt GATED READ_ONLY, połączenie dziś UNKNOWN, ostatni twardy dowód 12.12.2026 list-tools PASS. Osobny backend OAuth tej przestrzeni niepodpięty, credential Muse niekopiowany, allowlista pusta na start: etap 1 wyłącznie list_devices, get_config osobno zatwierdzane, zapisy/komendy PowerShella poza scope, każde wywołanie gate'em człowieka + receipt bez sekretów" },
   { name: "Self-Hosted Instances", status: "NIEZWERYFIKOWANY", proof: "Settings → Self-Hosted: eksport całego stanu bez sekretów, import z walidacją łańcucha i gate człowieka, instrukcja docker-compose/env z bieżącej konfiguracji; WORKING po zweryfikowanym eksporcie/imporcie. Runtime na AWS to osobna instancja użytkownika, nie deploy z tej przestrzeni" },
   { name: "Push notifications", status: "NIEZWERYFIKOWANY", proof: "inbox w aplikacji z licznikiem nieprzeczytanych na zdarzenia receipt.sealed/anchored, verification.done, plugin.failed, agent.reply + opcjonalny kanał webhook/ntfy server-side z logiem dostaw; WORKING po pierwszej dostawie/testowym powiadomieniu, bez kanału zewnętrznego działa tylko inbox" },
+  { name: "Replay misji + graf dowodów + workflowy", status: "WORKING", proof: "Home → Dowód → Replay misji: widok wykonania jak u Hermesa (Thinking, zielone pigułki Ran commands / tool calls, licznik czasu, kolejka wiadomości) odtwarzany krok po kroku z prawdziwych wierszy bazy — receiptów z krokami payloadu (misje E2E #19/#20), weryfikacji, czatu, dostaw pluginów, powiadomień, zadań Code, logu Termuxa i maskotek; play/pauza, suwak czasu, prędkość, filtry PASS/FAIL/BLOCKED, każdy krok agent/narzędzie/wejście/wynik/hash. Graf task→evidence→receipt→anchor/weryfikacja z ogniwami prev_hash, klik węzła pokazuje dowód i weryfikację na żywo. Workflowy fleet/MCP NeurOSA/Termux/rejestr kontraktu/pluginy/powiadomienia/Code/maskotka ze statusami WORKING/GATED/UNKNOWN/FAIL liczonymi server-side i bramkami człowieka. Brak kroków = uczciwy pusty stan, zero wymyślonych misji" },
   { name: "Pro / Console (panele audytu)", status: "WORKING", proof: "8 paneli na audycie READ_ONLY main @08616e3d: graf dowodów z prawdziwego łańcucha, obserwowalność/timeline, tokenizacja 4 znaki/token z licznikami czatu (billing MISSING), routing fleet, Jev supervisor review, cognitive plan, control plane read-only, tabela 33 pakietów; statusy repo jako migawka, nie LIVE" },
   { name: "CLI Agent · OSATECH design", status: "WORKING", proof: "profil agenta, Providers i Memory & Learning jak ze screenshotów Hermesa + desktopowy terminal OSA CLI v0.3.0 graffiti cyan/magenta; komendy status/proof/fleet/mcp/plugins/repo czytają prawdziwy stan tej przestrzeni, wartości hosta (Fable 5.2, Skills 39, Plugins 52, Connected) oznaczone jako migawka, klucze redacted, moduły OSINT nie są tu wykonywane" },
   { name: "Docsy na mainie osa-proof", status: "WORKING", proof: "docs/ARCHITECTURE.md i SECURITY.md na mainie po merge PR #74 przez Osę (squash cdbd7812, 2026-12-19 00:58 UTC); żywy status repo w zakładce Repo" },
@@ -721,6 +724,7 @@ export function App() {
     `Powiadomienia: ${agentStatusLabel(data.notifications.status)}, nieprzeczytanych ${data.notifications.unread}, kanał zewnętrzny ${data.notifications.channelKind === "none" ? "niepodpięty (działa inbox)" : data.notifications.channelKind}. Self-Hosted: ${agentStatusLabel(data.selfHost.status)} — eksport/import bez sekretów w Settings.`,
     "Pro / Console: 8 paneli z audytu @08616e3d — graf dowodów, tokeny, routing, Jev, cognitive, control i 33 pakiety. Migawka repo, nie LIVE.",
     "CLI Agent OSATECH: profil, Providers, Memory i terminal graffiti; komendy status/proof/fleet/mcp czytają ten sam prawdziwy stan, migawka hosta oznaczona wprost.",
+    "Replay misji: wszystkie kroki, graf dowodów i workflowy spięte z receiptami, MCP, Termuxem i fleet — Dowód → Replay misji.",
     "CLAIM ≠ PROOF. Dowód albo UNKNOWN.",
   ];
   const lastConv = convs.data?.conversations[0];
@@ -894,6 +898,15 @@ export function App() {
 
           <SectionLabel>Dowód</SectionLabel>
           <Card>
+            <Row
+              icon={<Network size={24} />}
+              label="Replay misji · graf · workflowy"
+              value={chain.count ? `${chain.count} receiptów` : "pusty"}
+              sub="wszystkie kroki jak u Hermesa: Thinking, komendy i tool calle z dowodem, graf task→evidence→receipt→anchor, workflowy fleet/MCP/Termux"
+              chip={chain.integrity ? "WORKING" : "FAIL"}
+              wrapSub
+              onClick={() => setView("replay")}
+            />
             <Row
               icon={<Receipt size={24} />}
               label="Receipti"
@@ -1477,6 +1490,17 @@ export function App() {
         onBack={() => setView("settings")}
         onOpenReceipt={(id) => openReceipt(id)}
       />,
+    );
+  }
+
+  if (view === "replay") {
+    return shell(
+      <MissionReplayScreen
+        onBack={() => setView("home")}
+        onOpenReceipt={(id) => openReceipt(id)}
+        go={(v) => setView(v as View)}
+      />,
+      true,
     );
   }
 
