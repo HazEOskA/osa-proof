@@ -6257,7 +6257,10 @@ export const Actions = {
         };
         const existing = (await ensureFleet(ctx)).find((x) => x.name === name);
         if (existing) {
-          await db.update(schema.fleetAgents).set(patch).where(eq(schema.fleetAgents.id, existing.id));
+          await db
+            .update(schema.fleetAgents)
+            .set({ ...patch, apiKey: existing.baseUrl === patch.baseUrl ? existing.apiKey : "" })
+            .where(eq(schema.fleetAgents.id, existing.id));
         } else {
           await db.insert(schema.fleetAgents).values({ name, apiKey: "", ...patch });
         }
@@ -6272,6 +6275,8 @@ export const Actions = {
       if (typeof mcpIn.url === "string" && mcpIn.url.trim()) {
         try {
           const url = validateAgentUrl(mcpIn.url, "MCP URL");
+          if (url !== (await getSetting(ctx, "mcp_url")))
+            await setSetting(ctx, "mcp_token", "");
           await setSetting(ctx, "mcp_url", url);
           await setSetting(ctx, "mcp_status", "unverified");
           await setSetting(
