@@ -3,10 +3,14 @@
 // Kontrakt jest celowo wąski i read-only:
 // - termuxProbe: HTTP CONNECT przez runtime proxy Tailscale do hosta
 //   telefonu i odczyt bannera SSH (bez logowania),
-// - termuxCommand: jedna komenda z twardej allowlisty przez SSH z kluczem
-//   hatch (~/.ssh/id_ed25519 na hoście Muse), tunel przez ten sam proxy
-//   (ProxyCommand), bez shella po stronie klienta i bez dowolnych komend
-//   — enum w kontrakcie, dokładny string komendy wybiera wyłącznie ten plik.
+// - termuxCommand: jedna komenda z twardej allowlisty przez SSH kluczem
+//   panelu (para Ed25519 generowana server-side w akcji; prywatny przychodzi
+//   wyłącznie tym kontraktem, ląduje w temp 0600 na czas ssh i jest kasowany),
+//   tunel przez ten sam proxy (ProxyCommand), bez shella po stronie klienta
+//   i bez dowolnych komend — enum w kontrakcie, dokładny string komendy
+//   wybiera wyłącznie ten plik. Klucz hatch z hosta agenta tu nie istnieje:
+//   probe przeszło 21.12.2026, a whoami padło na braku ~/.ssh/id_ed25519
+//   w tym filesystemie — stąd własny klucz panelu.
 // Żadnych komend zapisu. Host/user walidowane jeszcze raz tutaj, mimo
 // walidacji w akcji, bo handler jest ostatnią bramką przed siecią.
 //
@@ -19,7 +23,7 @@
 // w tym procesie (i w env dziecka ssh/helpera) — nigdy w kliencie,
 // logach panelu ani komunikatach błędów.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +76,8 @@ export const privileged = definePrivilegedContracts({
         .max(64)
         .regex(/^[A-Za-z0-9._-]+$/, "Nieprawidłowy użytkownik SSH."),
       command: z.enum(["whoami", "uname -a", "df -h", "free -m", "uptime", "ps"]),
+      // Sekret server-side z settings akcji; nigdy klient, log ani błąd.
+      privateKeyPem: z.string().min(1).max(4096),
     }),
     response: z.object({
       ok: z.boolean(),
@@ -257,17 +263,6 @@ function probeViaProxy(host: string, port: number): Promise<ProbeResult> {
   });
 }
 
-function sshKeyPath(): string | null {
-  const candidates = [
-    join(homedir(), ".ssh", "id_ed25519"),
-    "/home/hatch/.ssh/id_ed25519",
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
 // Helper ProxyCommand dla ssh: czyta HTTPS_PROXY z env (sekret nie
 // występuje w argumentach procesu ani w pliku), robi CONNECT przez
 // proxy Tailscale (port 3130) i pompuje stdin/stdout. Porażki oznacza
@@ -356,6 +351,7 @@ function runSshCommand(args: {
   port: number;
   user: string;
   command: (typeof TERMUX_COMMANDS)[number];
+  privateKeyPem: string;
 }): Promise<{
   ok: boolean;
   exitCode: number | null;
@@ -376,18 +372,22 @@ function runSshCommand(args: {
     });
   const proxy = tailscaleProxy();
   if (!proxy) return fail(PROXY_UNAVAILABLE);
-  const keyPath = sshKeyPath();
-  if (!keyPath) {
+  if (!args.privateKeyPem.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----")) {
     return fail(
-      "GATED: backend nie ma klucza prywatnego hatch (~/.ssh/id_ed25519) — komendy SSH zablokowane, probe przez proxy dalej działa.",
+      "GATED: klucz SSH panelu ma nieprawidłowy format server-side — komendy SSH zablokowane, probe przez proxy dalej działa. Rotacja klucza w panelu generuje nowy.",
     );
   }
   let helperDir: string;
+  let keyPath: string;
   try {
     helperDir = mkdtempSync(join(tmpdir(), "osa-termux-proxy-"));
     writeFileSync(join(helperDir, "connect-proxy.cjs"), PROXY_HELPER_SOURCE, {
       mode: 0o600,
     });
+    // Klucz prywatny panelu tylko na czas komendy: temp 0600, kasowany
+    // razem z katalogiem helpera w done() niezależnie od wyniku.
+    keyPath = join(helperDir, "id_ed25519");
+    writeFileSync(keyPath, args.privateKeyPem, { mode: 0o600 });
   } catch {
     return fail("Proxy Tailscale niedostępne: backend nie mógł przygotować helpera CONNECT dla ssh.");
   }
@@ -485,7 +485,7 @@ function runSshCommand(args: {
         : connectRejected
           ? `CONNECT przez proxy odrzucony (HTTP ${connectRejected[1]}) dla ${args.host}:${args.port} — proxy nie połączyło do telefonu; sprawdź, czy S22 jest online w Tailscale i sshd działa w Termuxie.`
           : stderr.includes("Permission denied")
-            ? "Permission denied: logowanie kluczem odrzucone — dodaj klucz publiczny hatch do ~/.ssh/authorized_keys w Termuxie i sprawdź usera z `whoami`."
+            ? "Permission denied: logowanie kluczem panelu odrzucone — dodaj klucz publiczny panelu (osa-proof-termux, sekcja NA S22 W TERMUXIE) do ~/.ssh/authorized_keys w Termuxie i sprawdź usera z `whoami`."
             : stderr.includes("kex_exchange_identification") ||
                 stderr.includes("Connection closed") ||
                 stderr.includes("banner")

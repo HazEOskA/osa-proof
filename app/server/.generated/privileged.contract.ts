@@ -36,6 +36,8 @@ export const privileged = definePrivilegedContracts({
         .max(64)
         .regex(/^[A-Za-z0-9._-]+$/, "Nieprawidłowy użytkownik SSH."),
       command: z.enum(["whoami", "uname -a", "df -h", "free -m", "uptime", "ps"]),
+      // Sekret server-side z settings akcji; nigdy klient, log ani błąd.
+      privateKeyPem: z.string().min(1).max(4096),
     }),
     response: z.object({
       ok: z.boolean(),

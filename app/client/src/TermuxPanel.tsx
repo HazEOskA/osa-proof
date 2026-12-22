@@ -1,5 +1,7 @@
 // Panel Termux w CLI Agent (zatwierdzony przez Osę 21.12.2026):
-// Termux sshd na S22 przez Tailscale, logowanie kluczem hatch.
+// Termux sshd na S22 przez Tailscale, logowanie własnym kluczem panelu
+// (Ed25519 generowany server-side; klucz hatch hosta nie istnieje
+// w filesystemie privileged backendu — whoami FAIL 21.12.2026).
 // Probe i SSH idą przez runtime proxy Tailscale (HTTP CONNECT) —
 // bezpośrednie połączenie do adresu 100.x wracało connection refused
 // mimo działającego sshd (diagnoza 21.12.2026). Najpierw read-only
@@ -60,6 +62,7 @@ export function TermuxPanel() {
   const [pendingCommand, setPendingCommand] = useState<AllowlistCommand | null>(null);
   const [lastResult, setLastResult] = useState<LogEntry | null>(null);
   const [sealedId, setSealedId] = useState<number | null>(null);
+  const [pendingRotate, setPendingRotate] = useState(false);
   const [copied, setCopied] = useState("");
 
   const applyState = (state: TermuxState) => {
@@ -109,6 +112,22 @@ export function TermuxPanel() {
     onError: (e) => {
       setPendingCommand(null);
       setNotice(e instanceof Error ? e.message : "Komenda nie doszła do skutku.");
+    },
+  });
+
+  const rotate = useMutation({
+    mutationFn: () => api.rotateTermuxKey({ gateApproved: true }),
+    onSuccess: (state) => {
+      applyState(state);
+      setPendingRotate(false);
+      setLastResult(null);
+      setNotice(
+        "Nowy klucz panelu wygenerowany server-side. Dodaj jego klucz publiczny do authorized_keys w Termuxie (sekcja NA S22 W TERMUXIE) — stary klucz przestał działać po stronie panelu.",
+      );
+    },
+    onError: (e) => {
+      setPendingRotate(false);
+      setNotice(e instanceof Error ? e.message : "Rotacja klucza nie doszła do skutku.");
     },
   });
 
@@ -194,7 +213,7 @@ export function TermuxPanel() {
     );
   }
 
-  const busy = save.isPending || probe.isPending || run.isPending;
+  const busy = save.isPending || probe.isPending || run.isPending || rotate.isPending;
 
   return (
     <div>
@@ -206,7 +225,8 @@ export function TermuxPanel() {
       </div>
       <p className="pt-1.5 text-sm leading-snug font-semibold text-slate-400">
         sshd w Termuxie na Twoim S22, backend łączy się przez runtime proxy Tailscale
-        (HTTP CONNECT) i loguje kluczem hatch. Najpierw probe (CONNECT + banner SSH,
+        (HTTP CONNECT) i loguje własnym kluczem panelu (osa-proof-termux, generowanym
+        server-side). Najpierw probe (CONNECT + banner SSH,
         bez logowania), potem komendy wyłącznie z allowlisty,
         każda za Twoim gate'em. Żadnych komend zapisu, żadnego dowolnego shella.
       </p>
@@ -289,7 +309,8 @@ export function TermuxPanel() {
         </div>
         <p className="pt-2 text-[12px] leading-snug font-semibold text-slate-500">
           Host/port/user zapisują się tylko po stronie serwera tej przestrzeni. Klucz prywatny
-          nigdy nie trafia do klienta — używa go backend przy SSH.
+          panelu też żyje wyłącznie server-side i nigdy nie trafia do klienta — przy SSH używa
+          go backend, a Ty dodajesz tylko klucz publiczny do Termuxa.
         </p>
       </form>
 
@@ -430,40 +451,94 @@ export function TermuxPanel() {
             Wpisz wyżej host z <span className="mono">tailscale ip -4</span> (albo nazwę MagicDNS),
             port 8022 i usera z <span className="mono">whoami</span>, zapisz i kliknij Probe.
           </li>
-          <li>Dodaj klucz publiczny hatch do authorized_keys w Termuxie:</li>
+          <li>
+            Dodaj klucz publiczny panelu (osa-proof-termux) do authorized_keys w Termuxie —
+            to nim loguje się backend. Wcześniej dodany klucz hatch panelowi nie służy,
+            możesz go usunąć z authorized_keys:
+          </li>
         </ol>
-        <pre className="mono mt-2 overflow-x-auto rounded-xl border border-cyan-950 bg-black/70 px-4 py-3 text-[12px] leading-relaxed break-all whitespace-pre-wrap text-slate-100">
-          {`mkdir -p ~/.ssh && chmod 700 ~/.ssh\necho '${data.publicKey}' >> ~/.ssh/authorized_keys\nchmod 600 ~/.ssh/authorized_keys`}
-        </pre>
-        <div className="flex flex-wrap gap-2 pt-2">
-          <button
-            type="button"
-            aria-label="Kopiuj klucz publiczny hatch"
-            onClick={() => void copyText("key", data.publicKey)}
-            className="flex items-center gap-1.5 rounded-full border border-cyan-800 px-3.5 py-1.5 text-[12px] font-extrabold text-cyan-300"
-          >
-            <KeyRound size={13} aria-hidden /> {copied === "key" ? "Skopiowane" : "Kopiuj klucz publiczny"}
-          </button>
-          <button
-            type="button"
-            aria-label="Kopiuj komendę dodania klucza do authorized_keys"
-            onClick={() =>
-              void copyText(
-                "authkeys",
-                `mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${data.publicKey}' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys`,
-              )
-            }
-            className="flex items-center gap-1.5 rounded-full border border-cyan-800 px-3.5 py-1.5 text-[12px] font-extrabold text-cyan-300"
-          >
-            <Copy size={13} aria-hidden /> {copied === "authkeys" ? "Skopiowane" : "Kopiuj całą komendę"}
-          </button>
-        </div>
+        {data.publicKey ? (
+          <>
+            <pre className="mono mt-2 overflow-x-auto rounded-xl border border-cyan-950 bg-black/70 px-4 py-3 text-[12px] leading-relaxed break-all whitespace-pre-wrap text-slate-100">
+              {`mkdir -p ~/.ssh && chmod 700 ~/.ssh\ngrep -qxF '${data.publicKey}' ~/.ssh/authorized_keys 2>/dev/null || echo '${data.publicKey}' >> ~/.ssh/authorized_keys\nchmod 600 ~/.ssh/authorized_keys; echo KEY_OK`}
+            </pre>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                aria-label="Kopiuj klucz publiczny panelu Termux"
+                onClick={() => void copyText("key", data.publicKey)}
+                className="flex items-center gap-1.5 rounded-full border border-cyan-800 px-3.5 py-1.5 text-[12px] font-extrabold text-cyan-300"
+              >
+                <KeyRound size={13} aria-hidden /> {copied === "key" ? "Skopiowane" : "Kopiuj klucz publiczny"}
+              </button>
+              <button
+                type="button"
+                aria-label="Kopiuj komendę dodania klucza panelu do authorized_keys"
+                onClick={() =>
+                  void copyText(
+                    "authkeys",
+                    `mkdir -p ~/.ssh && chmod 700 ~/.ssh && grep -qxF '${data.publicKey}' ~/.ssh/authorized_keys 2>/dev/null || echo '${data.publicKey}' >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys; echo KEY_OK`,
+                  )
+                }
+                className="flex items-center gap-1.5 rounded-full border border-cyan-800 px-3.5 py-1.5 text-[12px] font-extrabold text-cyan-300"
+              >
+                <Copy size={13} aria-hidden /> {copied === "authkeys" ? "Skopiowane" : "Kopiuj całą komendę"}
+              </button>
+              <button
+                type="button"
+                aria-label="Wygeneruj nowy klucz panelu Termux gate człowieka"
+                disabled={busy}
+                onClick={() => setPendingRotate(true)}
+                className="flex items-center gap-1.5 rounded-full border border-amber-800 px-3.5 py-1.5 text-[12px] font-extrabold text-amber-300 disabled:opacity-40"
+              >
+                <KeyRound size={13} aria-hidden /> Nowy klucz panelu (gate)
+              </button>
+            </div>
+            {pendingRotate && (
+              <div className="mt-3 rounded-xl border border-amber-800 bg-amber-950/30 px-4 py-3.5" role="alertdialog" aria-label="Gate człowieka rotacji klucza panelu Termux">
+                <p className="flex items-start gap-2 text-sm leading-snug font-bold text-amber-200">
+                  <ShieldCheck size={17} className="mt-0.5 shrink-0" aria-hidden />
+                  Gate człowieka: wygenerować nowy klucz panelu? Obecny przestanie działać
+                  po stronie panelu — nowy klucz publiczny trzeba dodać do authorized_keys
+                  w Termuxie przed kolejną komendą.
+                </p>
+                <div className="flex flex-wrap gap-2 pt-3">
+                  <button
+                    type="button"
+                    aria-label="Zatwierdzam rotację klucza panelu Termux"
+                    disabled={rotate.isPending}
+                    onClick={() => rotate.mutate()}
+                    className="rounded-full bg-amber-400 px-5 py-2.5 text-sm font-extrabold text-black disabled:opacity-50"
+                  >
+                    {rotate.isPending ? "Generuję…" : "Zatwierdzam — nowy klucz"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Anuluj rotację klucza panelu Termux"
+                    disabled={rotate.isPending}
+                    onClick={() => setPendingRotate(false)}
+                    className="rounded-full border border-slate-600 px-5 py-2.5 text-sm font-extrabold text-slate-200 disabled:opacity-50"
+                  >
+                    Anuluj
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="pt-2 text-sm font-bold text-slate-400">
+            GATED: klucz publiczny panelu widzi tylko właściciel przestrzeni.
+          </p>
+        )}
         <p className="pt-3 text-[12.5px] leading-snug font-semibold text-slate-500">
-          Diagnoza 21.12.2026: sshd na S22 działał (SSHD_OK), a panel padał na connection
-          refused, bo backend łączył się bezpośrednio do adresu 100.x poza tailnetem. Teraz
-          probe i komendy idą przez runtime proxy Tailscale (CONNECT) — żywy dowód to Probe
-          po tej naprawie. Jak padnie, komunikat rozróżni przyczynę: proxy niedostępne /
-          CONNECT odrzucony / brak bannera SSH / permission denied, bez udawanego PASS.
+          Diagnoza 21.12.2026: probe przez runtime proxy Tailscale przeszło (banner
+          SSH-2.0-OpenSSH_10.3, WORKING), a pierwsza komenda `whoami` padła, bo backend
+          nie ma klucza prywatnego hatch z maszyny agenta — inny filesystem. Dlatego
+          panel ma teraz własną parę kluczy Ed25519 generowaną server-side: prywatny
+          wyłącznie w backendzie, publiczny dodajesz wyżej do Termuxa. Żywy dowód to
+          `whoami` po dodaniu klucza; jak padnie, komunikat rozróżni przyczynę: proxy
+          niedostępne / CONNECT odrzucony / brak bannera SSH / permission denied,
+          bez udawanego PASS.
         </p>
       </div>
     </div>

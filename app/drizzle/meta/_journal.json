@@ -57,6 +57,13 @@
       "when": 1797743796938,
       "tag": "0008_code_tasks_harness",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797891414570,
+      "tag": "0009_mascots_gallery",
+      "breakpoints": true
     }
   ]
 }

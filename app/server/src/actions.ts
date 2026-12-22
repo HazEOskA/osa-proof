@@ -1454,9 +1454,34 @@ const ALL_NOTIFY_EVENTS: NotifyEvent[] = [
   "agent.reply",
 ];
 
+// Kategorie powiadomień (kolory po stronie klienta): porządek = priorytet
+// w inboxie. Na górze to, co wymaga reakcji i zatwierdzenia człowieka,
+// niżej to, co już wykonano, na dole czat i system. Kategoria liczona
+// server-side z eventu (i wyniku w tytule weryfikacji), więc istniejące
+// powiadomienia dostają ją bez migracji.
+const notifyCategoryEnum = z.enum(["action", "approval", "done", "agent", "system"]);
+type NotifyCategory = z.infer<typeof notifyCategoryEnum>;
+const NOTIFY_CATEGORIES: { id: NotifyCategory; label: string; hint: string }[] = [
+  { id: "action", label: "Wymaga reakcji", hint: "błędy i weryfikacje FAIL — najpierw to" },
+  { id: "approval", label: "Zatwierdzone przez Ciebie", hint: "receipt zapieczętowany Twoim gate'em" },
+  { id: "done", label: "Wykonane", hint: "anchor on-chain i weryfikacje PASS" },
+  { id: "agent", label: "Agent / czat", hint: "odpowiedzi agenta w czacie" },
+  { id: "system", label: "System", hint: "testy kanału i pozostałe zdarzenia" },
+];
+
+function notifyCategoryOf(event: string, title: string): NotifyCategory {
+  if (event === "plugin.failed") return "action";
+  if (event === "verification.done") return /\bFAIL\b/.test(title) ? "action" : "done";
+  if (event === "receipt.sealed") return "approval";
+  if (event === "receipt.anchored") return "done";
+  if (event === "agent.reply") return "agent";
+  return "system";
+}
+
 const notificationOut = z.object({
   id: z.number(),
   event: z.string(),
+  category: notifyCategoryEnum,
   title: z.string(),
   body: z.string(),
   receiptId: z.number().nullable(),
@@ -1488,6 +1513,16 @@ const notificationsStateOut = z.object({
   events: z.array(notifyEventEnum),
   unread: z.number(),
   total: z.number(),
+  // Podsumowanie per kategoria w kolejności priorytetu (action → system).
+  categories: z.array(
+    z.object({
+      id: notifyCategoryEnum,
+      label: z.string(),
+      hint: z.string(),
+      total: z.number(),
+      unread: z.number(),
+    }),
+  ),
   okDeliveries: z.number(),
   totalDeliveries: z.number(),
   items: z.array(notificationOut),
@@ -1567,11 +1602,22 @@ async function readNotificationsState(ctx: Ctx): Promise<z.infer<typeof notifica
     events: cfg.events,
     unread: items.filter((n) => !n.readAt).length,
     total: items.length,
+    categories: NOTIFY_CATEGORIES.map((cat) => {
+      const inCat = items.filter((n) => notifyCategoryOf(n.event, n.title) === cat.id);
+      return {
+        id: cat.id,
+        label: cat.label,
+        hint: cat.hint,
+        total: inCat.length,
+        unread: inCat.filter((n) => !n.readAt).length,
+      };
+    }),
     okDeliveries: deliveries.filter((d) => d.ok === 1).length,
     totalDeliveries: deliveries.length,
     items: items.map((n) => ({
       id: n.id,
       event: n.event,
+      category: notifyCategoryOf(n.event, n.title),
       title: n.title,
       body: n.body,
       receiptId: n.receiptId,
@@ -3043,7 +3089,7 @@ ${mcpLine}
 NeurOSA N8 w repo: PR #82 „N8: verify NeurOSA HISTORY contract and local Memory dashboard" MERGED do maina 2026-12-19 15:16 UTC, merge commit 03b9a7cbb4b219c7a1244ea32c6b36e0f3e9d5ec (+1731 −164, 7 commitów, 17 checks, https://github.com/HazEOskA/osa-proof/pull/82). Kontrakt HISTORY/projektu + loopback-only profil osa-memory + lokalny Memory dashboard są w repo. Kwalifikacja: N8 kontrakt+CI WORKING, native Windows UNKNOWN; NIE twierdź live native-host integracji ani produkcyjnego MCP bez URL-a/tokenu i udanego testu powyżej.
 ${pluginsLine}
 ${integrationsLine}
-Powiadomienia (Push): status ${notifyState.status === "working" ? "WORKING" : notifyState.status === "fail" ? "FAIL" : "NIEZWERYFIKOWANY"} — ${notifyState.detail} Inbox: ${notifyState.unread} nieprzeczytanych z ${notifyState.total}; kanał zewnętrzny: ${notifyState.channelKind === "none" ? "niepodpięty (działa tylko inbox)" : notifyState.channelKind}. Zdarzenia: ${notifyState.events.join(", ")}.
+Powiadomienia (Push): status ${notifyState.status === "working" ? "WORKING" : notifyState.status === "fail" ? "FAIL" : "NIEZWERYFIKOWANY"} — ${notifyState.detail} Inbox: ${notifyState.unread} nieprzeczytanych z ${notifyState.total} (per kategoria nieprzeczytane: ${notifyState.categories.map((c) => `${c.label} ${c.unread}`).join(", ")}); kanał zewnętrzny: ${notifyState.channelKind === "none" ? "niepodpięty (działa tylko inbox)" : notifyState.channelKind}. Zdarzenia: ${notifyState.events.join(", ")}.
 Self-Hosted: status ${selfHostState.status === "working" ? "WORKING" : selfHostState.status === "fail" ? "FAIL" : "NIEZWERYFIKOWANY"} — ${selfHostState.detail} Eksport/import stanu bez sekretów w Settings → Self-Hosted; runtime na AWS to osobna instancja użytkownika, nie deploy z tej przestrzeni.
 Stan łańcucha: receiptów ${chain.count}, integralność ${chain.integrity ? "PASS" : `FAIL przy #${chain.brokenAt ?? "?"}`}, head hash ${chain.headHash}, Merkle root ${chain.merkleRoot}, w kolejce anchorów ${queued}, zakotwiczonych on-chain ${anchored.length}${anchored.length ? ` (ostatnie: ${anchored.slice(-5).map((r) => `#${r.id} tx ${r.anchorTx ?? "?"}`).join("; ")})` : ""}, fingerprint klucza Ed25519 ${keyFp}${last ? `, ostatni receipt #${last.id} „${last.title}” hash ${last.receiptHash} payloadHash ${last.payloadHash} prevHash ${last.prevHash} merkleRoot ${last.merkleRoot} anchor=${last.anchorStatus}${last.anchorTx ? ` tx ${last.anchorTx}` : ""}` : ", łańcuch pusty"}.
 Repo HazEOskA/osa-proof na żywo z GitHub API (cache do 5 min): ${repoLine}.
@@ -3992,21 +4038,123 @@ async function importContractBundle(
 
 /* ---------------- Termux na S22 (CLI Agent) ----------------
  * Tor docelowy zatwierdzony przez Osę 21.12.2026: Termux sshd (port 8022)
- * na S22 przez Tailscale, logowanie kluczem hatch. Konfiguracja (host,
- * port, user) zapisywana server-side w settings; klient nie widzi żadnego
- * sekretu — klucz prywatny żyje na hoście Muse i używa go wyłącznie
- * privileged handler. Probe i SSH idą przez runtime proxy Tailscale
- * (HTTP CONNECT, HTTPS_PROXY z portem 3130) — bezpośrednie połączenie
- * do adresu 100.x wracało connection refused mimo działającego sshd
- * (diagnoza 21.12.2026). Probe = CONNECT + banner SSH. Komendy tylko
- * read-only z twardej allowlisty, każda gate'em człowieka, wynik w logu
- * (settings termux_log) i do zapieczętowania jako receipt z panelu.
- * Bez hosta status GATED; WORKING dopiero po prawdziwym bannerze SSH /
- * udanej komendzie. Żadnych komend zapisu, żadnego dowolnego shella. */
+ * na S22 przez Tailscale. Konfiguracja (host, port, user) zapisywana
+ * server-side w settings; klient nie widzi żadnego sekretu.
+ * Klucz SSH panelu: własna para Ed25519 generowana server-side (jak klucz
+ * podpisujący receipti) — prywatny w settings, publiczny pokazywany
+ * właścicielowi do authorized_keys. Pierwotny plan „klucz hatch z hosta"
+ * padł 21.12.2026: probe przeszło (banner SSH przez proxy, WORKING
+ * 19:20), a `whoami` wróciło FAIL, bo privileged backend nie ma pliku
+ * ~/.ssh/id_ed25519 maszyny agenta — to inny filesystem. Dedykowany
+ * klucz panelu jest też węższy: odwoływalny jedną linią w authorized_keys,
+ * rotowalny gate'em, poza eksportem Self-Hosted.
+ * Probe i SSH idą przez runtime proxy Tailscale (HTTP CONNECT,
+ * HTTPS_PROXY z portem 3130) — bezpośrednie połączenie do adresu 100.x
+ * wracało connection refused mimo działającego sshd (diagnoza
+ * 21.12.2026). Probe = CONNECT + banner SSH. Komendy tylko read-only
+ * z twardej allowlisty, każda gate'em człowieka, wynik w logu (settings
+ * termux_log) i do zapieczętowania jako receipt z panelu. Bez hosta
+ * status GATED; WORKING dopiero po prawdziwym bannerze SSH / udanej
+ * komendzie. Żadnych komend zapisu, żadnego dowolnego shella. */
 
-const TERMUX_PUBLIC_KEY =
-  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDIlLXOmww4lI3MWVXM6yWcNJVXrKkFR+IHDbOi55SnX hatch";
 const TERMUX_ALLOWLIST = ["whoami", "uname -a", "df -h", "free -m", "uptime", "ps"] as const;
+const TERMUX_KEY_COMMENT = "osa-proof-termux";
+
+function bytesToB64(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/** Pole string formatu OpenSSH: uint32 BE długości + bajty. */
+function sshField(bytes: Uint8Array): Uint8Array {
+  const out = new Uint8Array(4 + bytes.length);
+  new DataView(out.buffer).setUint32(0, bytes.length);
+  out.set(bytes, 4);
+  return out;
+}
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let offset = 0;
+  for (const p of parts) {
+    out.set(p, offset);
+    offset += p.length;
+  }
+  return out;
+}
+
+/**
+ * Klucz prywatny w formacie openssh-key-v1 (bez szyfrowania) z seeda
+ * Ed25519 — ssh odrzuca PKCS8 PEM dla Ed25519 („error in libcrypto",
+ * zweryfikowane lokalnie 21.12.2026), a ten format przyjmuje.
+ */
+function opensshPrivateKeyPem(seed: Uint8Array, pub: Uint8Array): string {
+  const type = enc.encode("ssh-ed25519");
+  const pubBlob = concatBytes([sshField(type), sshField(pub)]);
+  const check = new Uint8Array(4);
+  new DataView(check.buffer).setUint32(0, 0x4f534131);
+  const privSection = concatBytes([
+    check,
+    check,
+    sshField(type),
+    sshField(pub),
+    sshField(concatBytes([seed, pub])),
+    sshField(enc.encode(TERMUX_KEY_COMMENT)),
+  ]);
+  const padLen = (8 - (privSection.length % 8)) % 8;
+  const padding = Uint8Array.from({ length: padLen }, (_, i) => i + 1);
+  const nkeys = new Uint8Array(4);
+  new DataView(nkeys.buffer).setUint32(0, 1);
+  const body = concatBytes([
+    enc.encode("openssh-key-v1\0"),
+    sshField(enc.encode("none")),
+    sshField(enc.encode("none")),
+    sshField(new Uint8Array(0)),
+    nkeys,
+    sshField(pubBlob),
+    sshField(concatBytes([privSection, padding])),
+  ]);
+  const b64 = bytesToB64(body).replace(/(.{70})/g, "$1\n");
+  return `-----BEGIN OPENSSH PRIVATE KEY-----\n${b64}\n-----END OPENSSH PRIVATE KEY-----\n`;
+}
+
+type TermuxKeypair = { privateKeyPem: string; publicKey: string; createdAt: string };
+
+/**
+ * Para kluczy SSH panelu Termux: generowana raz server-side, prywatny
+ * wyłącznie w settings (nigdy klient, eksport ani log), publiczny do
+ * authorized_keys w Termuxie. `rotate` wymusza nową parę (gate w akcji).
+ */
+async function termuxKeypair(ctx: Ctx, rotate = false): Promise<TermuxKeypair> {
+  if (!rotate) {
+    const [priv, pub, createdAt] = await Promise.all([
+      getSetting(ctx, "termux_ssh_private_key"),
+      getSetting(ctx, "termux_ssh_public_key"),
+      getSetting(ctx, "termux_ssh_key_created_at"),
+    ]);
+    if (priv && pub) {
+      return { privateKeyPem: priv, publicKey: pub, createdAt: createdAt ?? "" };
+    }
+  }
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+    "sign",
+    "verify",
+  ])) as unknown as CryptoKeyPair;
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+  // PKCS8 Ed25519: 16 B nagłówka DER + 32 B seed; SPKI: 12 B + 32 B klucz.
+  const seed = pkcs8.slice(pkcs8.length - 32);
+  const pub = spki.slice(spki.length - 32);
+  const privateKeyPem = opensshPrivateKeyPem(seed, pub);
+  const pubBlob = concatBytes([sshField(enc.encode("ssh-ed25519")), sshField(pub)]);
+  const publicKey = `ssh-ed25519 ${bytesToB64(pubBlob)} ${TERMUX_KEY_COMMENT}`;
+  const createdAt = new Date().toISOString();
+  await setSetting(ctx, "termux_ssh_private_key", privateKeyPem);
+  await setSetting(ctx, "termux_ssh_public_key", publicKey);
+  await setSetting(ctx, "termux_ssh_key_created_at", createdAt);
+  return { privateKeyPem, publicKey, createdAt };
+}
 
 const termuxLogEntryOut = z.object({
   at: z.string(),
@@ -4048,12 +4196,15 @@ type TermuxProbeRecord = {
 };
 
 async function readTermuxState(ctx: Ctx): Promise<TermuxState> {
-  const [hostRaw, portRaw, userRaw, probeRaw, logRaw] = await Promise.all([
+  const [hostRaw, portRaw, userRaw, probeRaw, logRaw, keypair] = await Promise.all([
     getSetting(ctx, "termux_host"),
     getSetting(ctx, "termux_port"),
     getSetting(ctx, "termux_user"),
     getSetting(ctx, "termux_probe"),
     getSetting(ctx, "termux_log"),
+    // Wywoływane wyłącznie ścieżkami właściciela — klucz panelu powstaje
+    // przy pierwszym odczycie, publiczny wraca do UI do authorized_keys.
+    termuxKeypair(ctx),
   ]);
   const host = (hostRaw ?? "").trim();
   const portParsed = Number(portRaw);
@@ -4081,7 +4232,12 @@ async function readTermuxState(ctx: Ctx): Promise<TermuxState> {
     log = [];
   }
   const configured = host.length > 0;
-  const lastForHost = log.find((e) => e.host === host);
+  // Status komend liczy tylko wpisy z czasów obecnego klucza panelu:
+  // FAIL sprzed naprawy (brak klucza hatch w backendzie) albo sprzed
+  // rotacji zostaje w logu jako historia, ale nie udaje bieżącego stanu.
+  const lastForHost = log.find(
+    (e) => e.host === host && (!keypair.createdAt || e.at >= keypair.createdAt),
+  );
   let status: TermuxState["status"];
   let statusDetail: string;
   if (!configured) {
@@ -4120,7 +4276,7 @@ async function readTermuxState(ctx: Ctx): Promise<TermuxState> {
   } else {
     commandsStatus = "unknown";
     commandsDetail =
-      "UNKNOWN: probe SSH działa, ale logowanie kluczem hatch jeszcze nieudowodnione — pierwsza komenda z allowlisty za Twoim gate'em to dowód (albo uczciwy FAIL z przyczyną).";
+      "UNKNOWN: probe SSH działa, ale logowanie kluczem panelu jeszcze nieudowodnione — dodaj klucz publiczny panelu (osa-proof-termux) do authorized_keys w Termuxie, potem pierwsza komenda z allowlisty za Twoim gate'em to dowód (albo uczciwy FAIL z przyczyną).";
   }
   return {
     configured,
@@ -4134,7 +4290,7 @@ async function readTermuxState(ctx: Ctx): Promise<TermuxState> {
     commandsStatus,
     commandsDetail,
     allowlist: [...TERMUX_ALLOWLIST],
-    publicKey: TERMUX_PUBLIC_KEY,
+    publicKey: keypair.publicKey,
     log,
   };
 }
@@ -4154,9 +4310,67 @@ function redactedTermuxState(): TermuxState {
     commandsStatus: "gated",
     commandsDetail: "GATED: komendy Termuxa wykonuje wyłącznie właściciel, za gate'em człowieka.",
     allowlist: [...TERMUX_ALLOWLIST],
-    publicKey: TERMUX_PUBLIC_KEY,
+    publicKey: "",
     log: [],
   };
+}
+
+const mascotOut = z.object({
+  id: z.number(),
+  name: z.string(),
+  story: z.string(),
+  source: z.enum(["upload", "ai"]),
+  url: z.string(),
+  prompt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+const mascotStateOut = z.object({
+  /** null = startowa maskotka Osy (wbudowane kadry czynności). */
+  activeId: z.number().nullable(),
+  items: z.array(mascotOut),
+});
+
+type MascotState = z.infer<typeof mascotStateOut>;
+
+/** Sygnatura pliku obrazu — deklarowany mime z klienta nie wystarcza. */
+function detectImageType(bytes: Uint8Array): { mime: string; ext: string } | null {
+  const b = (i: number) => bytes[i] ?? 0;
+  if (b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47)
+    return { mime: "image/png", ext: "png" };
+  if (b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return { mime: "image/jpeg", ext: "jpg" };
+  if (b(0) === 0x47 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x38)
+    return { mime: "image/gif", ext: "gif" };
+  if (
+    b(0) === 0x52 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x46 &&
+    b(8) === 0x57 && b(9) === 0x45 && b(10) === 0x42 && b(11) === 0x50
+  )
+    return { mime: "image/webp", ext: "webp" };
+  return null;
+}
+
+async function readMascotState(ctx: Ctx): Promise<MascotState> {
+  const rows = await ctx
+    .db<typeof schema>()
+    .select()
+    .from(schema.mascots)
+    .orderBy(desc(schema.mascots.id));
+  const rawActive = await getSetting(ctx, "mascot_active_id");
+  const activeNum = rawActive ? Number(rawActive) : NaN;
+  const activeId =
+    Number.isInteger(activeNum) && rows.some((r) => r.id === activeNum) ? activeNum : null;
+  const items = await Promise.all(
+    rows.map(async (r) => ({
+      id: r.id,
+      name: r.name,
+      story: r.story,
+      source: r.source,
+      url: await ctx.blobs.getUrl(r.blobKey),
+      prompt: r.prompt,
+      createdAt: r.createdAt.toISOString(),
+    })),
+  );
+  return { activeId, items };
 }
 
 export const Actions = {
@@ -5767,15 +5981,28 @@ export const Actions = {
 
   markNotificationsRead: defineAction({
     description:
-      "Oznacza powiadomienia w inboxie jako przeczytane (wszystkie albo wskazane id); licznik nieprzeczytanych aktualizuje się z danych.",
+      "Oznacza powiadomienia w inboxie jako przeczytane (wszystkie, wskazane id albo całą kategorię: action/approval/done/agent/system); licznik nieprzeczytanych aktualizuje się z danych.",
     request: z.object({
       ids: z.array(z.number().int().positive()).max(200).optional(),
       all: z.boolean().optional(),
+      category: notifyCategoryEnum.optional(),
     }),
     response: z.object({ notifications: notificationsStateOut }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      if (args.all) {
+      if (args.category) {
+        const unreadRows = await db
+          .select()
+          .from(schema.notifications)
+          .where(isNull(schema.notifications.readAt));
+        for (const n of unreadRows) {
+          if (notifyCategoryOf(n.event, n.title) === args.category)
+            await db
+              .update(schema.notifications)
+              .set({ readAt: new Date() })
+              .where(eq(schema.notifications.id, n.id));
+        }
+      } else if (args.all) {
         await db
           .update(schema.notifications)
           .set({ readAt: new Date() })
@@ -6350,7 +6577,7 @@ export const Actions = {
   }),
   getTermuxStatus: defineAction({
     description:
-      "Zwraca konfigurację i status panelu Termux (S22 sshd przez Tailscale): host/port/user server-side, wynik ostatniego probe CONNECT/SSH przez runtime proxy, status komend read-only z allowlisty, log komend i klucz publiczny hatch do authorized_keys. Bez sekretów.",
+      "Zwraca konfigurację i status panelu Termux (S22 sshd przez Tailscale): host/port/user server-side, wynik ostatniego probe CONNECT/SSH przez runtime proxy, status komend read-only z allowlisty, log komend i klucz publiczny panelu (osa-proof-termux, generowany server-side) do authorized_keys. Klucz prywatny nigdy nie opuszcza serwera.",
     request: z.object({}),
     response: termuxStateOut,
     async handler(ctx): Promise<TermuxState> {
@@ -6382,7 +6609,7 @@ export const Actions = {
     async handler(ctx, args): Promise<TermuxState> {
       // gateApproved od wywołującego nie daje uprawnień: cel probe/SSH
       // ustawia wyłącznie właściciel, inaczej cudzy viewer mógłby
-      // przekierować SSH kluczem hatch na dowolny host.
+      // przekierować SSH kluczem panelu na dowolny host.
       if (ctx.viewer?.isOwner !== true) {
         throw new Error("Konfigurację Termuxa może zapisać tylko właściciel przestrzeni.");
       }
@@ -6431,7 +6658,7 @@ export const Actions = {
 
   runTermuxCommand: defineAction({
     description:
-      "Wykonuje jedną komendę read-only z twardej allowlisty (whoami, uname -a, df -h, free -m, uptime, ps) przez SSH do Termuxa na S22, tunel przez runtime proxy Tailscale (ProxyCommand CONNECT), wyłącznie gate'em właściciela i dopiero po udanym probe; wynik zapisuje w logu panelu. Żadnego dowolnego shella ani komend zapisu.",
+      "Wykonuje jedną komendę read-only z twardej allowlisty (whoami, uname -a, df -h, free -m, uptime, ps) przez SSH do Termuxa na S22 kluczem panelu generowanym server-side, tunel przez runtime proxy Tailscale (ProxyCommand CONNECT), wyłącznie gate'em właściciela i dopiero po udanym probe; wynik zapisuje w logu panelu. Żadnego dowolnego shella ani komend zapisu.",
     request: z.object({
       command: z.enum(TERMUX_ALLOWLIST),
       gateApproved: z.literal(true),
@@ -6460,11 +6687,15 @@ export const Actions = {
         return { result: gated(state.commandsDetail), state };
       }
       if (ctx.viewer?.isOwner === true) {
+        const { privateKeyPem } = await termuxKeypair(ctx);
         const r = await ctx.executePrivileged(privileged.termuxCommand, {
           host: state.host,
           port: state.port,
           user: state.user,
           command: args.command,
+          // Sekret wyłącznie server-side: z settings prosto do privileged
+          // handlera, który pisze go do temp 0600 na czas ssh i kasuje.
+          privateKeyPem,
         });
         const entry: TermuxLogEntry = {
           at: new Date().toISOString(),
@@ -6482,6 +6713,184 @@ export const Actions = {
         return { result: entry, state: await readTermuxState(ctx) };
       }
       return { result: gated("GATED: tylko właściciel przestrzeni."), state: redactedTermuxState() };
+    },
+  }),
+
+  rotateTermuxKey: defineAction({
+    description:
+      "Rotuje klucz SSH panelu Termux gate'em właściciela: generuje nową parę Ed25519 server-side, stary klucz przestaje działać po usunięciu jego linii z authorized_keys; nowy klucz publiczny trzeba dodać w Termuxie przed kolejną komendą. Prywatny nigdy nie opuszcza serwera.",
+    request: z.object({ gateApproved: z.literal(true) }),
+    response: termuxStateOut,
+    async handler(ctx): Promise<TermuxState> {
+      if (ctx.viewer?.isOwner !== true) {
+        throw new Error("Klucz panelu Termuxa może rotować tylko właściciel przestrzeni.");
+      }
+      await termuxKeypair(ctx, true);
+      ctx.invalidateQueries();
+      return readTermuxState(ctx);
+    },
+  }),
+
+  // --- Maskotka: startowa albo własna (zdjęcie / AI), galeria historii ---
+  // Startowa postać Osy jest wbudowana w klienta (kadry czynności); własna
+  // maskotka to jeden obraz z ctx.blobs, który przejmuje wszystkie stany
+  // (animacje, plakietka i pigułka czynności zostają). Aktywna w settings
+  // mascot_active_id; brak = startowa. Każdy buduje swoją historię:
+  // galeria trzyma imię, opowieść i źródło każdej wersji.
+
+  getMascots: defineAction({
+    description:
+      "Zwraca galerię maskotek użytkownika (własne zdjęcia i grafiki AI z imieniem, historią i URL obrazu) oraz id aktywnej; null = startowa maskotka Osy.",
+    request: z.object({}),
+    response: mascotStateOut,
+    async handler(ctx): Promise<MascotState> {
+      return readMascotState(ctx);
+    },
+  }),
+
+  uploadMascot: defineAction({
+    description:
+      "Wgrywa własne zdjęcie/grafikę jako maskotkę agenta (PNG/JPEG/WEBP/GIF, walidacja sygnatury pliku server-side), zapisuje imię i historię, ustawia ją jako aktywną we wszystkich widokach.",
+    request: z.object({
+      name: z.string().trim().max(60).optional(),
+      story: z.string().trim().max(500).optional(),
+      dataBase64: z.string().min(16).max(8_000_000),
+      mimeType: z.string().trim().max(60),
+    }),
+    response: mascotStateOut,
+    async handler(ctx, args): Promise<MascotState> {
+      const bytes = b64decode(args.dataBase64);
+      if (bytes.length > 6_000_000)
+        throw new Error("Obraz za duży (max 6 MB). Wybierz mniejsze zdjęcie.");
+      const detected = detectImageType(bytes);
+      if (!detected)
+        throw new Error("To nie jest obraz PNG, JPEG, WEBP ani GIF — maskotka nie zapisana.");
+      const blobKey = `mascot/${crypto.randomUUID()}.${detected.ext}`;
+      await ctx.blobs.put(blobKey, bytes, { contentType: detected.mime });
+      const inserted = await ctx
+        .db<typeof schema>()
+        .insert(schema.mascots)
+        .values({
+          name: args.name?.trim() || "Moja maskotka",
+          story: args.story?.trim() ?? "",
+          source: "upload",
+          blobKey,
+          prompt: null,
+        })
+        .returning({ id: schema.mascots.id });
+      const id = inserted[0]?.id;
+      if (id !== undefined) await setSetting(ctx, "mascot_active_id", String(id));
+      ctx.invalidateQueries();
+      return readMascotState(ctx);
+    },
+  }),
+
+  generateMascot: defineAction({
+    description:
+      "Generuje maskotkę agenta przez AI z opisu użytkownika (portret postaci, ciemne tło, bez tekstu), zapisuje ją w galerii z imieniem, historią i promptem oraz ustawia jako aktywną.",
+    request: z.object({
+      prompt: z.string().trim().min(3).max(600),
+      name: z.string().trim().max(60).optional(),
+      story: z.string().trim().max(500).optional(),
+    }),
+    response: mascotStateOut,
+    async handler(ctx, args): Promise<MascotState> {
+      const framed =
+        `Mascot character portrait for a mobile AI agent app, single character centered, head and shoulders, facing the viewer, expressive and memorable. ` +
+        `User's idea: ${args.prompt}. ` +
+        `Digital illustration, rich detail, dramatic rim light, deep dark navy-black background that blends into a dark app interface, character clearly separated from the background. ` +
+        `No text, no letters, no words, no logo, no watermark.`;
+      let media: Awaited<ReturnType<Ctx["tool"]["generate_media"]>>;
+      try {
+        media = await ctx.tool.generate_media(framed, { orientation: "portrait" });
+      } catch (e) {
+        throw new Error(
+          `Generowanie maskotki nie wyszło: ${e instanceof Error ? e.message : "nieznany błąd"}. Spróbuj jeszcze raz albo wgraj własne zdjęcie.`,
+        );
+      }
+      const inserted = await ctx
+        .db<typeof schema>()
+        .insert(schema.mascots)
+        .values({
+          name: args.name?.trim() || "Maskotka AI",
+          story: args.story?.trim() ?? "",
+          source: "ai",
+          blobKey: media.blobKey,
+          prompt: args.prompt,
+        })
+        .returning({ id: schema.mascots.id });
+      const id = inserted[0]?.id;
+      if (id !== undefined) await setSetting(ctx, "mascot_active_id", String(id));
+      ctx.invalidateQueries();
+      return readMascotState(ctx);
+    },
+  }),
+
+  setActiveMascot: defineAction({
+    description:
+      "Ustawia aktywną maskotkę agenta z galerii albo wraca do startowej maskotki Osy (id null). Działa we wszystkich widokach: home, profil, czat, CLI i panele czynności.",
+    request: z.object({ id: z.number().int().positive().nullable() }),
+    response: mascotStateOut,
+    async handler(ctx, args): Promise<MascotState> {
+      if (args.id === null) {
+        await setSetting(ctx, "mascot_active_id", "");
+      } else {
+        const rows = await ctx
+          .db<typeof schema>()
+          .select()
+          .from(schema.mascots)
+          .where(eq(schema.mascots.id, args.id));
+        if (!rows[0]) throw new Error("Nie ma takiej maskotki w galerii.");
+        await setSetting(ctx, "mascot_active_id", String(args.id));
+      }
+      ctx.invalidateQueries();
+      return readMascotState(ctx);
+    },
+  }),
+
+  updateMascot: defineAction({
+    description: "Zmienia imię i historię maskotki w galerii (każdy buduje swoją opowieść postaci).",
+    request: z.object({
+      id: z.number().int().positive(),
+      name: z.string().trim().min(1).max(60),
+      story: z.string().trim().max(500),
+    }),
+    response: mascotStateOut,
+    async handler(ctx, args): Promise<MascotState> {
+      await ctx
+        .db<typeof schema>()
+        .update(schema.mascots)
+        .set({ name: args.name, story: args.story })
+        .where(eq(schema.mascots.id, args.id));
+      ctx.invalidateQueries();
+      return readMascotState(ctx);
+    },
+  }),
+
+  deleteMascot: defineAction({
+    description:
+      "Usuwa maskotkę z galerii wraz z obrazem; jeśli była aktywna, wraca startowa maskotka Osy.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: mascotStateOut,
+    async handler(ctx, args): Promise<MascotState> {
+      const rows = await ctx
+        .db<typeof schema>()
+        .select()
+        .from(schema.mascots)
+        .where(eq(schema.mascots.id, args.id));
+      const row = rows[0];
+      if (row) {
+        await ctx.db<typeof schema>().delete(schema.mascots).where(eq(schema.mascots.id, args.id));
+        try {
+          await ctx.blobs.delete(row.blobKey);
+        } catch {
+          // Wpis galerii usunięty; osierocony blob nie wraca do UI.
+        }
+        if ((await getSetting(ctx, "mascot_active_id")) === String(args.id))
+          await setSetting(ctx, "mascot_active_id", "");
+      }
+      ctx.invalidateQueries();
+      return readMascotState(ctx);
     },
   }),
 

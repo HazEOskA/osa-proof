@@ -8,6 +8,19 @@
 // (mutacje/query/czat), żadnej udawanej pracy; pigułka przy maskotce pokazuje
 // nazwę czynności po polsku. Dotyk = reakcja i dymek z prawdziwym statusem.
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api, type ApiResponse } from "./api";
+
+export type MascotItem = ApiResponse<typeof api, "getMascots">["items"][number];
+
+/** Galeria maskotek + aktywna; jeden cache dla wszystkich widoków. */
+export function useMascots() {
+  return useQuery({
+    queryKey: ["mascots"],
+    queryFn: () => api.getMascots({}),
+    staleTime: 30_000,
+  });
+}
 import idleImg from "./assets/mascot-idle.jpg";
 import workingImg from "./assets/mascot-working.webp";
 import searchingImg from "./assets/mascot-searching.webp";
@@ -15,6 +28,9 @@ import verifyingImg from "./assets/mascot-verifying.webp";
 import analyzingImg from "./assets/mascot-analyzing.webp";
 import planningImg from "./assets/mascot-planning.webp";
 import thinkingImg from "./assets/mascot-thinking.webp";
+
+/** Startowa maskotka Osy (kadr idle) — karta w galerii studia maskotki. */
+export const STARTER_MASCOT_IMG = idleImg;
 
 export type MascotState =
   | "idle"
@@ -135,6 +151,14 @@ export function Mascot({
   const compact = size < 84;
   const pose = POSE[state];
   const activityLabel = activity ?? MASCOT_ACTIVITY[state];
+  // Własna maskotka użytkownika (zdjęcie/AI) przejmuje wszystkie stany;
+  // brak aktywnej = startowe kadry czynności Osy.
+  const mascots = useMascots();
+  const mascotData = mascots.data;
+  const custom: MascotItem | undefined =
+    mascotData?.activeId != null
+      ? mascotData.items.find((m) => m.id === mascotData.activeId)
+      : undefined;
 
   useEffect(
     () => () => {
@@ -152,7 +176,16 @@ export function Mascot({
   };
 
   const tap = () => {
-    const pool = lines && lines.length > 0 ? lines : DEFAULT_LINES[state];
+    const customLines =
+      custom && (state === "idle" || state === "success" || state === "error")
+        ? [
+          `Jestem ${custom.name}.`,
+          ...(custom.story ? [custom.story] : []),
+          "Moja historia, mój dowód. CLAIM ≠ PROOF.",
+        ]
+      : null;
+    const pool =
+      lines && lines.length > 0 ? lines : customLines ?? DEFAULT_LINES[state];
     const line = pool[tapCount.current % pool.length] ?? pool[0] ?? "";
     tapCount.current += 1;
     setSpeech(line);
@@ -276,20 +309,32 @@ export function Mascot({
             compact ? "rounded-full ring-2 ring-[#2a2a55]" : "mascot-fade"
           } ${TYPING.includes(state) ? "mascot-typing" : THINKING.includes(state) ? "mascot-think" : "mascot-breathe"}`}
         >
-          {POSES.map((p) => (
+          {custom ? (
             <img
-              key={p.key}
-              src={p.src}
+              key={custom.id}
+              src={custom.url}
               alt=""
               aria-hidden
               draggable={false}
-              className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500"
-              style={{
-                objectPosition: compact ? p.compactPos : p.pos,
-                opacity: pose === p.key ? 1 : 0,
-              }}
+              className="absolute inset-0 h-full w-full object-cover"
+              style={{ objectPosition: "50% 32%" }}
             />
-          ))}
+          ) : (
+            POSES.map((p) => (
+              <img
+                key={p.key}
+                src={p.src}
+                alt=""
+                aria-hidden
+                draggable={false}
+                className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500"
+                style={{
+                  objectPosition: compact ? p.compactPos : p.pos,
+                  opacity: pose === p.key ? 1 : 0,
+                }}
+              />
+            ))
+          )}
           {(state === "searching" || state === "verifying") && !compact && (
             <span
               aria-hidden

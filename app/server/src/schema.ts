@@ -173,6 +173,23 @@ export const codeTasks = sqliteTable("code_tasks", {
     .$defaultFn(() => new Date()),
 });
 
+// Maskotka użytkownika: startowa (grafiki Osy, wbudowana w klienta) albo
+// własna — wgrane zdjęcie lub grafika wygenerowana przez AI. Bajty obrazu
+// żyją w ctx.blobs, tu tylko klucz; aktywna maskotka w settings
+// (mascot_active_id, brak/puste = startowa). Galeria = historia postaci:
+// imię, opowieść właściciela i źródło każdej wersji.
+export const mascots = sqliteTable("mascots", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  story: text("story").notNull().default(""),
+  source: text("source", { enum: ["upload", "ai"] }).notNull(),
+  blobKey: text("blob_key").notNull(),
+  prompt: text("prompt"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 export const notificationDeliveries = sqliteTable("notification_deliveries", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   channel: text("channel", { enum: ["in_app", "webhook", "ntfy"] }).notNull(),

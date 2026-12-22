@@ -46,6 +46,7 @@ import { api, type ApiResponse } from "./api";
 import { ChatScreen } from "./Chat";
 import { ChatSettingsScreen } from "./ChatSettings";
 import { Mascot, MascotActivityRow, type MascotState } from "./Mascot";
+import { MascotStudioScreen } from "./MascotStudio";
 import { LookFeelScreen, LoadingIndicator, fontStack, themeVars } from "./LookFeel";
 import {
   FleetScreen,
@@ -54,6 +55,7 @@ import {
   PluginsScreen,
   SelfHostedScreen,
   mcpStatusLabel,
+  notifyBadgeStyle,
 } from "./Unlock";
 import {
   AgentSettingsScreen,
@@ -82,6 +84,7 @@ type View =
   | "agentSettings"
   | "settings"
   | "lookfeel"
+  | "mascot"
   | "chatSettings"
   | "receipts"
   | "receipt"
@@ -304,6 +307,11 @@ const LAYERS: { name: string; role: string; status: Status }[] = [
 export function App() {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>("home");
+  const [mascotReturn, setMascotReturn] = useState<View>("settings");
+  const openMascot = (from: View) => {
+    setMascotReturn(from);
+    setView("mascot");
+  };
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
@@ -588,11 +596,7 @@ export function App() {
                   <span
                     aria-hidden
                     className="absolute -top-1.5 -right-2.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] font-black"
-                    style={
-                      category === "cli"
-                        ? { background: "#fbbf24", color: "#000" }
-                        : { background: "var(--accent)", color: "#fff" }
-                    }
+                    style={notifyBadgeStyle(data.notifications.categories)}
                   >
                     {data.notifications.unread > 99 ? "99+" : data.notifications.unread}
                   </span>
@@ -774,8 +778,8 @@ export function App() {
               {data.notifications.unread > 0 && (
                 <span
                   aria-hidden
-                  className="absolute -top-1 -right-1 flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-black text-white"
-                  style={{ background: "var(--accent)" }}
+                  className="absolute -top-1 -right-1 flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-black"
+                  style={notifyBadgeStyle(data.notifications.categories)}
                 >
                   {data.notifications.unread > 99 ? "99+" : data.notifications.unread}
                 </span>
@@ -820,19 +824,31 @@ export function App() {
                   (runtime.data?.slot ? `slot ${runtime.data.slot}` : "teraz")}
               </span>
             </p>
-            <button
-              type="button"
-              aria-label={`Profil agenta ${settings.agentName}`}
-              onClick={() => setView("agent")}
-              className="mt-3 flex items-center gap-1 rounded-full px-4 py-2 text-[14px] font-extrabold"
-              style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
-            >
-              Profil agenta <ChevronRight size={16} />
-            </button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                aria-label={`Profil agenta ${settings.agentName}`}
+                onClick={() => setView("agent")}
+                className="flex items-center gap-1 rounded-full px-4 py-2 text-[14px] font-extrabold"
+                style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+              >
+                Profil agenta <ChevronRight size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label="Zmień maskotkę — własne zdjęcie albo AI"
+                onClick={() => openMascot("home")}
+                className="flex items-center gap-1 rounded-full px-4 py-2 text-[14px] font-extrabold"
+                style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+              >
+                Zmień maskotkę <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
         </div>
         <p className="px-2 pt-2 text-center text-[13px] font-bold text-[var(--dim)]">
-          Dotknij maskotkę — poda status łańcucha.
+          Dotknij maskotkę — poda status łańcucha. Startowa jest Osy, własną
+          zbudujesz z zdjęcia albo AI.
         </p>
 
         <div className="relative">
@@ -1042,6 +1058,13 @@ export function App() {
             onClick={() => setView("agentSettings")}
           />
           <Row
+            icon={<Sparkles size={24} />}
+            label="Maskotka"
+            sub="startowa Osy albo własna ze zdjęcia / AI — Twoja historia"
+            wrapSub
+            onClick={() => openMascot("agent")}
+          />
+          <Row
             icon={<Plug size={24} />}
             label="Połączenie agenta"
             value={connectionShortLabel(settings.agentConnection)}
@@ -1183,6 +1206,13 @@ export function App() {
             value={settings.appearance === "system" ? "System" : settings.appearance === "light" ? "Light" : "Dark"}
             sub="Appearance · Accent · Font · Text Size · Loading Indicator"
             onClick={() => setView("lookfeel")}
+          />
+          <Row
+            icon={<Sparkles size={24} />}
+            label="Maskotka"
+            sub="startowa Osy albo własna — zdjęcie, AI, galeria Twojej historii"
+            wrapSub
+            onClick={() => openMascot("settings")}
             last
           />
         </Card>
@@ -1284,8 +1314,8 @@ export function App() {
                   {data.notifications.unread > 0 && (
                     <span
                       aria-hidden
-                      className="absolute -top-2 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-black text-white"
-                      style={{ background: "var(--accent)" }}
+                      className="absolute -top-2 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-black"
+                      style={notifyBadgeStyle(data.notifications.categories)}
                     >
                       {data.notifications.unread > 99 ? "99+" : data.notifications.unread}
                     </span>
@@ -1294,7 +1324,13 @@ export function App() {
                 <span className="min-w-0 flex-1">
                   <span className="block text-[17px] font-extrabold">Notifications</span>
                   <span className="block truncate text-sm font-semibold text-[var(--dim)]">
-                    inbox {data.notifications.unread} nieprzeczytanych · kanał zewnętrzny{" "}
+                    {data.notifications.unread > 0
+                      ? data.notifications.categories
+                          .filter((c) => c.unread > 0)
+                          .map((c) => `${c.label} ${c.unread}`)
+                          .join(" · ")
+                      : "inbox przeczytany"}{" "}
+                    · kanał zewnętrzny{" "}
                     {data.notifications.channelKind === "none"
                       ? "niepodpięty"
                       : data.notifications.channelKind}{" "}
@@ -1482,6 +1518,16 @@ export function App() {
         settings={settings}
         onBack={() => setView("settings")}
         onChange={(patch) => saveSettings.mutate(patch)}
+      />,
+    );
+  }
+
+  if (view === "mascot") {
+    return shell(
+      <MascotStudioScreen
+        agentName={settings.agentName}
+        onBack={() => setView(mascotReturn)}
+        onNotice={setNotice}
       />,
     );
   }

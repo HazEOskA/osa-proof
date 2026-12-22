@@ -7,17 +7,22 @@ import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import {
+  AlertTriangle,
   ArrowLeft,
   Bell,
   Check,
+  CheckCircle2,
   ChevronDown,
   Copy,
   Download,
+  Info,
+  MessageSquare,
   Plug,
   Plus,
   Puzzle,
   Receipt,
   Server,
+  Stamp,
   Trash2,
   Upload,
   Users,
@@ -1629,12 +1634,44 @@ export type NotificationsState = State["notifications"];
 export type SelfHostState = State["selfHost"];
 type NotifyEventId = NotificationsState["events"][number];
 
-export const NOTIFY_EVENTS: { id: NotifyEventId; label: string }[] = [
-  { id: "receipt.sealed", label: "receipt.sealed — po zapieczętowaniu receiptu" },
-  { id: "receipt.anchored", label: "receipt.anchored — po zakotwiczeniu on-chain" },
-  { id: "verification.done", label: "verification.done — po weryfikacji PASS/FAIL" },
-  { id: "plugin.failed", label: "plugin.failed — gdy dostawa pluginu padnie" },
-  { id: "agent.reply", label: "agent.reply — gdy agent odpowie w czacie" },
+export type NotifyCategoryId = NotificationsState["categories"][number]["id"];
+
+// Kolor + ikona per kategoria powiadomień. Kolejność kategorii i etykiety
+// liczy serwer (priorytet: wymaga reakcji → zatwierdzone → wykonane →
+// agent → system); tu tylko wygląd, żeby kropka/badge mówiły, co to jest,
+// zanim otworzysz inbox.
+export const NOTIFY_CATEGORY_META: Record<
+  NotifyCategoryId,
+  { color: string; bg: string; badgeText: string; Icon: typeof Bell }
+> = {
+  action: { color: "#f87171", bg: "rgba(248,113,113,.16)", badgeText: "#fff", Icon: AlertTriangle },
+  approval: { color: "#fbbf24", bg: "rgba(251,191,36,.16)", badgeText: "#000", Icon: Stamp },
+  done: { color: "#34d399", bg: "rgba(52,211,153,.16)", badgeText: "#000", Icon: CheckCircle2 },
+  agent: { color: "#38bdf8", bg: "rgba(56,189,248,.16)", badgeText: "#000", Icon: MessageSquare },
+  system: { color: "#9a9ac0", bg: "rgba(154,154,192,.16)", badgeText: "#000", Icon: Info },
+};
+
+/** Kolor licznika nieprzeczytanych = kolor najpilniejszej kategorii z nieprzeczytanymi. */
+export function notifyBadgeStyle(categories: NotificationsState["categories"]): {
+  background: string;
+  color: string;
+} {
+  const top = categories.find((c) => c.unread > 0);
+  if (!top) return { background: "var(--accent)", color: "#fff" };
+  const meta = NOTIFY_CATEGORY_META[top.id];
+  return { background: meta.color, color: meta.badgeText };
+}
+
+export const NOTIFY_EVENTS: { id: NotifyEventId; label: string; categories: NotifyCategoryId[] }[] = [
+  { id: "receipt.sealed", label: "receipt.sealed — po zapieczętowaniu receiptu", categories: ["approval"] },
+  { id: "receipt.anchored", label: "receipt.anchored — po zakotwiczeniu on-chain", categories: ["done"] },
+  {
+    id: "verification.done",
+    label: "verification.done — PASS do Wykonane, FAIL do Wymaga reakcji",
+    categories: ["done", "action"],
+  },
+  { id: "plugin.failed", label: "plugin.failed — gdy dostawa pluginu padnie", categories: ["action"] },
+  { id: "agent.reply", label: "agent.reply — gdy agent odpowie w czacie", categories: ["agent"] },
 ];
 
 function SwitchRow({
@@ -1690,6 +1727,7 @@ export function NotificationsScreen({
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [url, setUrl] = useState(n.webhookUrl);
+  const [filter, setFilter] = useState<"all" | NotifyCategoryId>("all");
   const fail = (e: unknown) => {
     setNote("");
     setError(e instanceof Error ? e.message : "Nie udało się. Spróbuj jeszcze raz.");
@@ -1739,8 +1777,14 @@ export function NotificationsScreen({
     <div className="pb-10">
       <Header title="Powiadomienia" onBack={onBack} />
       <p className="px-2 pb-2 font-semibold text-[var(--dim)]">
-        Push w tej przestrzeni to inbox w aplikacji z licznikiem nieprzeczytanych plus opcjonalny kanał
-        webhook/ntfy wysyłany server-side z logiem dostaw. Powiadomień systemowych powłoki nie udajemy.
+        Inbox jest pogrupowany kolorami w kolejności priorytetu:{" "}
+        <span style={{ color: NOTIFY_CATEGORY_META.action.color }}>czerwone = wymaga reakcji</span>,{" "}
+        <span style={{ color: NOTIFY_CATEGORY_META.approval.color }}>żółte = zatwierdzone przez Ciebie</span>,{" "}
+        <span style={{ color: NOTIFY_CATEGORY_META.done.color }}>zielone = wykonane</span>,{" "}
+        <span style={{ color: NOTIFY_CATEGORY_META.agent.color }}>niebieskie = agent/czat</span>,{" "}
+        <span style={{ color: NOTIFY_CATEGORY_META.system.color }}>szare = system</span>. Licznik na dzwonku i
+        w dolnej nawigacji ma kolor najpilniejszej kategorii z nieprzeczytanymi. Kanał zewnętrzny webhook/ntfy
+        idzie server-side z logiem dostaw; powiadomień systemowych powłoki nie udajemy.
       </p>
       <Notice error={error} note={note} />
       {busy && (
@@ -1863,13 +1907,24 @@ export function NotificationsScreen({
                 className="h-6 w-6 shrink-0"
                 style={{ accentColor: "var(--accent)" }}
               />
+              <span className="flex shrink-0 gap-1" aria-hidden>
+                {ev.categories.map((cat) => (
+                  <span
+                    key={cat}
+                    className="h-3 w-3 rounded-full"
+                    style={{ background: NOTIFY_CATEGORY_META[cat].color }}
+                  />
+                ))}
+              </span>
               <span className="mono text-sm font-bold">{ev.label}</span>
             </label>
           );
         })}
       </Card>
 
-      <SectionLabel>Inbox ({n.total})</SectionLabel>
+      <SectionLabel>
+        Inbox ({n.total}){n.unread > 0 ? ` · ${n.unread} nieprzeczytanych` : " · wszystko przeczytane"}
+      </SectionLabel>
       {n.items.length === 0 ? (
         <Card>
           <p className="px-6 py-8 text-center font-bold text-[var(--dim)]">
@@ -1879,6 +1934,51 @@ export function NotificationsScreen({
         </Card>
       ) : (
         <>
+          {/* Filtry kategorii: kolor = rodzaj sprawy, licznik = nieprzeczytane. */}
+          <div className="flex flex-wrap gap-2 pb-3" role="group" aria-label="Filtr kategorii powiadomień">
+            <button
+              type="button"
+              aria-pressed={filter === "all"}
+              onClick={() => setFilter("all")}
+              className="flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-extrabold"
+              style={
+                filter === "all"
+                  ? { background: "var(--text)", color: "var(--bg)" }
+                  : { background: "var(--surface-2)", color: "var(--dim)", border: "1px solid var(--border)" }
+              }
+            >
+              Wszystkie
+              {n.unread > 0 && <span className="mono text-xs">{n.unread}</span>}
+            </button>
+            {n.categories.map((cat) => {
+              const meta = NOTIFY_CATEGORY_META[cat.id];
+              const active = filter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`Kategoria ${cat.label}, nieprzeczytanych ${cat.unread} z ${cat.total}`}
+                  onClick={() => setFilter(active ? "all" : cat.id)}
+                  className="flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-extrabold"
+                  style={
+                    active
+                      ? { background: meta.color, color: meta.badgeText }
+                      : {
+                          background: meta.bg,
+                          color: meta.color,
+                          border: `1px solid ${meta.color}`,
+                          opacity: cat.total === 0 ? 0.45 : 1,
+                        }
+                  }
+                >
+                  <meta.Icon size={15} aria-hidden />
+                  {cat.label}
+                  {cat.unread > 0 && <span className="mono text-xs">{cat.unread}</span>}
+                </button>
+              );
+            })}
+          </div>
           <div className="flex flex-wrap gap-3 pb-3">
             <button
               type="button"
@@ -1899,36 +1999,101 @@ export function NotificationsScreen({
               Wyczyść przeczytane
             </button>
           </div>
-          <Card>
-            {n.items.map((item, i) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-label={`Powiadomienie: ${item.title}`}
-                onClick={() => {
-                  if (!item.read) markRead.mutate({ ids: [item.id] });
-                  if (item.receiptId != null) onOpenReceipt(item.receiptId);
-                  else if (item.conversationId != null) onOpenChat();
-                }}
-                className="flex w-full items-start gap-3 px-5 py-3.5 text-left"
-                style={i === n.items.length - 1 ? undefined : { borderBottom: "1px solid var(--border)" }}
-              >
-                <span
-                  aria-hidden
-                  className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ background: item.read ? "var(--border)" : "var(--accent)" }}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className={`block ${item.read ? "font-bold" : "font-extrabold"}`}>{item.title}</span>
-                  <span className="block text-sm font-semibold break-words text-[var(--dim)]">{item.body}</span>
-                  <span className="mono block pt-0.5 text-xs font-bold text-[var(--dim)]">
-                    {item.event} · {fmtTime(item.createdAt)}
-                    {item.read ? " · przeczytane" : " · nieprzeczytane"}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </Card>
+          {/* Grupy w kolejności priorytetu: najpierw to, co wymaga reakcji
+              i zatwierdzenia, potem wykonane, na dole czat i system. */}
+          {n.categories
+            .filter((cat) => filter === "all" || filter === cat.id)
+            .map((cat) => {
+              const meta = NOTIFY_CATEGORY_META[cat.id];
+              const items = n.items.filter((x) => x.category === cat.id);
+              if (items.length === 0 && filter === "all") return null;
+              return (
+                <div key={cat.id} className="pb-4">
+                  <div className="flex items-center gap-2.5 px-1 pb-2">
+                    <span
+                      aria-hidden
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                      style={{ background: meta.bg, color: meta.color }}
+                    >
+                      <meta.Icon size={17} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-extrabold" style={{ color: meta.color }}>
+                        {cat.label}
+                        {cat.unread > 0 ? ` · ${cat.unread} nowych` : ""}
+                      </span>
+                      <span className="block text-xs font-semibold text-[var(--dim)]">{cat.hint}</span>
+                    </span>
+                    {cat.unread > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`Oznacz kategorię ${cat.label} jako przeczytaną`}
+                        onClick={() => markRead.mutate({ category: cat.id })}
+                        className="shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold"
+                        style={{ background: meta.bg, color: meta.color, border: `1px solid ${meta.color}` }}
+                      >
+                        Przeczytane ✓
+                      </button>
+                    )}
+                  </div>
+                  {items.length === 0 ? (
+                    <Card>
+                      <p className="px-6 py-6 text-center font-bold text-[var(--dim)]">
+                        Brak powiadomień w kategorii {cat.label}.
+                      </p>
+                    </Card>
+                  ) : (
+                    <Card>
+                      {items.map((item, i) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-label={`Powiadomienie (${cat.label}): ${item.title}`}
+                          onClick={() => {
+                            if (!item.read) markRead.mutate({ ids: [item.id] });
+                            if (item.receiptId != null) onOpenReceipt(item.receiptId);
+                            else if (item.conversationId != null) onOpenChat();
+                          }}
+                          className="flex w-full items-start gap-3 px-4 py-3.5 text-left"
+                          style={{
+                            ...(i === items.length - 1
+                              ? {}
+                              : { borderBottom: "1px solid var(--border)" }),
+                            ...(item.read ? {} : { background: meta.bg }),
+                          }}
+                        >
+                          <span
+                            aria-hidden
+                            className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                            style={{
+                              background: item.read ? "var(--surface-2)" : meta.color,
+                              color: item.read ? meta.color : meta.badgeText,
+                              opacity: item.read ? 0.55 : 1,
+                            }}
+                          >
+                            <meta.Icon size={18} />
+                          </span>
+                          <span className={`min-w-0 flex-1 ${item.read ? "opacity-70" : ""}`}>
+                            <span className={`block ${item.read ? "font-bold" : "font-extrabold"}`}>
+                              {item.title}
+                            </span>
+                            <span className="block text-sm font-semibold break-words text-[var(--dim)]">
+                              {item.body}
+                            </span>
+                            <span className="mono block pt-0.5 text-xs font-bold text-[var(--dim)]">
+                              <span style={{ color: meta.color }}>{cat.label}</span> · {item.event} ·{" "}
+                              {fmtTime(item.createdAt)}
+                              {item.read ? " · przeczytane" : " · NOWE"}
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    </Card>
+                  )}
+                </div>
+              );
+            })}
         </>
       )}
 
