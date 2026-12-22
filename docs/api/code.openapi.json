@@ -1,0 +1,2939 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "OSA Proof Code contract",
+    "version": "1.0.0",
+    "description": "Canonical repository/frontend boundary. Implementation lives in the coding-agent-platform server adapters using its existing OAuth/session/task runtime. A schema or test does not establish deployed WORKING. Mutations never merge automatically."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "x-osa-implementation-status": "CONTRACT_ONLY_VERIFY_ADAPTER_AND_DEPLOYMENT_SEPARATELY",
+  "x-osa-secrets": "OAuth tokens, model credentials and signing private keys stay server-side; never in DTOs, browser bundles, APKs or logs.",
+  "x-osa-session": "The adapter's existing authenticated server session. This contract does not create another login or approval system.",
+  "paths": {
+    "/api/code/repos": {
+      "get": {
+        "operationId": "listCodeRepositories",
+        "summary": "List repositories visible to this request.",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39
+            },
+            "description": "Public owner to list; anonymous requests require this or a server-configured public default. Authenticated listing may use the caller's existing GitHub grant."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
+        ],
+        "x-osa-auth": "PUBLIC_REPOSITORIES_ANONYMOUS_PRIVATE_REPOSITORIES_SERVER_OAUTH",
+        "x-osa-cache-seconds": 60,
+        "x-osa-cache-scope": "Public namespace or authenticated identity plus OAuth grant, repository, endpoint, ref, page and filters. Authorize before private cache lookup.",
+        "x-osa-automatic-retry": false,
+        "responses": {
+          "200": {
+            "description": "Raw array from server-side GitHub API. Never return credentials. UNKNOWN check state when unavailable.",
+            "headers": {
+              "Link": {
+                "description": "Relative same-origin links for next/prev pages when known.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Page": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "X-Per-Page": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              },
+              "X-Has-Next": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false",
+                    "unknown"
+                  ]
+                }
+              },
+              "Cache-Control": {
+                "description": "Private responses must be no-store; the 60 second cache belongs to the authorized server adapter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CodeRepo"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input, repository or pagination.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An authenticated server session is required.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session scope or GitHub permission denied.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or private; do not reveal private resource existence.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limit. Body status UNKNOWN, retryAfter mirrors Retry-After or is null. Do not retry automatically.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream error; no successful state could be established.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required server-side credential, executor or signer is unavailable.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "GITHUB_TIMEOUT: the upstream read timed out. Body status UNKNOWN; retry only on explicit user action.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/code/repos/{owner}/{repo}/commits": {
+      "get": {
+        "operationId": "listCodeCommits",
+        "summary": "Read public commits anonymously, or private commits through the caller's server-side GitHub OAuth grant.",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "x-osa-auth": "PUBLIC_REPOSITORIES_ANONYMOUS_PRIVATE_REPOSITORIES_SERVER_OAUTH",
+        "x-osa-cache-seconds": 60,
+        "x-osa-cache-scope": "Public namespace or authenticated identity plus OAuth grant, repository, endpoint, ref, page and filters. Authorize before private cache lookup.",
+        "x-osa-automatic-retry": false,
+        "responses": {
+          "200": {
+            "description": "Raw array from server-side GitHub API. Never return credentials. UNKNOWN check state when unavailable.",
+            "headers": {
+              "Link": {
+                "description": "Relative same-origin links for next/prev pages when known.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Page": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "X-Per-Page": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              },
+              "X-Has-Next": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false",
+                    "unknown"
+                  ]
+                }
+              },
+              "Cache-Control": {
+                "description": "Private responses must be no-store; the 60 second cache belongs to the authorized server adapter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CodeCommit"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input, repository or pagination.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An authenticated server session is required.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session scope or GitHub permission denied.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or private; do not reveal private resource existence.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limit. Body status UNKNOWN, retryAfter mirrors Retry-After or is null. Do not retry automatically.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream error; no successful state could be established.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required server-side credential, executor or signer is unavailable.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "GITHUB_TIMEOUT: the upstream read timed out. Body status UNKNOWN; retry only on explicit user action.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/code/repos/{owner}/{repo}/issues": {
+      "get": {
+        "operationId": "listCodeIssues",
+        "summary": "List issues, excluding pull request records returned by GitHub's issues API.",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "all"
+              ],
+              "default": "open"
+            }
+          }
+        ],
+        "x-osa-auth": "PUBLIC_REPOSITORIES_ANONYMOUS_PRIVATE_REPOSITORIES_SERVER_OAUTH",
+        "x-osa-cache-seconds": 60,
+        "x-osa-cache-scope": "Public namespace or authenticated identity plus OAuth grant, repository, endpoint, ref, page and filters. Authorize before private cache lookup.",
+        "x-osa-automatic-retry": false,
+        "responses": {
+          "200": {
+            "description": "Raw array from server-side GitHub API. Never return credentials. UNKNOWN check state when unavailable.",
+            "headers": {
+              "Link": {
+                "description": "Relative same-origin links for next/prev pages when known.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Page": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "X-Per-Page": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              },
+              "X-Has-Next": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false",
+                    "unknown"
+                  ]
+                }
+              },
+              "Cache-Control": {
+                "description": "Private responses must be no-store; the 60 second cache belongs to the authorized server adapter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CodeIssue"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input, repository or pagination.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An authenticated server session is required.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session scope or GitHub permission denied.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or private; do not reveal private resource existence.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limit. Body status UNKNOWN, retryAfter mirrors Retry-After or is null. Do not retry automatically.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream error; no successful state could be established.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required server-side credential, executor or signer is unavailable.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "GITHUB_TIMEOUT: the upstream read timed out. Body status UNKNOWN; retry only on explicit user action.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/code/repos/{owner}/{repo}/pulls": {
+      "get": {
+        "operationId": "listCodePullRequests",
+        "summary": "List pull requests and check summaries. No merge mutation is provided.",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "all"
+              ],
+              "default": "open"
+            }
+          }
+        ],
+        "x-osa-auth": "PUBLIC_REPOSITORIES_ANONYMOUS_PRIVATE_REPOSITORIES_SERVER_OAUTH",
+        "x-osa-cache-seconds": 60,
+        "x-osa-cache-scope": "Public namespace or authenticated identity plus OAuth grant, repository, endpoint, ref, page and filters. Authorize before private cache lookup.",
+        "x-osa-automatic-retry": false,
+        "responses": {
+          "200": {
+            "description": "Raw array from server-side GitHub API. Never return credentials. UNKNOWN check state when unavailable.",
+            "headers": {
+              "Link": {
+                "description": "Relative same-origin links for next/prev pages when known.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Page": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "X-Per-Page": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              },
+              "X-Has-Next": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false",
+                    "unknown"
+                  ]
+                }
+              },
+              "Cache-Control": {
+                "description": "Private responses must be no-store; the 60 second cache belongs to the authorized server adapter.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CodePullRequest"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input, repository or pagination.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An authenticated server session is required.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session scope or GitHub permission denied.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or private; do not reveal private resource existence.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limit. Body status UNKNOWN, retryAfter mirrors Retry-After or is null. Do not retry automatically.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream error; no successful state could be established.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required server-side credential, executor or signer is unavailable.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "GITHUB_TIMEOUT: the upstream read timed out. Body status UNKNOWN; retry only on explicit user action.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/code/tasks": {
+      "post": {
+        "operationId": "createCodeTask",
+        "summary": "Submit to the existing durable task runtime after authorization, cost and signer checks.",
+        "x-osa-auth": "EXISTING_SERVER_SESSION_REQUIRED",
+        "x-osa-human-approval": "Every positive budget returns 409 APPROVAL_REQUIRED before enqueue. Request flags cannot grant approval. Zero budget still requires confirmed cost policy.",
+        "x-osa-mutations": "Use the adapter's existing same-origin/CSRF guard. No merge, deploy or publish authority is implied.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeTaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Durably accepted. Signed action receipt binds request, result and decision trace. Do not return this for an in-memory placeholder or a missing executor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeAcceptedTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input, repository or pagination.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An authenticated server session is required.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session scope or GitHub permission denied.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or private; do not reveal private resource existence.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "APPROVAL_REQUIRED: positive budget needs a human-bound decision; no task or provider execution has started.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CODE_REQUEST_TOO_LARGE: the request body exceeds the 64 KiB byte limit. Reading is stopped before admission.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "CODE_JSON_REQUIRED: the request must use application/json.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limit. Body status UNKNOWN, retryAfter mirrors Retry-After or is null. Do not retry automatically.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream error; no successful state could be established.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required server-side credential, executor or signer is unavailable.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/code/tasks/{id}": {
+      "get": {
+        "operationId": "getCodeTask",
+        "summary": "Read a task through existing session, tenant and ownership checks.",
+        "x-osa-auth": "EXISTING_SERVER_SESSION_REQUIRED",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Projection of existing runtime evidence. UNKNOWN remains UNKNOWN; DONE is not a substitute for receipt verification.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed input, repository or pagination.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An authenticated server session is required.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session scope or GitHub permission denied.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or private; do not reveal private resource existence.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CODE_TASK_UNATTESTED: this owned legacy task has no verifiable Code budget or signed receipt. Body status UNKNOWN; do not fabricate budget zero or a Code execution state.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limit. Body status UNKNOWN, retryAfter mirrors Retry-After or is null. Do not retry automatically.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream error; no successful state could be established.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required server-side credential, executor or signer is unavailable.",
+            "headers": {
+              "Retry-After": {
+                "description": "Only when supplied by upstream; seconds. No automatic retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CodeModel": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "osa-auto",
+          "opencode",
+          "nvidia/nemotron-3.5-lightning-free",
+          "google/gemini-3-pro-preview"
+        ],
+        "description": "Requested target only; availability and cost are separately checked by the executing server."
+      },
+      "CodeChecks": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "PENDING",
+              "UNKNOWN"
+            ]
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "total",
+          "url"
+        ],
+        "additionalProperties": false,
+        "description": "UNKNOWN when absent, unavailable or not applicable. A successful empty check list is not PASS.",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "PASS"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "CodeAuthor": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "login": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avatarUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "login",
+          "avatarUrl"
+        ],
+        "additionalProperties": false
+      },
+      "CodeCommit": {
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string",
+            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536
+          },
+          "author": {
+            "$ref": "#/components/schemas/CodeAuthor"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CodeChecks"
+          }
+        },
+        "required": [
+          "sha",
+          "message",
+          "author",
+          "date",
+          "checks"
+        ],
+        "additionalProperties": false
+      },
+      "CodeRepo": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 39
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "defaultBranch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "openPRs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastCommit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeCommit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CodeChecks"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 65536
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "owner",
+          "name",
+          "private",
+          "defaultBranch",
+          "openPRs",
+          "lastCommit",
+          "checks",
+          "description",
+          "language"
+        ],
+        "additionalProperties": false
+      },
+      "CodeLabel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{6}$"
+          }
+        },
+        "required": [
+          "name",
+          "color"
+        ],
+        "additionalProperties": false
+      },
+      "CodeIssue": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeLabel"
+            }
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CodeChecks"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeAuthor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 262144
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "status",
+          "labels",
+          "url",
+          "updatedAt",
+          "checks",
+          "author",
+          "createdAt",
+          "body",
+          "comments"
+        ],
+        "additionalProperties": false
+      },
+      "CodePullRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED",
+              "MERGED"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeLabel"
+            }
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CodeChecks"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeAuthor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 262144
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "headSha": {
+            "type": "string",
+            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "status",
+          "labels",
+          "url",
+          "updatedAt",
+          "checks",
+          "author",
+          "createdAt",
+          "body",
+          "comments",
+          "draft",
+          "headSha"
+        ],
+        "additionalProperties": false
+      },
+      "CodeTaskRequest": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^\\s*[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/(?!\\.{1,2}\\s*$)[A-Za-z0-9_.-]{1,100}\\s*$"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000,
+            "pattern": "\\S"
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^\\s*(?:[aA][uU][tT][oO]|[oO][sS][aA] [aA][uU][tT][oO]|[oO][sS][aA]-[aA][uU][tT][oO]|[oO][sS][aA]_[aA][uU][tT][oO]|[oO][pP][eE][nN][cC][oO][dD][eE]|[nN][eE][mM][oO][tT][rR][oO][nN]|[nN][vV][iI][dD][iI][aA]/[nN][eE][mM][oO][tT][rR][oO][nN]-3\\.5-[lL][iI][gG][hH][tT][nN][iI][nN][gG]-[fF][rR][eE][eE]|[gG][eE][mM][iI][nN][iI]|[gG][eE][mM][iI][nN][iI] 3 [pP][rR][oO] [pP][rR][eE][vV][iI][eE][wW]|[gG][eE][mM][iI][nN][iI]-3-[pP][rR][oO]-[pP][rR][eE][vV][iI][eE][wW]|[gG][oO][oO][gG][lL][eE]/[gG][eE][mM][iI][nN][iI]-3-[pP][rR][oO]-[pP][rR][eE][vV][iI][eE][wW])\\s*$",
+            "description": "Alias matching is case-insensitive after trimming. The server persists the canonical CodeModel identifier.",
+            "x-osa-normalization": {
+              "trim": true,
+              "case": "lower",
+              "aliases": {
+                "auto": "auto",
+                "osa auto": "osa-auto",
+                "osa-auto": "osa-auto",
+                "osa_auto": "osa-auto",
+                "opencode": "opencode",
+                "nemotron": "nvidia/nemotron-3.5-lightning-free",
+                "nvidia/nemotron-3.5-lightning-free": "nvidia/nemotron-3.5-lightning-free",
+                "gemini": "google/gemini-3-pro-preview",
+                "gemini 3 pro preview": "google/gemini-3-pro-preview",
+                "gemini-3-pro-preview": "google/gemini-3-pro-preview",
+                "google/gemini-3-pro-preview": "google/gemini-3-pro-preview"
+              }
+            }
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "default": 0,
+            "description": "Requested spend limit in USD; every positive value requires human approval before enqueue. Zero is not evidence that a provider is free."
+          }
+        },
+        "required": [
+          "repo",
+          "prompt",
+          "model"
+        ],
+        "additionalProperties": false
+      },
+      "CodeDecisionStep": {
+        "type": "object",
+        "properties": {
+          "gate": {
+            "type": "string",
+            "enum": [
+              "AUTHENTICATION",
+              "REPOSITORY_ACCESS",
+              "MODEL",
+              "BUDGET",
+              "EXECUTOR",
+              "SIGNER",
+              "HUMAN_APPROVAL"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "ALLOW",
+              "DENY",
+              "UNKNOWN",
+              "APPROVAL_REQUIRED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "gate",
+          "result",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "CodeDecisionTrace": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "osa.code_decision_trace.v1"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "TASK_CREATE",
+              "PR_PROPOSE",
+              "MERGE_PROPOSE"
+            ]
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "ALLOW",
+              "APPROVAL_REQUIRED",
+              "BLOCKED"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/CodeDecisionStep"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+          }
+        },
+        "required": [
+          "schema",
+          "action",
+          "actorId",
+          "decision",
+          "steps",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "CodeActionReceipt": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "osa.action_receipt.v1"
+          },
+          "agent_ai_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "runtime_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "execution_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "operation_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "parent_receipt_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "authority_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "policy_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "input_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "request_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "result_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "evidence_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "evidence_sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "evidence_id",
+                "evidence_sha256"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z$"
+          },
+          "receipt_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "signature": {
+            "type": "object",
+            "properties": {
+              "alg": {
+                "const": "Ed25519"
+              },
+              "key_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$"
+              }
+            },
+            "required": [
+              "alg",
+              "key_id",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "schema",
+          "agent_ai_id",
+          "runtime_id",
+          "run_id",
+          "execution_id",
+          "operation_id",
+          "authority_digest",
+          "policy_digest",
+          "input_digest",
+          "request_digest",
+          "result_digest",
+          "evidence_refs",
+          "timestamp",
+          "receipt_digest",
+          "signature"
+        ],
+        "additionalProperties": false
+      },
+      "CodeReceiptResult": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/(?!\\.{1,2}$)[A-Za-z0-9_.-]{1,100}$"
+          },
+          "model": {
+            "$ref": "#/components/schemas/CodeModel"
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "default": 0,
+            "description": "Requested spend limit in USD; every positive value requires human approval before enqueue. Zero is not evidence that a provider is free."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE",
+              "FAILED",
+              "UNKNOWN",
+              "CANCELLED",
+              "APPROVAL_REQUIRED",
+              "BLOCKED"
+            ]
+          },
+          "decisionTraceHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "taskId",
+          "repo",
+          "model",
+          "budget",
+          "status",
+          "decisionTraceHash"
+        ],
+        "additionalProperties": false
+      },
+      "CodeReceiptVerification": {
+        "type": "object",
+        "properties": {
+          "integrity": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "UNKNOWN"
+            ]
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "required": [
+          "integrity",
+          "provenance"
+        ],
+        "additionalProperties": false,
+        "description": "PASS integrity requires actual digest/signature verification; PASS provenance additionally requires an independently trusted issuer key and expected binding. Schema validation proves neither.",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "provenance": {
+                  "const": "PASS"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "integrity": {
+                  "const": "PASS"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "CodeTask": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/(?!\\.{1,2}$)[A-Za-z0-9_.-]{1,100}$"
+          },
+          "model": {
+            "$ref": "#/components/schemas/CodeModel"
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "default": 0,
+            "description": "Requested spend limit in USD; every positive value requires human approval before enqueue. Zero is not evidence that a provider is free."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE",
+              "FAILED",
+              "UNKNOWN",
+              "CANCELLED"
+            ]
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeActionReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receiptHash": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receiptResult": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeReceiptResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decisionTrace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeDecisionTrace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decisionTraceHash": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verification": {
+            "$ref": "#/components/schemas/CodeReceiptVerification"
+          }
+        },
+        "required": [
+          "taskId",
+          "repo",
+          "model",
+          "budget",
+          "status",
+          "receipt",
+          "receiptHash",
+          "receiptResult",
+          "decisionTrace",
+          "decisionTraceHash",
+          "verification"
+        ],
+        "additionalProperties": false,
+        "description": "Existing runtime projection. ReceiptResult records the signed action; it may precede the current GET status. Null receipt fields are legacy-only and both verification statuses must be UNKNOWN.",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "receipt": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "receiptHash": {
+                  "type": "null"
+                },
+                "receiptResult": {
+                  "type": "null"
+                },
+                "decisionTrace": {
+                  "type": "null"
+                },
+                "decisionTraceHash": {
+                  "type": "null"
+                },
+                "verification": {
+                  "properties": {
+                    "integrity": {
+                      "const": "UNKNOWN"
+                    },
+                    "provenance": {
+                      "const": "UNKNOWN"
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "receiptHash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "receiptResult": {
+                  "$ref": "#/components/schemas/CodeReceiptResult"
+                },
+                "decisionTrace": {
+                  "$ref": "#/components/schemas/CodeDecisionTrace"
+                },
+                "decisionTraceHash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "CodeAcceptedTask": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/(?!\\.{1,2}$)[A-Za-z0-9_.-]{1,100}$"
+          },
+          "model": {
+            "$ref": "#/components/schemas/CodeModel"
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "default": 0,
+            "description": "Requested spend limit in USD; every positive value requires human approval before enqueue. Zero is not evidence that a provider is free.",
+            "const": 0
+          },
+          "status": {
+            "const": "QUEUED"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/CodeActionReceipt"
+          },
+          "receiptHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "receiptResult": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CodeReceiptResult"
+              },
+              {
+                "properties": {
+                  "status": {
+                    "const": "QUEUED"
+                  }
+                }
+              }
+            ]
+          },
+          "decisionTrace": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CodeDecisionTrace"
+              },
+              {
+                "properties": {
+                  "action": {
+                    "const": "TASK_CREATE"
+                  },
+                  "decision": {
+                    "const": "ALLOW"
+                  }
+                }
+              }
+            ]
+          },
+          "decisionTraceHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "verification": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CodeReceiptVerification"
+              },
+              {
+                "properties": {
+                  "integrity": {
+                    "const": "PASS"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "taskId",
+          "repo",
+          "model",
+          "budget",
+          "status",
+          "receipt",
+          "receiptHash",
+          "receiptResult",
+          "decisionTrace",
+          "decisionTraceHash",
+          "verification"
+        ],
+        "additionalProperties": false,
+        "description": "202 only after durable runtime acceptance and a real Ed25519 receipt. Missing executor or signer returns 503, never an unsigned queued placeholder."
+      },
+      "CodeApiError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UNKNOWN",
+              "APPROVAL_REQUIRED",
+              "BLOCKED"
+            ]
+          },
+          "retryAfter": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "status",
+          "retryAfter"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}
