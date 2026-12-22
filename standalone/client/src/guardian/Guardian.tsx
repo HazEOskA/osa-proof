@@ -48,10 +48,12 @@ export function Guardian({
   view,
   onNavigate,
   chainIntegrity,
+  zoom = 1,
 }: {
   view: string;
   onNavigate: (view: string) => void;
   chainIntegrity?: boolean;
+  zoom?: number;
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -68,6 +70,9 @@ export function Guardian({
   const drag = useRef<{ startX: number; startY: number; right: number; bottom: number; moved: boolean } | null>(null);
   const busyRef = useRef(false);
   const suppressBubbleClick = useRef(false);
+  const scale = zoom > 0 ? zoom : 1;
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? 390 : window.innerWidth,
     height: typeof window === "undefined" ? 800 : window.innerHeight,
@@ -290,8 +295,9 @@ export function Guardian({
     const dy = e.clientY - drag.current.startY;
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.current.moved = true;
     if (!drag.current.moved) return;
-    const right = Math.max(6, Math.min(window.innerWidth - 64, drag.current.right - dx));
-    const bottom = Math.max(76, Math.min(window.innerHeight - 64, drag.current.bottom - dy));
+    const scaleNow = scaleRef.current;
+    const right = Math.max(6, Math.min(window.innerWidth / scaleNow - 64, drag.current.right - dx / scaleNow));
+    const bottom = Math.max(76, Math.min(window.innerHeight / scaleNow - 64, drag.current.bottom - dy / scaleNow));
     setProgress((p) => ({ ...p, position: { right, bottom } }));
   };
   const onBubblePointerUp = () => {
@@ -311,9 +317,12 @@ export function Guardian({
   const guideSteps = ctx.guide[lang];
   const guideStep = Math.min(progress.guideStep, Math.max(0, guideSteps.length - 1));
   const status = guardianStatus({ online, stopped, chainIntegrity, lang });
-  const panelWidth = Math.min(viewport.width * 0.94, 390);
-  const panelRight = Math.max(6, Math.min(progress.position.right, viewport.width - panelWidth - 6));
-  const spaceAbove = viewport.height - progress.position.bottom - 72;
+  // Ancestor zoom scales CSS pixels, so layout uses the unscaled viewport.
+  const viewWidth = viewport.width / scale;
+  const viewHeight = viewport.height / scale;
+  const panelWidth = Math.min(viewWidth * 0.94, 390);
+  const panelRight = Math.max(6, Math.min(progress.position.right, viewWidth - panelWidth - 6));
+  const spaceAbove = viewHeight - progress.position.bottom - 72;
   const spaceBelow = progress.position.bottom - 12;
   const placeBelow = spaceAbove < 220 && spaceBelow > spaceAbove;
   const panelMaxHeight = Math.max(160, Math.min(650, placeBelow ? spaceBelow - 66 : spaceAbove));
@@ -404,7 +413,7 @@ export function Guardian({
           <div aria-label={t("Komendy numeryczne OSA", "OSA numeric commands")} style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6, marginTop: 14 }}>
             {([1,2,3,4,5,6,7,8,9,0] as GuardianCommand[]).map((command) => (
               <button key={command} type="button" title={GUARDIAN_COMMANDS[command][lang]} aria-label={`${command} ${GUARDIAN_COMMANDS[command][lang]}`}
-                disabled={busy}
+                disabled={busy && command !== 0 && command !== 2}
                 onClick={() => void runCommand(command)}
                 style={{ ...smallButton, minHeight: 40, background: command === 0 ? "#7f1d1d" : "transparent", fontWeight: 900 }}>
                 {command}

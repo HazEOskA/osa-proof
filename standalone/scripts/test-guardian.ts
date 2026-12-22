@@ -166,13 +166,17 @@ await check("G12", "unit", "MOCK_PERSISTENCE", ["offline status honest", "progre
 }, [{ name: "APK restart IndexedDB", reason: "requires physical device" }]);
 
 await check("G13", "layout_static", "MOCK_BROWSER_NOT_RUN", ["panel width capped to viewport", "height capped dvh", "bubble above bottom nav"], () => {
-  assert(guardian.includes("Math.min(viewport.width * 0.94, 390)"), "width cap missing");
+  assert(guardian.includes("Math.min(viewWidth * 0.94, 390)"), "width cap missing");
+  assert(guardian.includes("viewport.width / scale"), "zoom-adjusted viewport missing");
   assert(guardian.includes("panelMaxHeight"), "height cap missing");
   assert(guardian.includes("bottom: progress.position.bottom"), "position missing");
   assert(guardian.includes("onClick={onBubbleClick}"), "keyboard activation missing");
   assert(guardian.includes("busyRef.current"), "in-flight execute guard missing");
+  assert(guardian.includes("disabled={busy && command !== 0 && command !== 2}"), "STOP disabled while busy");
   assert(guardian.includes("Record the key before verification"), "receipt key recorded before verify");
-  return "width=viewport-capped height=clamped keyboard=click busy=guarded";
+  const app = read("client/src/App.tsx");
+  assert(app.includes("zoom={data?.settings.textSizeMode === \"custom\" ? data.settings.textScale / 100 : 1}"), "shell Guardian zoom missing");
+  return "width=viewport-capped height=clamped keyboard=click busy=guarded stop=live zoom=compensated";
 }, [{ name: "320/390/landscape physical WebView", reason: "requires S22/browser harness" }]);
 
 await check("G14", "regression_static", "NONE", ["PairWizard remains mounted", "Guardian context does not replace Guide"], () => {

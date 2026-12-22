@@ -629,7 +629,7 @@ export function App() {
     >
       <SafeAreaTopScrim backgroundColor={view === "cli" ? "#000" : "var(--bg)"} />
       <main data-guardian-target="main" className={`relative mx-auto w-full px-4 pb-36 ${wide ? "max-w-6xl" : "max-w-xl"}`}>{children}</main>
-      <Guardian view={view} onNavigate={(v) => setView(v as View)} chainIntegrity={data?.chain.integrity} />
+      <Guardian view={view} onNavigate={(v) => setView(v as View)} chainIntegrity={data?.chain.integrity} zoom={data?.settings.textSizeMode === "custom" ? data.settings.textScale / 100 : 1} />
       {bottomNav}
       {notice && (
         <div
