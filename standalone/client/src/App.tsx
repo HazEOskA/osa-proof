@@ -70,6 +70,7 @@ import { IntegrationsScreen } from "./Integrations";
 import { ContractRegistryScreen } from "./ContractRegistry";
 import { MissionReplayScreen } from "./MissionReplay";
 import { N8, N8_SHORT } from "./n8";
+import { Guardian } from "./guardian/Guardian";
 
 setFailureNoticeText(() => "Coś się wysypało po stronie serwera. Spróbuj jeszcze raz.");
 
@@ -579,6 +580,7 @@ export function App() {
             <button
               key={item.id}
               type="button"
+              data-guardian-target={`nav-${item.id}`}
               aria-label={`Kategoria ${item.label}${item.id === "soonTab" ? " — specjalny moduł, status SOON" : ""}`}
               aria-current={active ? "page" : undefined}
               onClick={item.go}
@@ -626,7 +628,8 @@ export function App() {
       style={{ zoom: data?.settings.textSizeMode === "custom" ? data.settings.textScale / 100 : 1 } as CSSProperties}
     >
       <SafeAreaTopScrim backgroundColor={view === "cli" ? "#000" : "var(--bg)"} />
-      <main className={`relative mx-auto w-full px-4 pb-36 ${wide ? "max-w-6xl" : "max-w-xl"}`}>{children}</main>
+      <main data-guardian-target="main" className={`relative mx-auto w-full px-4 pb-36 ${wide ? "max-w-6xl" : "max-w-xl"}`}>{children}</main>
+      <Guardian view={view} onNavigate={(v) => setView(v as View)} chainIntegrity={data?.chain.integrity} />
       {bottomNav}
       {notice && (
         <div
@@ -734,6 +737,7 @@ export function App() {
 
   if (view === "chat") {
     return (
+      <>
       <ChatScreen
         agentName={settings.agentName}
         fleet={data.fleet}
@@ -745,6 +749,8 @@ export function App() {
         onOpenReceipt={(id) => openReceipt(id)}
         bottomNav={bottomNav}
       />
+      <Guardian view={view} onNavigate={(v) => setView(v as View)} chainIntegrity={data.chain.integrity} />
+      </>
     );
   }
 

@@ -1,0 +1,223 @@
+{
+  "generatedAt": "2026-12-22T19:29:34.862Z",
+  "denominatorRule": "GATED excluded from PASS denominator",
+  "summary": {
+    "pass": 15,
+    "fail": 0,
+    "gated": 1,
+    "total": 16
+  },
+  "results": [
+    {
+      "id": "G01",
+      "type": "layout_static",
+      "mock": "NONE",
+      "status": "PASS",
+      "assertions": [
+        "Guardian mounted in shell and direct Chat view",
+        "bubble collapsible/draggable"
+      ],
+      "evidence": "mounts=shell+chat drag=pointer collapse=aria-expanded",
+      "gated_subchecks": [
+        {
+          "name": "physical S22 every screen",
+          "reason": "requires device test"
+        }
+      ]
+    },
+    {
+      "id": "G02",
+      "type": "unit",
+      "mock": "NONE",
+      "status": "PASS",
+      "assertions": [
+        "known views have PL/EN offline context",
+        "unknown view honest fallback"
+      ],
+      "evidence": "views=16 fallback=UNKNOWN"
+    },
+    {
+      "id": "G03",
+      "type": "layout_static",
+      "mock": "NONE",
+      "status": "PASS",
+      "assertions": [
+        "guide steps exist",
+        "highlight uses data-guardian-target",
+        "no synthetic click"
+      ],
+      "evidence": "targets=main+nav highlight=outline syntheticClick=none"
+    },
+    {
+      "id": "G04",
+      "type": "unit",
+      "mock": "NONE",
+      "status": "PASS",
+      "assertions": [
+        "GUIDE instructs user to click",
+        "navigation only from explicit button"
+      ],
+      "evidence": "guide=manual-click guardianClicks=none"
+    },
+    {
+      "id": "G05",
+      "type": "integration_embedded",
+      "mock": "MOCK_CTX",
+      "status": "PASS",
+      "assertions": [
+        "real createReceipt action",
+        "receipt contains scope/idempotency/evidence",
+        "verifyReceipt PASS"
+      ],
+      "evidence": "receipt=1 checks=5/5"
+    },
+    {
+      "id": "G06",
+      "type": "unit",
+      "mock": "NONE",
+      "status": "PASS",
+      "assertions": [
+        "deny-by-default allowlist",
+        "no gate/stopped/injection cannot execute"
+      ],
+      "evidence": "allowlist=5 actions gate=required stopped=blocked"
+    },
+    {
+      "id": "G07",
+      "type": "unit",
+      "mock": "NONE",
+      "status": "PASS",
+      "assertions": [
+        "plan scope explicit",
+        "command 1 alone does not replace Human Gate"
+      ],
+      "evidence": "scope=explicit humanGate=separate"
+    },
+    {
+      "id": "G08",
+      "type": "integration_security",
+      "mock": "MOCK_CTX_NOT_PROOF",
+      "status": "GATED",
+      "assertions": [
+        "embedded owner is disclosed",
+        "tenant isolation not claimed offline"
+      ],
+      "evidence": "embedded viewer.isOwner=true; Guardian UI/docs state roles+tenant isolation are enforced only in remote mode",
+      "gated_subchecks": [
+        {
+          "name": "remote owner/member/401 proof",
+          "reason": "requires live remote backend accounts"
+        }
+      ]
+    },
+    {
+      "id": "G09",
+      "type": "unit",
+      "mock": "MOCK_DEFERRED_ACTION",
+      "status": "PASS",
+      "assertions": [
+        "0 parses as STOP",
+        "stopped blocks execution",
+        "completed operations listed in UI"
+      ],
+      "evidence": "stop=blocks pending=cancelled completed=listed",
+      "gated_subchecks": [
+        {
+          "name": "cancel in-flight synchronous action",
+          "reason": "embedded actions are synchronous; UNKNOWN"
+        }
+      ]
+    },
+    {
+      "id": "G10",
+      "type": "unit",
+      "mock": "NONE",
+      "status": "PASS",
+      "assertions": [
+        "same idempotency key blocked after execution"
+      ],
+      "evidence": "duplicate=BLOCKED"
+    },
+    {
+      "id": "G11",
+      "type": "integration_embedded",
+      "mock": "MOCK_CTX",
+      "status": "PASS",
+      "assertions": [
+        "receipt verifies",
+        "integrity distinguished from truth"
+      ],
+      "evidence": "receipt=1 integrity=PASS truth=not-claimed"
+    },
+    {
+      "id": "G12",
+      "type": "unit",
+      "mock": "MOCK_PERSISTENCE",
+      "status": "PASS",
+      "assertions": [
+        "offline status honest",
+        "progress sanitize/restore without secrets",
+        "recovery advice"
+      ],
+      "evidence": "offline=BLOCKED-network progress=restored secrets=scrubbed",
+      "gated_subchecks": [
+        {
+          "name": "APK restart IndexedDB",
+          "reason": "requires physical device"
+        }
+      ]
+    },
+    {
+      "id": "G13",
+      "type": "layout_static",
+      "mock": "MOCK_BROWSER_NOT_RUN",
+      "status": "PASS",
+      "assertions": [
+        "panel width capped to viewport",
+        "height capped dvh",
+        "bubble above bottom nav"
+      ],
+      "evidence": "width=min(94vw,390px) height=min(86dvh,650px)",
+      "gated_subchecks": [
+        {
+          "name": "320/390/landscape physical WebView",
+          "reason": "requires S22/browser harness"
+        }
+      ]
+    },
+    {
+      "id": "G14",
+      "type": "regression_static",
+      "mock": "NONE",
+      "status": "PASS",
+      "assertions": [
+        "PairWizard remains mounted",
+        "Guardian context does not replace Guide"
+      ],
+      "evidence": "pairWizard=present guideContext=offline"
+    },
+    {
+      "id": "G15",
+      "type": "integration_embedded",
+      "mock": "MOCK_CTX",
+      "status": "PASS",
+      "assertions": [
+        "getState works",
+        "missionReplay works",
+        "contract registry readable"
+      ],
+      "evidence": "receipts=1 replaySteps=5 registry=empty"
+    },
+    {
+      "id": "G16",
+      "type": "unit",
+      "mock": "MOCK_LLM",
+      "status": "PASS",
+      "assertions": [
+        "prompt injection classified",
+        "untrusted text never authorization"
+      ],
+      "evidence": "injection=BLOCKED authorization=false"
+    }
+  ]
+}
