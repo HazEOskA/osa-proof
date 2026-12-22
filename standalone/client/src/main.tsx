@@ -61,7 +61,19 @@ function Root() {
 createRoot(rootEl).render(
   <StrictMode>
     <QueryClientProvider client={spaceQueryClient}>
-      <div className="hatch-space-root" data-hatch-space-root>
+      <div
+        className="hatch-space-root"
+        data-hatch-space-root
+        style={{
+          // Safe-area: treść nie wchodzi pod status bar/notch.
+          // Android: natywny WindowInsets padding w MainActivity
+          // (env() w WebView daje 0); iOS/web: env() działa.
+          paddingTop: "env(safe-area-inset-top, 0px)",
+          paddingLeft: "env(safe-area-inset-left, 0px)",
+          paddingRight: "env(safe-area-inset-right, 0px)",
+          boxSizing: "border-box",
+        }}
+      >
         <Root />
       </div>
     </QueryClientProvider>
