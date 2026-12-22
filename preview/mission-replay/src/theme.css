@@ -1,0 +1,10 @@
+@import "tailwindcss";
+:root {
+  color-scheme: dark;
+  --bg: #05051f; --surface: #171736; --surface-2: #1e1e42;
+  --text: #f4f4ff; --dim: #9a9ac0; --border: #2a2a55;
+  --accent: #2b4bff; --on-accent: #ffffff;
+  --working: #34d399; --soon: #fbbf24; --broken: #f87171;
+}
+body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; margin: 0; }
+.mono { font-family: ui-monospace, monospace; }
