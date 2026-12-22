@@ -12,7 +12,8 @@
       "feature/platform-v03-v05-review": false,
       "feature/osa-fleet-chat-slice1-proof": false,
       "feature/osa-unified-runtime-v1": false,
-      "feat/n8-neurosa-contract": false
+      "feat/n8-neurosa-contract": false,
+      "feat/code-contract-r1-20261219": false
     }
   },
   "cleanUrls": true,

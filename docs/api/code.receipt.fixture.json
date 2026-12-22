@@ -1,0 +1,123 @@
+{
+  "schema": "osa.code_receipt_test_fixture.v1",
+  "scope": "SYNTHETIC_OFFLINE_NO_EXECUTION",
+  "issuer": {
+    "schema": "osa.agent_identity.v1",
+    "ai_id": "@ai:code-fixture.example.test",
+    "agent_id": "code-contract-fixture",
+    "key_id": "ed25519:7e776c06248451c362fc0e41cd79c5a9",
+    "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA/l6pe/cMeJhct9JUC7OTvGJiLpEM+wp2htAdG1EtSvs=\n-----END PUBLIC KEY-----\n",
+    "controller": "@ai:fixture-owner.example.test",
+    "status": "ACTIVE",
+    "created_at": "2026-12-19T12:00:00.000Z"
+  },
+  "request": {
+    "repo": "HazEOskA/osa-proof",
+    "prompt": "Synthetic contract fixture. No worker or repository mutation was executed.",
+    "model": "auto",
+    "budget": 0
+  },
+  "authority": {
+    "identityId": "fixture_actor",
+    "organizationId": "fixture_org",
+    "projectId": "fixture_project"
+  },
+  "policy": {
+    "mode": "SYNTHETIC_OFFLINE_FIXTURE",
+    "maxSpendUsd": 0,
+    "merge": "HUMAN_ONLY"
+  },
+  "expected": {
+    "taskId": "fixture_task",
+    "repo": "HazEOskA/osa-proof",
+    "model": "auto",
+    "budget": 0,
+    "actorId": "fixture_actor",
+    "action": "TASK_CREATE",
+    "status": "QUEUED",
+    "runtimeId": "fixture_runtime",
+    "executionId": "fixture_execution",
+    "operationId": "fixture_operation"
+  },
+  "bundle": {
+    "receipt": {
+      "schema": "osa.action_receipt.v1",
+      "agent_ai_id": "@ai:code-fixture.example.test",
+      "runtime_id": "fixture_runtime",
+      "run_id": "fixture_run",
+      "execution_id": "fixture_execution",
+      "operation_id": "fixture_operation",
+      "authority_digest": "3429145303aaf1d6b59d8e445bc803c305b337bf7362e1c148c18afe41db9913",
+      "policy_digest": "0fc5446e665359b1fa03045d3135109ee042811b9e0ebb6a76508a24dbf5eebc",
+      "input_digest": "fb9f350e259e2febd73636799db04582a46446063c4d09311cc7cd47e73770e9",
+      "request_digest": "722c4e1e312159f1ee4b9231a2091c86ea36c0dd8dc8e5d6a2e0319b4c12ee0c",
+      "result_digest": "e7884643da03b6fe378caf40c784799349cbef7d289e5c5c7f98b3061d64a503",
+      "evidence_refs": [
+        {
+          "evidence_id": "fixture_operation:decision-trace",
+          "evidence_sha256": "e76eed85621604f5654e2fd221c44c6f723489c02f1c86c99fe8abde94c65c3f"
+        }
+      ],
+      "timestamp": "2026-12-19T12:00:00.000Z",
+      "receipt_digest": "fadeccf3da07469d9635a781ee96477649d10536d9235dded416ec24c438e6b3",
+      "signature": {
+        "alg": "Ed25519",
+        "key_id": "ed25519:7e776c06248451c362fc0e41cd79c5a9",
+        "value": "7Sm5Rvue2P5x6UjxIn-vthc7ZoER83kPu_aNkIsKIjNMSrMpWs2O4_HHrgZjP_MV4tTqIbU_7d3TTUKeLVKWAA"
+      }
+    },
+    "receiptHash": "fadeccf3da07469d9635a781ee96477649d10536d9235dded416ec24c438e6b3",
+    "receiptResult": {
+      "taskId": "fixture_task",
+      "repo": "HazEOskA/osa-proof",
+      "model": "auto",
+      "budget": 0,
+      "status": "QUEUED",
+      "decisionTraceHash": "e76eed85621604f5654e2fd221c44c6f723489c02f1c86c99fe8abde94c65c3f"
+    },
+    "decisionTrace": {
+      "schema": "osa.code_decision_trace.v1",
+      "action": "TASK_CREATE",
+      "actorId": "fixture_actor",
+      "decision": "ALLOW",
+      "steps": [
+        {
+          "gate": "AUTHENTICATION",
+          "result": "ALLOW",
+          "reason": "SYNTHETIC_FIXTURE_NOT_LIVE_EVIDENCE"
+        },
+        {
+          "gate": "REPOSITORY_ACCESS",
+          "result": "ALLOW",
+          "reason": "SYNTHETIC_FIXTURE_NOT_LIVE_EVIDENCE"
+        },
+        {
+          "gate": "MODEL",
+          "result": "ALLOW",
+          "reason": "SYNTHETIC_FIXTURE_NOT_LIVE_EVIDENCE"
+        },
+        {
+          "gate": "BUDGET",
+          "result": "ALLOW",
+          "reason": "SYNTHETIC_FIXTURE_NOT_LIVE_EVIDENCE"
+        },
+        {
+          "gate": "EXECUTOR",
+          "result": "ALLOW",
+          "reason": "SYNTHETIC_FIXTURE_NOT_LIVE_EVIDENCE"
+        },
+        {
+          "gate": "SIGNER",
+          "result": "ALLOW",
+          "reason": "SYNTHETIC_FIXTURE_NOT_LIVE_EVIDENCE"
+        }
+      ],
+      "createdAt": "2026-12-19T12:00:00.000Z"
+    },
+    "decisionTraceHash": "e76eed85621604f5654e2fd221c44c6f723489c02f1c86c99fe8abde94c65c3f",
+    "verification": {
+      "integrity": "PASS",
+      "provenance": "UNKNOWN"
+    }
+  }
+}

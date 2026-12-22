@@ -49,7 +49,7 @@ try{
     },{key:KEY,active:legacyId,item:fixture});
     await openChat(page);
     await status(page);
-    assert.equal(await page.getByTestId("osa-session").count(),1);
+    assert.equal(await page.getByTestId("osa-session").count(),4,"Migrated conversation remains, with three seeded sample missions");
     await page.getByTestId("osa-message").filter({hasText:legacy}).waitFor();
     assert.equal((await fetchRow(page,legacyId)).messages.length,2,"Migrated legacy messages committed");
     // On a real device, a failed legacy localStorage quota must not erase the new IDB history.
@@ -126,14 +126,14 @@ try{
     restored.on("pageerror",e=>pageErrors.push(e.message));
     await openChat(restored);
     await status(restored);
-    assert.equal(await restored.getByTestId("osa-session").count(),2,"Both conversations remain");
+    assert.equal(await restored.getByTestId("osa-session").count(),5,"Both conversations remain beside the seeded sample missions");
     assert.equal((await fetchRow(restored,largeId)).messages[1].delivery.artifact.content.length,bytes);
     // Refresh must not truncate the large proof object or revert to stale localStorage.
     await restored.reload({waitUntil:"domcontentloaded"});
     await restored.locator('section[aria-label="Uruchamianie"]').getByRole("button",{name:"Czat floty agentów",exact:true}).click();
     await status(restored);
     assert.equal((await fetchRow(restored,largeId)).messages[1].delivery.artifact.content.length,bytes);
-    assert.equal(await restored.getByTestId("osa-session").count(),2);
+    assert.equal(await restored.getByTestId("osa-session").count(),5);
     assert.deepEqual(pageErrors,[],"No uncaught client errors");
     await restored.screenshot({path:out+"/"+view+"-history.png",fullPage:true});
     console.log(JSON.stringify({view,result:"PASS",legacy_migrated:true,
