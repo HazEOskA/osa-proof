@@ -1702,7 +1702,7 @@ async function notifyEvent(
                 method: "POST",
                 headers: {
                   "Content-Type": "text/plain; charset=utf-8",
-                  Title: title.slice(0, 120),
+                  Title: `=?UTF-8?B?${b64encode(enc.encode(title.slice(0, 120)).buffer)}?=`,
                   Tags: "osa-proof",
                   "User-Agent": "OSA-Proof-Notify/1.0",
                 },
