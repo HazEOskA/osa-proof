@@ -95,7 +95,9 @@ export function mergeSeededHistory<T extends { id: string }>(sessions: T[], seed
   const ids = new Set(sessions.map((session) => session.id));
   const missing = seeds.filter((seed) => !ids.has(seed.id));
   // Keep the current conversation first; seeded missions appear in history beside it.
-  return [...sessions, ...missing].slice(0, 50);
+  // Never drop an existing conversation to make room for a demo seed.
+  const room = Math.max(0, 50 - sessions.length);
+  return [...sessions, ...missing.slice(0, room)];
 }
 
 export function shouldSeedFleetChatHistory(storage: FlagReader | null | undefined): boolean {

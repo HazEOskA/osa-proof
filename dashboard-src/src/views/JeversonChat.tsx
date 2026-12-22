@@ -166,9 +166,11 @@ export default function JeversonChat() {
         AGENTS.some(a=>a.id===s.agent)&&["auto","nvidia","openrouter"].includes(s.model)).slice(0,50);
       const saved=repairLiveConversationIds(valid.length?valid:[empty()]);
       let loaded=saved;
-      if(shouldSeedFleetChatHistory(typeof localStorage==="undefined"?null:localStorage)){
+      let seedStorage:Storage|null=null;
+      try{seedStorage=localStorage;}catch{}
+      if(shouldSeedFleetChatHistory(seedStorage)){
         loaded=mergeSeededHistory(saved,seedFleetChatSessions() as Session[]);
-        markFleetChatHistorySeeded(typeof localStorage==="undefined"?null:localStorage);
+        markFleetChatHistorySeeded(seedStorage);
       }
       const selected=activeId?repairLiveConversationId(activeId):null;
       setSessions(loaded);

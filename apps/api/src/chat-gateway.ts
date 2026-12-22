@@ -89,6 +89,15 @@ function packPrompt(prompt: string, context?: ChatGatewayContext): { system: str
   };
 }
 
+function abortingFetcher(fetcher: typeof fetch, signal?: AbortSignal): typeof fetch {
+  if (!signal) return fetcher;
+  return (async (input, init) => {
+    const upstream = init?.signal ?? undefined;
+    const combined = upstream ? AbortSignal.any([upstream, signal]) : signal;
+    return fetcher(input, { ...init, signal: combined });
+  }) as typeof fetch;
+}
+
 async function withFetcher<T>(fetcher: typeof fetch, run: () => Promise<T>): Promise<T> {
   if (fetcher === fetch) return run();
   const previous = globalThis.fetch;
@@ -151,7 +160,7 @@ export async function completeSelectedChat(options: {
   signal?: AbortSignal;
 }): Promise<ChatGatewayAnswer> {
   const env = options.env ?? process.env;
-  const fetcher = options.fetcher ?? fetch;
+  const fetcher = abortingFetcher(options.fetcher ?? fetch, options.signal);
   const nvidia = await nvidiaApi();
   if (options.signal?.aborted) {
     throw options.routing.provider === "openrouter"
@@ -230,6 +239,11 @@ export async function completeSelectedChat(options: {
     if (!observed) throw new nvidia.NvidiaError(502, "NVIDIA_EMPTY_RESPONSE", "NVIDIA zwróciła pustą lub zbyt dużą odpowiedź.");
     return { ...observed, status: "PROVIDER_RESPONSE", provider: observed.provider === "Ollama" ? "Ollama" : "NVIDIA" };
   } catch (error) {
+    if (options.signal?.aborted) {
+      throw options.routing.provider === "openrouter"
+        ? new OpenRouterError(409, "OPENROUTER_CANCEL_UNCONFIRMED", "Żądanie do OpenRouter przerwano lokalnie.")
+        : new nvidia.NvidiaError(409, "NVIDIA_CANCEL_UNCONFIRMED", "Żądanie do NVIDIA przerwano lokalnie; dostawca nie potwierdził anulowania pracy.");
+    }
     return await mapGatewayError(error);
   }
 }

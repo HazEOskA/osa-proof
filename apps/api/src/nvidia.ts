@@ -288,7 +288,7 @@ export async function handleNvidiaRequest(request: IncomingMessage, response: Se
           progress("model_started","RUNNING",{source:selectedSource,model:selectedModel,detail:"Oczekiwanie na odpowiedź modelu"});
         },
         complete:(repair)=>completeSelectedChat({
-          routing,prompt:body.prompt as string,model:body.model,env:providerEnv,fetcher:providerFetch,
+          routing,prompt:body.prompt as string,model:body.model,env:config,fetcher:providerFetch,
           context:{...conversation,...(context?{memory:context}:{}),...(repair?{repair}:{})},signal,
         }),
         onAnswer:a=>{

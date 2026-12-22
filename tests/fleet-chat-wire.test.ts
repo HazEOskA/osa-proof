@@ -43,6 +43,14 @@ test("session loader seeds at least 3 SAMPLE_MISSIONS into chat history", () => 
   const merged = mergeSeededHistory([existing], seeds);
   assert.equal(merged[0].id, existing.id);
   assert.deepEqual(merged.slice(1).map((session) => session.id), seeds.map((seed) => seed.id));
+  const full = Array.from({ length: 49 }, (_, index) => ({
+    ...existing,
+    id: "11111111-1111-4111-8111-" + String(index).padStart(12, "0"),
+  }));
+  const capped = mergeSeededHistory(full, seeds);
+  assert.equal(capped.length, 50);
+  assert.deepEqual(capped.slice(0, 49).map((session) => session.id), full.map((session) => session.id));
+  assert.equal(capped[49]?.id, seeds[0].id);
 });
 
 test("JeversonChat wires templates, seeded missions and OpenRouter ready label", () => {
@@ -53,6 +61,7 @@ test("JeversonChat wires templates, seeded missions and OpenRouter ready label",
   assert.match(source, /osa-template-picker/);
   assert.match(source, /OpenRouter · gotowy/);
   assert.match(source, /repairLiveConversationIds/);
+  assert.match(source, /try\{seedStorage=localStorage;\}catch\{\}/);
   assert.doesNotMatch(source, /current\.model==="openrouter"&&!modelsStatus\?\.openrouter\?\.configured/);
   const progress = readFileSync(join(process.cwd(), "dashboard-src/src/views/UnifiedLiveProgress.tsx"), "utf8");
   assert.match(progress, /event\.source\|\|"Model"/);
@@ -166,6 +175,104 @@ test("fleet-live OpenRouter goes through the gateway and cognitive APR", async (
     assert.equal(evidence?.data.provider, "OPENROUTER");
     assert.equal(evidence?.data.model, "anthropic/claude-3.5-sonnet");
   } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("nvidia chat keeps request apiKey and model overrides", async () => {
+  const identity = session("nvidia-override");
+  const env = { NVIDIA_API_KEY: "server-nvidia-key", NVIDIA_MODEL: "nvidia/server-model" };
+  let seenAuth = "";
+  let seenModel = "";
+  const provider = (async (_url: unknown, init?: RequestInit) => {
+    seenAuth = new Headers(init?.headers).get("authorization") || "";
+    seenModel = JSON.parse(String(init?.body)).model;
+    return Response.json({
+      id: "nvidia-override-response",
+      model: "nvidia/client-model",
+      choices: [{ message: { content: "Odpowiedź z klucza żądania." }, finish_reason: "stop" }],
+    });
+  }) as typeof fetch;
+  const server = createServer((req, res) => handleNvidiaRequest(req, res, "/nvidia/chat", new MemoryService(), identity, undefined, provider, env));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("NO_PORT");
+    const response = await fetch("http://127.0.0.1:" + address.port + "/nvidia/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Przedstaw się krótko.",
+        apiKey: "personal-test-secret",
+        model: "nvidia/client-model",
+        provider: "nvidia",
+      }),
+    });
+    const body = await response.text();
+    assert.equal(response.status, 200, body);
+    assert.equal(seenAuth, "Bearer personal-test-secret");
+    assert.equal(seenModel, "nvidia/client-model");
+    assert.match(body, /Odpowiedź z klucza żądania/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("fleet-live OpenRouter cancel aborts the in-flight provider request", { timeout: 12000 }, async () => {
+  const identity = session("or-cancel");
+  const registry = new LiveExecutionRegistry();
+  const conversation = randomUUID();
+  const execution = "exec_" + randomUUID();
+  const env = { OPENROUTER_API_KEY: "sk-or-live-key", OPENROUTER_MODEL: "anthropic/claude-3.5-sonnet" };
+  let started = () => {};
+  const waitForStart = new Promise<void>((resolve) => { started = resolve; });
+  let aborted = false;
+  const provider = (async (_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    started();
+    init?.signal?.addEventListener("abort", () => {
+      aborted = true;
+      reject(new DOMException("aborted", "AbortError"));
+    }, { once: true });
+  })) as typeof fetch;
+  const { handleLiveCancel } = await import("../apps/api/src/live-execution");
+  // The gateway temporarily replaces global fetch with the provider mock.
+  // Keep the test client on the original fetch so cancel still reaches the server.
+  const clientFetch = globalThis.fetch.bind(globalThis);
+  const server = createServer((req, res) => {
+    if (req.url === "/chat/live-cancel") return handleLiveCancel(req, res, identity, registry);
+    return handleNvidiaRequest(req, res, "/nvidia/fleet-live", new MemoryService(), identity, registry, provider, env);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("NO_PORT");
+    const base = "http://127.0.0.1:" + address.port;
+    const live = clientFetch(base + "/nvidia/fleet-live", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Długi prompt OpenRouter",
+        agent: "jeverson",
+        history: [],
+        conversation_id: conversation,
+        execution_id: execution,
+        remember: false,
+        provider: "openrouter",
+      }),
+    });
+    await Promise.race([waitForStart, new Promise<void>((_, reject) => setTimeout(() => reject(Error("OPENROUTER_PROVIDER_NOT_STARTED")), 4000))]);
+    const cancel = await clientFetch(base + "/chat/live-cancel", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ execution_id: execution, conversation_id: conversation }),
+    });
+    assert.equal(cancel.status, 202);
+    const stream = await (await live).text();
+    assert.equal(aborted, true);
+    assert.match(stream, /"phase":"cancel_unconfirmed"/);
+    assert.doesNotMatch(stream, /event: complete/);
+  } finally {
+    server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
