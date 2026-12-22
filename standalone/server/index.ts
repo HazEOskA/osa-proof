@@ -12,8 +12,9 @@ import type { Ctx } from "../shim/space-sdk/index";
 import { Actions } from "./src/actions";
 import { privilegedHandlers } from "./src/privileged";
 import * as schema from "./src/schema";
+import { authenticate, handleAuth, initAuth, MEMBER_READ_ACTIONS, type Principal } from "./auth";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = process.env.OSA_ROOT ? resolve(process.env.OSA_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1";
 const API_TOKEN = process.env.OSA_API_TOKEN ?? "";
@@ -28,6 +29,7 @@ mkdirSync(BLOB_DIR, { recursive: true });
 const sqlite = new Database(DB_PATH);
 sqlite.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
 const db = drizzle(sqlite, { schema });
+initAuth(sqlite as any);
 
 // --- migrations: drizzle/*.sql from the export, applied once, in order
 sqlite.exec(
@@ -158,13 +160,13 @@ const tool: Ctx["tool"] = {
   },
 };
 
-function makeCtx(state: { invalidated: boolean }): Ctx {
+function makeCtx(state: { invalidated: boolean }, principal: Principal): Ctx {
   return {
     db: () => db,
-    // Single-owner backend: a valid bearer token (or local loopback
-    // without token) is the owner. Termux config/commands stay gated
-    // by the same checks as in the space.
-    viewer: { isOwner: true, id: "owner" },
+    // Social session or admin token: owner gets full access, members
+    // are read-only (allowlist enforced at dispatch). Termux config/
+    // commands stay gated by the same isOwner checks as in the space.
+    viewer: { isOwner: principal.role === "owner", id: principal.user?.id ?? "owner" },
     invalidateQueries() {
       state.invalidated = true;
     },
@@ -198,9 +200,8 @@ function json(body: unknown, status = 200, extra: Record<string, string> = {}): 
   });
 }
 
-function authorized(req: Request): boolean {
-  if (!API_TOKEN) return true;
-  return req.headers.get("authorization") === `Bearer ${API_TOKEN}`;
+function authorized(req: Request): Principal | null {
+  return authenticate(req, API_TOKEN);
 }
 
 const MIME: Record<string, string> = {
@@ -223,17 +224,21 @@ const server = Bun.serve({
     const url = new URL(req.url);
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
 
+    const authResponse = await handleAuth(req, API_TOKEN);
+    if (authResponse) return authResponse;
+
     if (url.pathname === "/health") {
-      if (!authorized(req)) return json({ ok: false, error: "unauthorized" }, 401);
       return json({
         ok: true,
         service: "osa-proof-standalone",
         actions: Object.keys(Actions).length,
+        authenticated: Boolean(authorized(req)),
       });
     }
 
     if (url.pathname === "/actions" && req.method === "POST") {
-      if (!authorized(req)) return json({ error: "Brak autoryzacji backendu." }, 401);
+      const principal = authorized(req);
+      if (!principal) return json({ error: "Zaloguj się, aby kontynuować." }, 401);
       let body: any;
       try {
         body = await req.json();
@@ -242,10 +247,13 @@ const server = Bun.serve({
       }
       const action = (Actions as Record<string, any>)[body?.action];
       if (!action) return json({ error: `Nieznana akcja: ${body?.action}` }, 404);
+      if (principal.role !== "owner" && !MEMBER_READ_ACTIONS.has(String(body?.action))) {
+        return json({ error: "Konto członka jest read-only: ta akcja wymaga właściciela." }, 403);
+      }
       const state = { invalidated: false };
       try {
         const args = action.request.parse(body.args ?? {});
-        const result = await action.handler(makeCtx(state), args);
+        const result = await action.handler(makeCtx(state, principal), args);
         const parsed = action.response.safeParse(result);
         if (!parsed.success) {
           console.error(`response schema mismatch: ${body.action}`, parsed.error.issues);

@@ -70,3 +70,42 @@ potem przycisk ⚙). Backend musi być osiągalny z telefonu po HTTPS
 - GATED: podpis release i sklep (debug APK instaluje się ręcznie),
   wbudowany model i generowanie grafik wymagają endpointów z env,
   privileged Termux wymaga proxy Tailscale po stronie serwera.
+
+## Logowanie social (GitHub / Google) — bez tokenu w APK
+
+APK pokazuje ekran logowania; użytkownik loguje się w przeglądarce
+systemowej, backend wymienia kod OAuth na sesję (PKCE polling, sesja
+30 dni, hash w SQLite, rotacja przez `/auth/refresh`, wylogowanie
+kasuje sesję). `OSA_API_TOKEN` zostaje wyłącznie jako awaryjny token
+admina po stronie serwera (ustawienia zaawansowane w APK).
+
+Role: `owner` = pełny dostęp; `member` = read-only (allowlista akcji
+odczytu w `server/auth.ts`, m.in. Replay, rejestr, receipti; zapisy,
+Termux, MCP, sekrety i export/import tylko właściciel). Właściciel:
+`OSA_OWNER_GITHUB_LOGINS=HazEOskA` i/lub `OSA_OWNER_EMAILS=...`;
+bez tego pierwsze logowanie social zostaje właścicielem
+(`OSA_OWNER_BOOTSTRAP=0` wyłącza).
+
+### Rejestracja aplikacji OAuth (jednorazowo, ręka właściciela)
+
+GitHub (zalecane): github.com → Settings → Developer settings →
+OAuth Apps → New OAuth App:
+- Application name: `OSA Proof`
+- Homepage URL: `https://osa.taile05309.ts.net:8788`
+- Authorization callback URL:
+  `https://osa.taile05309.ts.net:8788/auth/github/callback`
+- Po utworzeniu: Generate a new client secret. Client ID i secret
+  wpisać **tylko** w env backendu na S22:
+  `OSA_GITHUB_CLIENT_ID=...`, `OSA_GITHUB_CLIENT_SECRET=...`,
+  `OSA_PUBLIC_BASE_URL=https://osa.taile05309.ts.net:8788`,
+  `OSA_OWNER_GITHUB_LOGINS=HazEOskA`, restart backendu.
+
+Google (opcjonalnie): console.cloud.google.com → APIs & Services →
+Credentials → Create OAuth client ID (Web application), redirect URI:
+`https://osa.taile05309.ts.net:8788/auth/google/callback`; env:
+`OSA_GOOGLE_CLIENT_ID`, `OSA_GOOGLE_CLIENT_SECRET`,
+`OSA_OWNER_EMAILS=<twój gmail>`.
+
+Backend Node/Termux: `bun scripts/build-backend-node.ts` buduje
+`dist-backend-node.mjs`; na S22 uruchamiaj z `OSA_ROOT` wskazującym
+katalog z `drizzle/` i danymi.

@@ -7,13 +7,33 @@ import type { CSSProperties, ReactNode } from "react";
 
 export const ENDPOINT_KEY = "osa-proof-endpoint";
 export const TOKEN_KEY = "osa-proof-token";
+export const SESSION_KEY = "osa-proof-session";
+export const USER_KEY = "osa-proof-user";
+// Baked-in owner backend; changeable in settings (⚙).
+export const DEFAULT_ENDPOINT = "https://osa.taile05309.ts.net:8788";
 
 export function getEndpoint(): string {
   try {
-    return (localStorage.getItem(ENDPOINT_KEY) ?? "").replace(/\/+$/, "");
+    return (localStorage.getItem(ENDPOINT_KEY) ?? DEFAULT_ENDPOINT).replace(/\/+$/, "");
+  } catch {
+    return DEFAULT_ENDPOINT;
+  }
+}
+
+export function getSession(): string {
+  try {
+    return localStorage.getItem(SESSION_KEY) ?? "";
   } catch {
     return "";
   }
+}
+
+export function clearSession(): void {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(USER_KEY);
+  } catch { /* ignore */ }
+  window.dispatchEvent(new Event("osa-auth-expired"));
 }
 
 export function getToken(): string {
@@ -58,7 +78,7 @@ export function createActionClient<T>(): ActionClient<T> {
         if (typeof prop !== "string") return undefined;
         return async (args: unknown = {}) => {
           const endpoint = getEndpoint();
-          const token = getToken();
+          const token = getSession() || getToken();
           let res: Response;
           try {
             res = await fetch(`${endpoint}/actions`, {
@@ -85,6 +105,7 @@ export function createActionClient<T>(): ActionClient<T> {
           } catch {
             /* non-JSON error body */
           }
+          if (res.status === 401 && getSession()) clearSession();
           if (!res.ok) {
             throw new Error(
               data?.error ??
