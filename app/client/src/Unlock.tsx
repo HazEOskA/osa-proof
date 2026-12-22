@@ -644,6 +644,11 @@ export function McpScreen({
     isError: boolean;
     durationMs: number;
   } | null>(null);
+  const [pairingGate, setPairingGate] = useState(false);
+  const [pairingCode, setPairingCode] = useState("");
+  const [pairingExpiresAt, setPairingExpiresAt] = useState<string | null>(null);
+  const [pairingToken, setPairingToken] = useState("");
+  const [pairingPublicKey, setPairingPublicKey] = useState("");
   const [openSchema, setOpenSchema] = useState<string | null>(null);
   const [quantic, setQuantic] = useState<Awaited<ReturnType<typeof api.probeQuanticDataMcp>> | null>(null);
 
@@ -753,8 +758,48 @@ export function McpScreen({
     },
     onError: fail,
   });
+  const startPairing = useMutation({
+    mutationFn: () => api.startMcpTokenPairing({ gateApproved: true }),
+    onSuccess: (r) => {
+      setPairingCode(r.pairingCode);
+      setPairingExpiresAt(r.expiresAt);
+      setPairingPublicKey(r.publicKeyPem);
+      ok(`Kod parowania: ${r.pairingCode} (ważny do ${fmtTime(r.expiresAt)}). Klucz publiczny RSA-OAEP-256 poniżej — agent szyfruje nim token na PC, token nie przechodzi przez czat ani to UI.`);
+    },
+    onError: fail,
+    onSettled: invalidate,
+  });
+  const completePairing = useMutation({
+    mutationFn: () =>
+      api.completeMcpTokenPairing({
+        pairingCode: pairingCode.trim(),
+        token: pairingToken.trim(),
+        gateApproved: true,
+      }),
+    onSuccess: (r) => {
+      if (r.ok) {
+        setPairingToken("");
+        setPairingCode("");
+        setPairingExpiresAt(null);
+        setPairingPublicKey("");
+        setPairingGate(false);
+        ok(`MCP WORKING. ${r.detail}`);
+      } else {
+        fail(new Error(`MCP FAIL. ${r.detail}`));
+      }
+    },
+    onError: fail,
+    onSettled: invalidate,
+  });
   const busy =
-    save.isPending || clearToken.isPending || test.isPending || call.isPending || seal.isPending || quanticProbe.isPending;
+    save.isPending ||
+    clearToken.isPending ||
+    test.isPending ||
+    call.isPending ||
+    seal.isPending ||
+    quanticProbe.isPending ||
+    startPairing.isPending ||
+    completePairing.isPending;
   const label = mcpStatusLabel(mcp.status);
 
   return (
@@ -810,6 +855,13 @@ export function McpScreen({
             Token zapisany: {mcp.tokenSet ? "tak (tylko server-side)" : "nie"} · Narzędzi z ostatniego testu:{" "}
             {mcp.tools.length}
           </p>
+          {mcp.tokenSet && (
+            <p className="mono pt-1 text-sm font-bold break-all text-[var(--dim)]">
+              Fingerprint tokenu: {mcp.tokenFingerprint} · {mcp.tokenLength} znaków
+              {mcp.tokenUpdatedAt ? ` · zapisany ${fmtTime(mcp.tokenUpdatedAt)}` : ""} — porównaj z tokenem na
+              PC, wartość tokenu nigdy tu nie wraca.
+            </p>
+          )}
         </div>
       </Card>
 
@@ -980,7 +1032,7 @@ export function McpScreen({
             {...FIELDS.updateMcpSettings.token}
             type="password"
             autoComplete="off"
-            placeholder={mcp.tokenSet ? "Zapisany server-side — wpisz nowy, aby podmienić" : "Bearer token, jeśli serwer wymaga"}
+            placeholder={mcp.tokenSet ? "Zapisany server-side — wpisz nowy, aby podmienić" : "Sam token, bez słowa Bearer"}
             value={token}
             onChange={(e) => setToken(e.target.value)}
             className={`${inputCls} mono text-sm`}
@@ -1024,6 +1076,119 @@ export function McpScreen({
           <Plug size={20} /> {test.isPending ? "initialize + tools/list…" : `Test połączenia${dirty ? " (najpierw zapis)" : ""}`}
         </button>
       </div>
+
+      <SectionLabel>Synchronizacja tokenu z PC · parowanie</SectionLabel>
+      <Card>
+        <div className="px-5 py-4">
+          <p className="text-sm leading-relaxed font-semibold text-[var(--dim)]">
+            Gdy test zwraca HTTP 401 mimo zapisanego tokenu, zapisany token jest nieaktualny wobec bridge'a na PC
+            (serwer zwraca ten sam komunikat dla braku i złego tokenu). Synchronizacja agentowa bez ujawniania
+            tokenu: wygeneruj parowanie, a agent na PC odczyta token z konfiguracji bridge'a, zaszyfruje go
+            jednorazowym kluczem publicznym RSA-OAEP-256 i wyśle sam ciphertext — token nie przechodzi przez
+            czat ani to UI. Klucz prywatny żyje tylko na serwerze i znika po użyciu albo wygaśnięciu. Serwer
+            zweryfikuje kandydata prawdziwym initialize + tools/list i zapisze go tylko po sukcesie — przy
+            odrzuceniu stary token zostaje bez zmian. Wpisanie tokenu ręcznie poniżej to fallback.
+          </p>
+          <p className="pt-2 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+            Fingerprint tokenu na PC (PowerShell, podstaw własną zmienną/źródło tokenu bridge'a; token się nie
+            wypisuje):
+          </p>
+          <p
+            className="mono mt-2 rounded-2xl px-4 py-3 text-xs leading-relaxed font-bold break-all select-all"
+            style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+          >
+            $t=$env:OSA_MCP_TOKEN; $h=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($t.Trim()))).ToLower(); $h.Substring(0,8)
+          </p>
+          <label className="flex items-center gap-3 pt-4 font-bold">
+            <input
+              type="checkbox"
+              aria-label="Zatwierdzam synchronizację tokenu MCP parowaniem"
+              checked={pairingGate}
+              onChange={(e) => setPairingGate(e.target.checked)}
+              className="h-5 w-5 shrink-0"
+            />
+            Zatwierdzam synchronizację tokenu (gate człowieka)
+          </label>
+          <button
+            type="button"
+            aria-label="Wygeneruj kod parowania tokenu MCP"
+            disabled={busy || !pairingGate}
+            onClick={() => startPairing.mutate()}
+            className={`${primaryBtn} mt-3 w-full`}
+            style={{ background: "var(--accent)" }}
+          >
+            {startPairing.isPending ? "Generuję…" : "Wygeneruj kod + klucz publiczny (10 min)"}
+          </button>
+          {(pairingCode || mcp.pairingActive) && (
+            <p className="mono pt-3 text-center text-2xl font-extrabold tracking-widest">
+              {pairingCode || "••••-••••"}
+              <span className="block pt-1 text-sm font-bold tracking-normal text-[var(--dim)]">
+                kod jednorazowy, ważny do{" "}
+                {fmtTime(pairingExpiresAt ?? mcp.pairingExpiresAt ?? new Date().toISOString())}
+                {mcp.encryptedSyncActive || pairingPublicKey
+                  ? " · szyfrowana synchronizacja agentowa aktywna"
+                  : ""}
+              </span>
+            </p>
+          )}
+          {(pairingPublicKey || mcp.pairingPublicKeyPem) && (
+            <>
+              <p className="pt-3 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                Klucz publiczny jednorazowego parowania (RSA-OAEP-256, OAEP z SHA-256/MGF1-SHA256). Agent
+                szyfruje nim sam token na PC i woła completeMcpEncryptedTokenPairing z kodem powyżej oraz
+                ciphertextem base64:
+              </p>
+              <p
+                className="mono mt-2 max-h-40 overflow-y-auto rounded-2xl px-4 py-3 text-[11px] leading-relaxed font-bold break-all whitespace-pre-wrap select-all"
+                style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+              >
+                {pairingPublicKey || mcp.pairingPublicKeyPem}
+              </p>
+            </>
+          )}
+          <p className="pt-4 text-sm font-extrabold">Fallback ręczny — wpisz token sam</p>
+          <div className="flex flex-col gap-3 pt-4">
+            <label className="block">
+              <span className="px-2 pb-2 block font-extrabold">Kod parowania</span>
+              <input
+                aria-label="Kod parowania tokenu MCP"
+                {...FIELDS.completeMcpTokenPairing.pairingCode}
+                autoComplete="off"
+                placeholder="XXXX-XXXX"
+                value={pairingCode}
+                onChange={(e) => setPairingCode(e.target.value)}
+                className={`${inputCls} mono text-center text-lg tracking-widest`}
+                style={inputStyle}
+              />
+            </label>
+            <label className="block">
+              <span className="px-2 pb-2 block font-extrabold">Token z PC (sam token, bez słowa Bearer)</span>
+              <input
+                aria-label="Token MCP z PC do parowania"
+                {...FIELDS.completeMcpTokenPairing.token}
+                type="password"
+                autoComplete="off"
+                placeholder="Token bridge'a NeurOSA z PC"
+                value={pairingToken}
+                onChange={(e) => setPairingToken(e.target.value)}
+                className={`${inputCls} mono text-sm`}
+                style={inputStyle}
+              />
+            </label>
+            <button
+              type="button"
+              aria-label="Zweryfikuj i zapisz token MCP z parowania"
+              disabled={busy || !pairingGate || !pairingCode.trim() || !pairingToken.trim()}
+              onClick={() => completePairing.mutate()}
+              className="flex items-center justify-center gap-2 rounded-full py-4 text-lg font-extrabold disabled:opacity-40"
+              style={{ background: "var(--surface)", border: "1px solid var(--border)" }}
+            >
+              <Plug size={20} />{" "}
+              {completePairing.isPending ? "Weryfikuję initialize + tools/list…" : "Zweryfikuj i zapisz token"}
+            </button>
+          </div>
+        </div>
+      </Card>
 
       <SectionLabel>Narzędzia MCP ({mcp.tools.length})</SectionLabel>
       {mcp.tools.length === 0 ? (
