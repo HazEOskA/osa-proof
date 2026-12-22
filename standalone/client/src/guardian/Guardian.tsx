@@ -66,6 +66,12 @@ export function Guardian({
   const [commandText, setCommandText] = useState("");
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const drag = useRef<{ startX: number; startY: number; right: number; bottom: number; moved: boolean } | null>(null);
+  const busyRef = useRef(false);
+  const suppressBubbleClick = useRef(false);
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window === "undefined" ? 390 : window.innerWidth,
+    height: typeof window === "undefined" ? 800 : window.innerHeight,
+  }));
 
   const lang = progress.lang;
   const mode = progress.mode;
@@ -79,9 +85,15 @@ export function Guardian({
   useEffect(() => {
     const on = () => setOnline(true);
     const off = () => setOnline(false);
+    const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
-    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+    window.addEventListener("resize", resize);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+      window.removeEventListener("resize", resize);
+    };
   }, []);
 
   useEffect(() => {
@@ -119,6 +131,10 @@ export function Guardian({
   };
 
   const execute = async (candidate = plan) => {
+    if (busyRef.current) {
+      setMessage(t("BLOCKED: wykonanie już trwa. Poczekaj na zapis receiptu.", "BLOCKED: execution is already running. Wait for the receipt write."));
+      return;
+    }
     const decision = canExecuteGuardianPlan({
       plan: candidate,
       gateApproved: gate,
@@ -131,6 +147,7 @@ export function Guardian({
       setMessage(`${decision.status}: ${decision.reason}`);
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setLastError("");
     try {
@@ -153,14 +170,25 @@ export function Guardian({
         gateApproved: true,
         agentName: "OSA Guardian",
       });
-      const verification = await api.verifyReceipt({ id: result.receipt.id });
+      // The receipt is already written. Record the key before verification so a
+      // later verify failure cannot seal a second receipt for the same plan.
       setProgress((p) => ({ ...p, executedKeys: [...p.executedKeys, candidate.idempotencyKey].slice(-40) }));
       setCompleted((items) => [...items, `Receipt #${result.receipt.id} · ${result.receipt.receiptHash.slice(0, 12)}…`]);
       setPlan(null);
       setGate(false);
-      setMessage(verification.result === "pass"
-        ? t(`Wykonano. Receipt #${result.receipt.id}, integralność PASS. To nie dowodzi prawdziwości treści.`, `Executed. Receipt #${result.receipt.id}, integrity PASS. This does not prove content truth.`)
-        : t(`Receipt #${result.receipt.id} zapisany, ale weryfikacja FAIL. STOP i audyt.`, `Receipt #${result.receipt.id} written, but verification FAIL. STOP and audit.`));
+      try {
+        const verification = await api.verifyReceipt({ id: result.receipt.id });
+        setMessage(verification.result === "pass"
+          ? t(`Wykonano. Receipt #${result.receipt.id}, integralność PASS. To nie dowodzi prawdziwości treści.`, `Executed. Receipt #${result.receipt.id}, integrity PASS. This does not prove content truth.`)
+          : t(`Receipt #${result.receipt.id} zapisany, ale weryfikacja FAIL. STOP i audyt.`, `Receipt #${result.receipt.id} written, but verification FAIL. STOP and audit.`));
+      } catch (verifyError) {
+        const text = verifyError instanceof Error ? verifyError.message : String(verifyError);
+        setLastError(text);
+        setMessage(t(
+          `Receipt #${result.receipt.id} zapisany, ale weryfikacja nie powiodła się: ${text}. Ponowienie nie zapisze drugiego receiptu.`,
+          `Receipt #${result.receipt.id} written, but verification failed: ${text}. Retry will not write a second receipt.`,
+        ));
+      }
       await queryClient.invalidateQueries({ queryKey: ["state"] });
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e);
@@ -168,6 +196,7 @@ export function Guardian({
       setMode("recovery");
       setMessage(`BLOCKED: ${text}`);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -268,12 +297,26 @@ export function Guardian({
   const onBubblePointerUp = () => {
     const moved = drag.current?.moved;
     drag.current = null;
+    suppressBubbleClick.current = true;
     if (!moved) setOpen((v) => !v);
+  };
+  const onBubbleClick = () => {
+    if (suppressBubbleClick.current) {
+      suppressBubbleClick.current = false;
+      return;
+    }
+    setOpen((v) => !v);
   };
 
   const guideSteps = ctx.guide[lang];
   const guideStep = Math.min(progress.guideStep, Math.max(0, guideSteps.length - 1));
   const status = guardianStatus({ online, stopped, chainIntegrity, lang });
+  const panelWidth = Math.min(viewport.width * 0.94, 390);
+  const panelRight = Math.max(6, Math.min(progress.position.right, viewport.width - panelWidth - 6));
+  const spaceAbove = viewport.height - progress.position.bottom - 72;
+  const spaceBelow = progress.position.bottom - 12;
+  const placeBelow = spaceAbove < 220 && spaceBelow > spaceAbove;
+  const panelMaxHeight = Math.max(160, Math.min(650, placeBelow ? spaceBelow - 66 : spaceAbove));
 
   return (
     <div data-testid="osa-guardian" data-guardian-view={view} style={{ position: "fixed", right: progress.position.right, bottom: progress.position.bottom, zIndex: 65, fontFamily: "system-ui, sans-serif" }}>
@@ -281,8 +324,10 @@ export function Guardian({
         <section
           aria-label="OSA Guardian"
           style={{
-            position: "absolute", right: 0, bottom: 66,
-            width: "min(94vw, 390px)", maxHeight: "min(86dvh, 650px)", overflowY: "auto",
+            position: "absolute",
+            right: panelRight - progress.position.right,
+            ...(placeBelow ? { top: 66, bottom: "auto" } : { bottom: 66 }),
+            width: panelWidth, maxHeight: panelMaxHeight, overflowY: "auto",
             borderRadius: 24, padding: 16, color: "#f4f4ff",
             background: "rgba(13,13,34,.97)", border: "1px solid #3a3a72",
             boxShadow: "0 18px 55px rgba(0,0,0,.55)", backdropFilter: "blur(16px)",
@@ -359,6 +404,7 @@ export function Guardian({
           <div aria-label={t("Komendy numeryczne OSA", "OSA numeric commands")} style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6, marginTop: 14 }}>
             {([1,2,3,4,5,6,7,8,9,0] as GuardianCommand[]).map((command) => (
               <button key={command} type="button" title={GUARDIAN_COMMANDS[command][lang]} aria-label={`${command} ${GUARDIAN_COMMANDS[command][lang]}`}
+                disabled={busy}
                 onClick={() => void runCommand(command)}
                 style={{ ...smallButton, minHeight: 40, background: command === 0 ? "#7f1d1d" : "transparent", fontWeight: 900 }}>
                 {command}
@@ -386,6 +432,7 @@ export function Guardian({
         onPointerDown={onBubblePointerDown}
         onPointerMove={onBubblePointerMove}
         onPointerUp={onBubblePointerUp}
+        onClick={onBubbleClick}
         style={{
           width: 58, height: 58, borderRadius: 999, padding: 0, overflow: "hidden",
           border: `2px solid ${stopped ? "#f59e0b" : "#e11d2e"}`,

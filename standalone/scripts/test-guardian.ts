@@ -166,10 +166,13 @@ await check("G12", "unit", "MOCK_PERSISTENCE", ["offline status honest", "progre
 }, [{ name: "APK restart IndexedDB", reason: "requires physical device" }]);
 
 await check("G13", "layout_static", "MOCK_BROWSER_NOT_RUN", ["panel width capped to viewport", "height capped dvh", "bubble above bottom nav"], () => {
-  assert(guardian.includes('width: "min(94vw, 390px)"'), "width cap missing");
-  assert(guardian.includes('maxHeight: "min(86dvh, 650px)"'), "height cap missing");
+  assert(guardian.includes("Math.min(viewport.width * 0.94, 390)"), "width cap missing");
+  assert(guardian.includes("panelMaxHeight"), "height cap missing");
   assert(guardian.includes("bottom: progress.position.bottom"), "position missing");
-  return "width=min(94vw,390px) height=min(86dvh,650px)";
+  assert(guardian.includes("onClick={onBubbleClick}"), "keyboard activation missing");
+  assert(guardian.includes("busyRef.current"), "in-flight execute guard missing");
+  assert(guardian.includes("Record the key before verification"), "receipt key recorded before verify");
+  return "width=viewport-capped height=clamped keyboard=click busy=guarded";
 }, [{ name: "320/390/landscape physical WebView", reason: "requires S22/browser harness" }]);
 
 await check("G14", "regression_static", "NONE", ["PairWizard remains mounted", "Guardian context does not replace Guide"], () => {

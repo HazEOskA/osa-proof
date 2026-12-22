@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T19:29:34.862Z",
+  "generatedAt": "2026-12-22T20:48:13.126Z",
   "denominatorRule": "GATED excluded from PASS denominator",
   "summary": {
     "pass": 15,
@@ -177,7 +177,7 @@
         "height capped dvh",
         "bubble above bottom nav"
       ],
-      "evidence": "width=min(94vw,390px) height=min(86dvh,650px)",
+      "evidence": "width=viewport-capped height=clamped keyboard=click busy=guarded",
       "gated_subchecks": [
         {
           "name": "320/390/landscape physical WebView",
