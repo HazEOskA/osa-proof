@@ -1,0 +1,134 @@
+// OSA standalone shim for @hatch/space-sdk/client.
+// Typed RPC over HTTP to the owner's OSA Proof backend. The endpoint
+// and bearer token live in localStorage (set on the endpoint config
+// screen); secrets for Termux/MCP/providers never enter the APK.
+import { QueryClient } from "@tanstack/react-query";
+import type { CSSProperties, ReactNode } from "react";
+
+export const ENDPOINT_KEY = "osa-proof-endpoint";
+export const TOKEN_KEY = "osa-proof-token";
+
+export function getEndpoint(): string {
+  try {
+    return (localStorage.getItem(ENDPOINT_KEY) ?? "").replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+export function getToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export const spaceQueryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: 1, staleTime: 5_000 },
+  },
+});
+
+let failureNotice: (() => string) | null = null;
+export function setFailureNoticeText(fn: () => string): void {
+  failureNotice = fn;
+}
+
+export type ApiRequest<T, K extends keyof T> = T[K] extends {
+  handler: (ctx: any, args: infer A) => any;
+}
+  ? A
+  : never;
+export type ApiResponse<T, K extends keyof T> = T[K] extends {
+  handler: (ctx: any, args: any) => Promise<infer R>;
+}
+  ? R
+  : never;
+
+type ActionClient<T> = {
+  [K in keyof T]: (args?: ApiRequest<T, K>) => Promise<ApiResponse<T, K>>;
+};
+
+export function createActionClient<T>(): ActionClient<T> {
+  return new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop !== "string") return undefined;
+        return async (args: unknown = {}) => {
+          const endpoint = getEndpoint();
+          const token = getToken();
+          let res: Response;
+          try {
+            res = await fetch(`${endpoint}/actions`, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                ...(token ? { authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({ action: prop, args: args ?? {} }),
+            });
+          } catch (e) {
+            throw new Error(
+              `Brak połączenia z backendem OSA Proof (${endpoint || "ten sam origin"}). ` +
+                `Sprawdź endpoint w ustawieniach aplikacji. (${e instanceof Error ? e.message : String(e)})`,
+            );
+          }
+          if (res.headers.get("x-osa-invalidate") === "1") {
+            void spaceQueryClient.invalidateQueries();
+          }
+          const text = await res.text();
+          let data: any = null;
+          try {
+            data = text ? JSON.parse(text) : null;
+          } catch {
+            /* non-JSON error body */
+          }
+          if (!res.ok) {
+            throw new Error(
+              data?.error ??
+                failureNotice?.() ??
+                `Backend zwrócił HTTP ${res.status}.`,
+            );
+          }
+          return data;
+        };
+      },
+    },
+  ) as ActionClient<T>;
+}
+
+export function SafeAreaTopScrim({
+  backgroundColor,
+}: {
+  backgroundColor?: string;
+}): ReactNode {
+  const style: CSSProperties = {
+    position: "fixed",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: "env(safe-area-inset-top, 0px)",
+    backgroundColor: backgroundColor ?? "transparent",
+    zIndex: 50,
+    pointerEvents: "none",
+  };
+  return <div aria-hidden style={style} />;
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+export async function fileToBase64(
+  file: File,
+): Promise<{ dataBase64: string; mimeType: string }> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  return { dataBase64: bytesToBase64(buf), mimeType: file.type };
+}
