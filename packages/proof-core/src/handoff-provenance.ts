@@ -226,6 +226,14 @@ export function verifyCheckReceipt(
     if (expectedFingerprint !== receipt.worktree_fingerprint) {
       return { status: "FAIL", reason: "sealed fingerprint does not match sealed file digests" };
     }
+    // An empty current set means every checked file was removed. That is a
+    // worktree change, not a malformed receipt, so the sealed verdict is STALE.
+    if (!Array.isArray(currentFiles)) {
+      return { status: "FAIL", reason: "invalid check receipt input" };
+    }
+    if (currentFiles.length === 0) {
+      return { status: "STALE", reason: "worktree changed after the check was sealed" };
+    }
     const current = worktreeFingerprint(currentFiles);
     if (current.fingerprint !== receipt.worktree_fingerprint) {
       return { status: "STALE", reason: "worktree changed after the check was sealed" };

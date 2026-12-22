@@ -108,6 +108,8 @@ test("check receipt: editing a file after PASS makes the verdict STALE", () => {
   // Added or removed files are stale too, not a silent PASS.
   assert.equal(verifyCheckReceipt(receipt, [...FILES, { path: "src/new.ts", content: "" }]).status, "STALE");
   assert.equal(verifyCheckReceipt(receipt, [FILES[0]]).status, "STALE");
+  // Removing every checked file leaves a valid receipt whose worktree is gone.
+  assert.equal(verifyCheckReceipt(receipt, []).status, "STALE");
 });
 
 test("check receipt: tampered receipt body is FAIL, sealed FAIL stays FAIL", () => {
