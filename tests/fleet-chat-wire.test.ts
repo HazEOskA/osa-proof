@@ -135,6 +135,7 @@ test("fleet-live OpenRouter goes through the gateway and cognitive APR", async (
     assert.equal(String(url), "https://openrouter.ai/api/v1/chat/completions");
     const body = JSON.parse(String(init?.body));
     assert.equal(body.model, "anthropic/claude-3.5-sonnet");
+    assert.match(String(body.messages[0].content), /Jarvisem/);
     assert.match(String(body.messages[0].content), /po polsku/);
     return Response.json({
       id: "or-live-response",
@@ -152,7 +153,7 @@ test("fleet-live OpenRouter goes through the gateway and cognitive APR", async (
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         prompt: "Przedstaw się krótko.",
-        agent: "jeverson",
+        agent: "jarvis",
         history: [],
         conversation_id: conversation,
         execution_id: execution,
