@@ -30,6 +30,7 @@ Zintegrowane powierzchnie:
 - Home + backend layer authority,
 - Knowledge World,
 - Missions + real execution,
+- Przepływy pracy: wizualny Team Graph i silnik decyzji (claim ≠ proof, brak evidence = UNKNOWN),
 - Tracing / runtime events,
 - Evidence,
 - ProofReceipt v2 + recomputation,

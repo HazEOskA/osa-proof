@@ -1,0 +1,39 @@
+.wf-decision-bar{display:flex;gap:18px;align-items:flex-start;justify-content:space-between;margin-top:18px;padding:16px 18px;border:1px solid rgb(var(--line-rgb));border-radius:12px;background:rgb(var(--ink-rgb)/.7)}
+.wf-decision-bar strong{display:block;margin-top:6px;font-family:Michroma,system-ui;font-size:22px;letter-spacing:.08em}
+.wf-decision-bar p{margin:0;max-width:720px;font-size:13px;line-height:1.6;color:rgb(var(--dim-rgb))}
+.wf-decision-bar.state-GO{border-color:rgb(var(--ok-rgb)/.55)}
+.wf-decision-bar.state-GO strong{color:rgb(var(--ok-rgb))}
+.wf-decision-bar.state-NO_GO{border-color:rgb(var(--bad-rgb)/.55)}
+.wf-decision-bar.state-NO_GO strong{color:rgb(var(--bad-rgb))}
+.wf-decision-bar.state-BLOCKED{border-color:rgb(var(--warn-rgb)/.55)}
+.wf-decision-bar.state-BLOCKED strong{color:rgb(var(--warn-rgb))}
+.wf-decision-bar.state-UNKNOWN strong{color:rgb(var(--cyan-rgb))}
+.wf-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.8fr);gap:20px;margin-top:18px}
+.wf-canvas{height:min(52vh,500px);border:1px solid rgb(var(--line-rgb));border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at top,rgb(var(--cyan-rgb)/.08),transparent 62%),rgb(var(--void-rgb))}
+.wf-canvas .react-flow__attribution{display:none}
+.wf-node{min-width:168px;max-width:220px;padding:10px 12px;border:1px solid rgb(var(--line2-rgb));border-radius:10px;background:rgb(var(--panel-rgb)/.96);color:rgb(var(--fg-rgb));box-shadow:0 8px 24px rgb(0 0 0/.28)}
+.wf-node.selected{border-color:rgb(var(--cyan-rgb));box-shadow:0 0 0 1px rgb(var(--cyan-rgb)/.4)}
+.wf-agent{display:grid;grid-template-columns:42px 1fr;gap:10px;align-items:center;min-width:210px}
+.wf-node strong{display:block;font-size:13px;line-height:1.3}
+.wf-node small{display:block;margin-top:4px;font-size:11px;line-height:1.4;color:rgb(var(--dim-rgb));overflow-wrap:anywhere}
+.wf-kicker{display:block;font:500 10px/14px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:rgb(var(--cyan-rgb))}
+.wf-stage{min-width:176px}
+.wf-decision{min-width:200px;max-width:240px}
+.wf-node.state-GO{border-color:rgb(var(--ok-rgb)/.7)}
+.wf-node.state-NO_GO{border-color:rgb(var(--bad-rgb)/.7)}
+.wf-node.state-BLOCKED{border-color:rgb(var(--warn-rgb)/.7)}
+.wf-derived{stroke:rgb(var(--line2-rgb))}
+.wf-steps{margin:16px 0}
+.wf-facts{display:grid;gap:10px;margin:12px 0 16px}
+.wf-facts div{padding:10px 0;border-bottom:1px solid rgb(var(--line-rgb))}
+.wf-facts dt{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:rgb(var(--cyan-rgb))}
+.wf-facts dd{margin:6px 0 0;font-size:13px;line-height:1.5;color:rgb(var(--dim-rgb))}
+.react-flow__controls{box-shadow:none;border:1px solid rgb(var(--line-rgb));overflow:hidden;border-radius:8px}
+.react-flow__controls-button{background:rgb(var(--panel-rgb));border-bottom-color:rgb(var(--line-rgb));fill:rgb(var(--fg-rgb))}
+.react-flow__edge-text{fill:rgb(var(--fg-rgb));font-size:10px}
+.react-flow__edge-textbg{fill:rgb(var(--void-rgb))}
+@media(max-width:980px){
+  .wf-layout{grid-template-columns:1fr}
+  .wf-canvas{height:480px}
+  .wf-decision-bar{flex-direction:column;gap:8px}
+}
