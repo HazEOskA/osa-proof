@@ -658,8 +658,9 @@ export async function handleApiRequest(
         }
         if (parts.length === 2 && parts[1] === "rollback" && method === "POST") {
           const body = await readJson<{ team_id: string; environment: string }>(request);
-          const owned = state.deployments.list().find(item => item.team_id === body.team_id && item.environment === body.environment);
-          if (owned && !requireScope(response, session, state.deployments.get(owned.deployment_id).graph)) return;
+          const owned = state.deployments.list().find(item => item.team_id === body.team_id && item.environment === body.environment && item.status === "ACTIVE");
+          if (owned && !requireScope(response, session, owned.graph)) return;
+          if (owned?.replaces && !requireScope(response, session, state.deployments.get(owned.replaces).graph)) return;
           return send(response, 200, state.deployments.rollback(body.team_id, body.environment));
         }
         if (parts.length === 3 && parts[2] === "run" && method === "POST") {
