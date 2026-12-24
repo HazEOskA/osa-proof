@@ -616,6 +616,8 @@ export async function handleApiRequest(
       }
 
       if (parts[0] === "datasets") {
+        // Reads are public; every write needs a session.
+        if (method !== "GET" && !requireSession(request, response, state)) return;
         const asOf = url.searchParams.get("as_of") ?? undefined;
         if (parts.length === 1 && method === "POST") {
           const body = await readJson<Parameters<DatasetStore["create"]>[0]>(request);
@@ -763,6 +765,7 @@ export async function handleApiRequest(
       }
 
       if (parts[0] === "organizations" && parts.length === 1) {
+        if (!requireSession(request, response, state)) return;
         if (method === "GET") {
           const observed = [
             ...[...state.teams.values()].map((t) => ({ organization_id: t.organization_id, project_id: t.project_id })),
@@ -772,7 +775,6 @@ export async function handleApiRequest(
           return send(response, 200, state.organizations.list(observed));
         }
         if (method === "POST") {
-          if (!requireSession(request, response, state)) return;
           return send(response, 201, state.organizations.register(await readJson<{ organization_id: string; name: string; projects?: string[] }>(request)));
         }
       }
@@ -788,6 +790,8 @@ export async function handleApiRequest(
       }
 
       if (parts[0] === "evaluators") {
+        // Definitions are public to read; registering one needs a session.
+        if (method !== "GET" && !requireSession(request, response, state)) return;
         if (parts.length === 1 && method === "POST") return send(response, 201, state.evaluators.register(await readJson<EvaluatorInput>(request)));
         if (parts.length === 1 && method === "GET") return send(response, 200, state.evaluators.list());
         if (parts.length === 2 && method === "GET") return send(response, 200, state.evaluators.get(parts[1]));

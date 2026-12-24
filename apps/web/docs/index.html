@@ -490,14 +490,14 @@ node dist/apps/api/src/server.js</pre></div>
         <li>Each example has <code>example_sha256</code>, each version has <code>examples_root</code> and <code>version_sha256</code>. <code>GET /datasets/:id/verify</code> recomputes them.</li>
         <li>A pinned example runs as a mission with id <code>&lt;dataset&gt;@v&lt;version&gt;:&lt;example&gt;</code>.</li>
       </ul>
-      <div class="code"><div class="bar"><span class="file">POST /datasets · PUT /datasets/:id/tags/:tag</span><button class="copy" type="button">Copy</button></div><pre>curl -s localhost:3000/datasets -H 'content-type: application/json' -d '{
+      <div class="code"><div class="bar"><span class="file">POST /datasets · PUT /datasets/:id/tags/:tag</span><button class="copy" type="button">Copy</button></div><pre>curl -s localhost:3000/datasets -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{
   "dataset_id": "release-notes", "name": "Release notes",
   "examples": [{ "example_id": "a", "objective": "Draft release notes", "input": { "request": "notes" },
     "requirements": [{ "requirement_id": "artifact_status", "type": "evidence_field_equals",
       "evidence_kind": "artifact", "agent_id": "builder", "field": "status", "expected": "built" }],
     "expected": { "verdict": "VERIFIED" } }]
 }'
-curl -s -X PUT localhost:3000/datasets/release-notes/tags/prod -H 'content-type: application/json' -d '{"version":1}'
+curl -s -X PUT localhost:3000/datasets/release-notes/tags/prod -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"version":1}'
 curl -s "localhost:3000/datasets/release-notes?as_of=prod"</pre></div>
     </section>
 
@@ -519,7 +519,7 @@ curl -s "localhost:3000/datasets/release-notes?as_of=prod"</pre></div>
         <li>Every result is an observation bound to the run's <code>proof_id</code> and <code>receipt_sha256</code>, sealed with <code>observation_sha256</code>. The receipt itself never changes.</li>
         <li>Fail closed: when the receipt does not verify, every deterministic evaluator scores 0 and labels are refused.</li>
       </ul>
-      <div class="code"><div class="bar"><span class="file">POST /evaluators · POST /runs/:id/evaluations</span><button class="copy" type="button">Copy</button></div><pre>curl -s localhost:3000/evaluators -H 'content-type: application/json' \
+      <div class="code"><div class="bar"><span class="file">POST /evaluators · POST /runs/:id/evaluations</span><button class="copy" type="button">Copy</button></div><pre>curl -s localhost:3000/evaluators -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"evaluator_id":"verdict","spec":{"type":"verdict_match"}}'
 curl -s localhost:3000/runs/$RUN/evaluations -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"evaluator_ids":["verdict"],"example":{"dataset_id":"release-notes","as_of":"prod","example_id":"a"}}'</pre></div>
@@ -623,15 +623,15 @@ curl -s localhost:3000/knowledge/docs/search -H 'content-type: application/json'
           <tr><td><span class="m">POST</span></td><td><code>/runs/:id/evaluations</code></td><td><code>session</code></td><td>Score a run, optionally against a pinned dataset example (201).</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/runs/:id/labels</code></td><td><code>session</code></td><td>Record a human label on the evaluator's scale (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/evaluators</code></td><td><code>public</code></td><td>All evaluator definitions.</td></tr>
-          <tr><td><span class="m">POST</span></td><td><code>/evaluators</code></td><td><code>public</code></td><td>Register a deterministic or labeled evaluator (201).</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/evaluators</code></td><td><code>session</code></td><td>Register a deterministic or labeled evaluator (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/evaluators/:id</code></td><td><code>public</code></td><td>One evaluator definition.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/datasets</code></td><td><code>public</code></td><td>Latest version summary per dataset.</td></tr>
-          <tr><td><span class="m">POST</span></td><td><code>/datasets</code></td><td><code>public</code></td><td>Create a dataset; version 1 (201).</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/datasets</code></td><td><code>session</code></td><td>Create a dataset; version 1 (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/datasets/:id?as_of=</code></td><td><code>public</code></td><td>One version by number, tag or latest.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/datasets/:id/versions</code></td><td><code>public</code></td><td>Version history with tags.</td></tr>
-          <tr><td><span class="m">POST</span></td><td><code>/datasets/:id/versions</code></td><td><code>public</code></td><td>Commit upserts and removals as a new version (201).</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/datasets/:id/versions</code></td><td><code>session</code></td><td>Commit upserts and removals as a new version (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/datasets/:id/verify?as_of=</code></td><td><code>public</code></td><td>Recompute example and version digests.</td></tr>
-          <tr><td><span class="m">PUT</span></td><td><code>/datasets/:id/tags/:tag</code></td><td><code>public</code></td><td>Pin a tag to a version.</td></tr>
+          <tr><td><span class="m">PUT</span></td><td><code>/datasets/:id/tags/:tag</code></td><td><code>session</code></td><td>Pin a tag to a version.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/deployments</code></td><td><code>public</code></td><td>Deployments, newest first.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/deployments</code></td><td><code>session</code></td><td>Deploy a registered team version to preview or production (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/deployments/:id</code></td><td><code>session</code></td><td>Inspect a deployment after session verification.</td></tr>
@@ -655,7 +655,7 @@ curl -s localhost:3000/knowledge/docs/search -H 'content-type: application/json'
           <tr><td><span class="m">POST</span></td><td><code>/knowledge/:collection/search</code></td><td><code>public</code></td><td>BM25 search; hits cite chunk and document digests.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/knowledge/:collection/documents</code></td><td><code>session</code></td><td>Add a document; chunks and digests are computed by the API (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/knowledge/:collection/documents/:id</code></td><td><code>public</code></td><td>One document with its chunks.</td></tr>
-          <tr><td><span class="m">GET</span></td><td><code>/organizations</code></td><td><code>public</code></td><td>Registered and observed organizations.</td></tr>
+          <tr><td><span class="m">GET</span></td><td><code>/organizations</code></td><td><code>session</code></td><td>Registered and observed organizations.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/organizations</code></td><td><code>session</code></td><td>Register an organization after session verification.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/secrets</code></td><td><code>session</code></td><td>Secret names and whether they are set.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/permissions</code></td><td><code>public</code></td><td>Route-by-route enforcement table.</td></tr>

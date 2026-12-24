@@ -46,8 +46,8 @@ test("another organization cannot use a tenant's runs, deployments, queue or exp
     const deploy = { team_id: "shared", version: "1", environment: "preview" };
     const deployment = (await call("POST", "/deployments", a, deploy)).body.deployment_id;
     const job = (await call("POST", "/queue", a, { mission_id: "mission_a" })).body.job_id;
-    assert.equal((await call("POST", "/evaluators", undefined, { evaluator_id: "review", spec: { type: "human_label", choices: [0, 1] } })).status, 201);
-    assert.equal((await call("POST", "/datasets", undefined, { dataset_id: "d", name: "D", examples: [{ example_id: "one", objective: "x", input: {}, requirements: mission.requirements }] })).status, 201);
+    assert.equal((await call("POST", "/evaluators", a, { evaluator_id: "review", spec: { type: "human_label", choices: [0, 1] } })).status, 201);
+    assert.equal((await call("POST", "/datasets", a, { dataset_id: "d", name: "D", examples: [{ example_id: "one", objective: "x", input: {}, requirements: mission.requirements }] })).status, 201);
     const label = { evaluator_id: "review", labeler: "person", score: 0 };
 
     const attacks: Array<[string, string, unknown?]> = [
@@ -104,9 +104,10 @@ test("a non-operator cannot make the server call a supplied MCP URL", async () =
 });
 
 test("a JSON body that is not an object is rejected without leaking internals", async () => {
-  await withApi(async call => {
+  await withApi(async (call, state) => {
+    const token = state.sessions.create(identity("a")).token;
     for (const body of [null, 0, "text"]) {
-      const response = await call("POST", "/datasets", undefined, body);
+      const response = await call("POST", "/datasets", token, body);
       assert.equal(response.status, 400);
       assert.equal(response.body.code, "JSON_OBJECT_REQUIRED");
     }
