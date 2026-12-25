@@ -1,0 +1,37 @@
+name: Automerge on owner label
+
+# The repository owner adds the "automerge" label; GitHub merges the PR into main by itself once
+# every rule on main is met (required checks green, review threads resolved). Removing the label
+# cancels it. Nothing is merged without the owner's label, and no PR code is checked out here.
+on:
+  pull_request:
+    types: [labeled, unlabeled]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: automerge-${{ github.event.pull_request.number }}
+
+jobs:
+  automerge:
+    if: >-
+      github.event.label.name == 'automerge' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'unlabeled' || github.event.sender.login == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+    steps:
+      - name: Merge when the rules on main are met
+        if: github.event.action == 'labeled'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge "$PR_URL" --auto --squash --match-head-commit "$HEAD_SHA"
+      - name: Cancel automerge
+        if: github.event.action == 'unlabeled'
+        run: gh pr merge "$PR_URL" --disable-auto
