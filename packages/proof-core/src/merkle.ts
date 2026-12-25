@@ -64,15 +64,21 @@ export function createProofBatchV1(
 }
 
 export function createMerkleProofV1(batch: ProofBatchV1, leafIndex: number): MerkleProofV1 {
-  if (!Number.isInteger(leafIndex) || leafIndex < 0 || leafIndex >= batch.leaf_digests.length) {
-    throw new Error("leaf index out of range");
-  }
   if (merkleRootFromDigests(batch.leaf_digests) !== batch.merkle_root) {
     throw new Error("batch merkle root does not match leaf digests");
   }
+  return createMerkleProofFromDigests(batch.leaf_digests, leafIndex);
+}
+
+/** Inclusion proof for one leaf digest in an ordered digest list (no batch required). */
+export function createMerkleProofFromDigests(leafDigests: string[], leafIndex: number): MerkleProofV1 {
+  if (!Number.isInteger(leafIndex) || leafIndex < 0 || leafIndex >= leafDigests.length) {
+    throw new Error("leaf index out of range");
+  }
+  const merkleRoot = merkleRootFromDigests(leafDigests);
 
   let index = leafIndex;
-  let level = batch.leaf_digests.map(leafHash);
+  let level = leafDigests.map(leafHash);
   const steps: MerkleProofStepV1[] = [];
 
   while (level.length > 1) {
@@ -96,9 +102,9 @@ export function createMerkleProofV1(batch: ProofBatchV1, leafIndex: number): Mer
   return {
     schema: "osa.merkle_proof.v1",
     leaf_index: leafIndex,
-    leaf_digest: batch.leaf_digests[leafIndex],
+    leaf_digest: leafDigests[leafIndex],
     steps,
-    merkle_root: batch.merkle_root,
+    merkle_root: merkleRoot,
   };
 }
 

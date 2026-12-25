@@ -1,12 +1,16 @@
 import { timingSafeEqual } from "node:crypto";
 import { ChatDelivery } from "./chat-delivery";
 import { handleDurableRequest } from "./durable";
-import { executeUnified, installUnifiedTools, verifyUnifiedBundle } from "./unified";
+import { executeUnified, installUnifiedTools, selectUnifiedTool, verifyUnifiedBundle } from "./unified";
 import { handleTrustRequest } from "./trust";
 import { handleNvidiaRequest } from "./nvidia";
+import { createBuilderIntegration } from "./builder";
+import { CapabilityCatalog } from "../../../packages/capabilities/src";
+import { McpHttpIntegration } from "../../../packages/capabilities/src/mcp";
 import { LiveExecutionRegistry, handleLiveCancel } from "./live-execution";
 import { MemoryAccessError, MemoryService } from "./memory";
 import { PreviewOperator } from "./preview-operator";
+import { LocalOperator } from "./local-operator";
 import { handleGithubAuth, readGithubSession } from "./github-auth";
 import { handleSocialAuth, readSocialSession, publicProviderStatus } from "./social-auth";
 import { demoTeam, demoMission, demoTemplate, demoReport, validateDemoRequest, installDemoExecutors } from "../../../packages/demo-team/src";
@@ -17,9 +21,9 @@ import { PlatformControlPlane } from "../../../packages/platform/src";
 import { FleetQueue } from "../../../packages/fleet/src";
 import { DeploymentPlan } from "../../../packages/deployment/src";
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
-import { Mission, MissionRecord, RunResult, SessionRecord, TeamGraph } from "../../../packages/contracts/src";
+import { BrainRecallOptions, Mission, MissionRecord, RunResult, SessionRecord, TeamGraph } from "../../../packages/contracts/src";
 import { enterLayer, getLayerProfile, listLayerProfiles } from "../../../packages/access-control/src";
-import { createLocalDevIdentity } from "../../../packages/identity/src";
+import { createLocalDevIdentity, receiptSignerFromEnv } from "../../../packages/identity/src";
 import { ExecutorRegistry, OsaRuntime, MissionKernel, MissionStore, MissionConflictError } from "../../../packages/runtime/src";
 import { SessionStore } from "../../../packages/session/src";
 import { validateTeamGraph } from "../../../packages/team-graph/src";
@@ -35,6 +39,7 @@ import { runTraceProbe, TraceInputError } from "./trace-probe";
 import { digest } from "../../../packages/proof-core/src";
 import { FileDurableJobStore } from "../../../packages/durable-execution/src";
 import { durableMissionVisible, publishedDurableMissionIds } from "./durable-publication";
+import { codingHosts } from "./coding-hosts";
 
 // "session" (default): teams, missions, runs and run results need a DEV session.
 // "open": no login, for the Vercel preview dashboard; every open-mode request acts as OPEN_MODE_SESSION.
@@ -74,7 +79,8 @@ const OPEN_MODE_SESSION: SessionRecord = Object.freeze({
 export class ApiState {
   delivery = new ChatDelivery();
   readonly live = new LiveExecutionRegistry();
-  buildWorkspace?: BuildWorkspace;
+  // One saved workspace per organization/project; insertion order tracks the latest save.
+  readonly buildWorkspaces = new Map<string, BuildWorkspace>();
   readonly teams = new Map<string, TeamGraph>();
   readonly missions = new Map<string, Mission>();
   readonly runs = new Map<string, RunResult>();
@@ -91,6 +97,7 @@ export class ApiState {
   readonly organizations = new OrganizationStore();
   readonly missionKernel: MissionKernel;
   readonly memory: MemoryService;
+  readonly capabilities = new CapabilityCatalog();
 
   constructor(
     intelligence: IntelligenceRegistry = createBuiltinIntelligence(),
@@ -102,13 +109,18 @@ export class ApiState {
     readonly web3: Web3Service = new Web3Service(),
     readonly previewOperator?: PreviewOperator,
     readonly durableMissionStore?: MissionStore,
-    readonly durableJobStore?: FileDurableJobStore
+    readonly durableJobStore?: FileDurableJobStore,
+    readonly localOperator?: LocalOperator
   ) {
     this.intelligence = intelligence;
     this.datasets = datasets;
     this.evaluators = evaluators;
-    this.missionKernel = new MissionKernel(missionStore, undefined, brain);
+    // Receipt signing key comes only from host env/secure vault; unset = UNAVAILABLE, invalid = fail closed.
+    this.missionKernel = new MissionKernel(missionStore, undefined, brain, undefined, "ENFORCE", receiptSignerFromEnv(process.env));
     this.memory = new MemoryService(this.missionKernel.brain.memory);
+    if (localOperator && (authMode !== "session" || previewOperator || !this.memory.adapter))
+      throw new Error("LOCAL_MEMORY_PROFILE_REQUIRES_SCOPED_SESSION_AUTH");
+    if (localOperator) this.memory.authorize(localOperator.session);
   }
 
   teamKey(teamId: string, version: string): string {
@@ -129,8 +141,12 @@ async function readJson<T>(request: IncomingMessage): Promise<T> {
     if (size > MAX_JSON_BYTES) throw new RequestBodyError(413, "BODY_TOO_LARGE", "Żądanie przekracza limit 4 MiB.");
     chunks.push(bytes);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")) as T; }
+  let body: unknown;
+  try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
   catch { throw new RequestBodyError(400, "INVALID_JSON", "Nieprawidłowy JSON."); }
+  if (body === null || typeof body !== "object")
+    throw new RequestBodyError(400, "JSON_OBJECT_REQUIRED", "Treść żądania musi być obiektem JSON.");
+  return body as T;
 }
 
 function send(response: ServerResponse, status: number, body: unknown): void {
@@ -146,6 +162,9 @@ function bearerToken(request: IncomingMessage): string | undefined {
 }
 
 function authenticatedSession(request: IncomingMessage, state: ApiState): SessionRecord | undefined {
+  // This separately enabled profile accepts only its private local capability.
+  // Cookies, developer sessions and request-body identity claims cannot override it.
+  if (state.localOperator) return state.localOperator.authenticate(request);
   // Vercel Deployment Protection is the entry gate for this isolated Preview.
   // App-level bearer tokens (including stale ones) must never override its
   // fixed, server-bound operator identity or NeurOSA organization/project scope.
@@ -177,6 +196,19 @@ function canAccessProject(session: SessionRecord, organization: string, project:
   const identity = session.identity;
   return identity.organization_id === organization && typeof project === "string" && project.length > 0 &&
     (identity.provider === "local-dev" || (identity.verified === true && Array.isArray(identity.project_ids) && identity.project_ids.includes(project)));
+}
+
+// Open mode has one shared identity and no tenants. Dashboard drafts carry the snapshot's own
+// organization, so that identity may save and read any draft; real identities stay scoped.
+function canAccessWorkspace(session: SessionRecord, team: TeamGraph): boolean {
+  return session.identity.identity_id === OPEN_MODE_SESSION.identity.identity_id || canAccessProject(session, team.organization_id, team.project_id);
+}
+
+/** Sends 403 and returns false when the resource belongs to a scope the session cannot access. */
+function requireScope(response: ServerResponse, session: SessionRecord, scope: { organization_id: string; project_id: string }): boolean {
+  if (canAccessProject(session, scope.organization_id, scope.project_id)) return true;
+  send(response, 403, { error: "TENANT_SCOPE_DENIED" });
+  return false;
 }
 
 /** Never expose a nested graph or proof from another tenant through a scoped mission. */
@@ -223,6 +255,13 @@ export async function handleApiRequest(
       const url = new URL(request.url ?? "/", "http://localhost");
       const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
 
+      if (state.localOperator) {
+        if (!state.localOperator.originAllowed(request)) return send(response, 403, { code: "LOCAL_OPERATOR_ORIGIN_REJECTED" });
+        if (!state.localOperator.authenticate(request)) return send(response, 401, { code: "LOCAL_OPERATOR_AUTH_REQUIRED" });
+        if (!state.localOperator.allowsRoute(method, url.pathname))
+          return send(response, 403, { code: "LOCAL_MEMORY_PROFILE_ROUTE_DISABLED", model_execution: "DISABLED" });
+      }
+
       if (state.previewOperator && !state.previewOperator.sameOriginMutation(request))
         return send(response, 403, { code: "PREVIEW_ORIGIN_REJECTED", error: "Operacja wymaga tego samego chronionego originu Preview." });
       
@@ -257,11 +296,27 @@ export async function handleApiRequest(
         const session = requireSession(request, response, state);
         if (!session) return;
         if (method === "POST" && parts[1] === "diagnostic" && parts.length === 2) {
-          // The operator has already passed protected Preview entry and same-origin gate.
-          // Never enable this write-test on Production, Github OAuth or anonymous mode.
-          if (!state.previewOperator) return send(response, 404, { code: "MEMORY_DIAGNOSTIC_PREVIEW_ONLY" });
+          // Protected Preview or the separate authenticated loopback profile.
+          // Production, generic OAuth and anonymous modes do not get this write-test.
+          if (!state.previewOperator && !state.localOperator) return send(response, 404, { code: "MEMORY_DIAGNOSTIC_PREVIEW_ONLY" });
           try { return send(response, 200, await state.memory.diagnostic(session)); }
           catch { return send(response, 502, { code: "MEMORY_DIAGNOSTIC_FAILED", error: "Nie udało się udowodnić pełnego cyklu zapisu i recall." }); }
+        }
+        if (state.localOperator && method === "POST" && ["remember", "recall"].includes(parts[1]) && parts.length === 2) {
+          const body = await readJson<{ conversation_id?: unknown; text?: unknown; query?: unknown; options?: BrainRecallOptions }>(request);
+          if (!body || typeof body.conversation_id !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(body.conversation_id))
+            return send(response, 400, { code: "MEMORY_INPUT_INVALID" });
+          const content = parts[1] === "remember" ? body.text : body.query;
+          if (typeof content !== "string" || !content.trim() || content.length > 20000)
+            return send(response, 400, { code: "MEMORY_INPUT_INVALID" });
+          try {
+            return send(response, 200, parts[1] === "remember"
+              ? await state.memory.remember(session, body.conversation_id, content)
+              : await state.memory.recall(session, body.conversation_id, content, body.options));
+          } catch (error) {
+            if (error instanceof MemoryAccessError) throw error;
+            return send(response, 502, { code: "MEMORY_IO_UNCONFIRMED" });
+          }
         }
         if (method === "GET" && parts[1] === "receipts" && parts.length === 3) {
           if (!state.memory.adapter) return send(response, 503, { error: "Pamięć NeurOSA nie jest skonfigurowana." });
@@ -294,6 +349,10 @@ export async function handleApiRequest(
             try {return send(response,200,verifyUnifiedBundle(body as Parameters<typeof verifyUnifiedBundle>[0]));}
             catch {return send(response,400,{ok:false,errors:["UNIFIED_INVALID_BUNDLE"]});}
           }
+          if (state.localOperator && ((body as { tool?: unknown })?.tool !== undefined ||
+              typeof (body as { message?: unknown })?.message !== "string" ||
+              selectUnifiedTool((body as { message: string }).message) !== "osa.crypto.sha256.v1"))
+            return send(response, 403, { status: "BLOCKED", error: "LOCAL_MEMORY_PROFILE_NATIVE_SHA256_ONLY" });
           if((body as {tool?:unknown})?.tool!==undefined){
             const configured=process.env.OSA_UNIFIED_RUNTIME_TOKEN;
             const supplied=String(request.headers.authorization||"").replace(/^Bearer /,"");
@@ -368,6 +427,40 @@ export async function handleApiRequest(
         const session = requireSession(request, response, state);
         if (!session) return;
         return handleNvidiaRequest(request, response, url.pathname, state.memory, session, state.live, undefined, undefined, state.missionKernel);
+      }
+
+      if (parts[0] === "builder") {
+        const session = requireSession(request, response, state);
+        if (!session) return;
+        const builder = createBuilderIntegration(state.memory);
+        if (url.pathname.endsWith("/status") && request.method === "GET") {
+          return send(response, 200, builder.status());
+        }
+        return builder.handle(request, response, session);
+      }
+
+      if (parts[0] === "capabilities") {
+        const session = requireSession(request, response, state);
+        if (!session) return;
+        if (request.method === "GET" && parts.length === 1) {
+          return send(response, 200, { capabilities: state.capabilities.list(), count: state.capabilities.list().length });
+        }
+        if (request.method === "POST" && parts.length === 2 && parts[1] === "mcp/register") {
+          // Registration makes the server call a caller-supplied URL, so it is operator-only.
+          if (!session.identity.roles.includes("operator")) return send(response, 403, { error: "OPERATOR_REQUIRED", code: "OPERATOR_REQUIRED" });
+          const body = await readJson<{ url: string; token?: string; server_id: string; version: string }>(request);
+          if (!body.url || !body.server_id || !body.version) {
+            return send(response, 400, { error: "MCP_CONFIG_REQUIRED", code: "MCP_CONFIG_REQUIRED" });
+          }
+          try {
+            const mcp = new McpHttpIntegration({ url: body.url, token: body.token, server_id: body.server_id, version: body.version });
+            await mcp.register(state.capabilities);
+            return send(response, 200, { ok: true, server_id: body.server_id, registered: state.capabilities.list().length });
+          } catch (e) {
+            return send(response, 502, { error: e instanceof Error ? e.message : String(e), code: "MCP_REGISTER_FAILED" });
+          }
+        }
+        return send(response, 404, { error: "CAPABILITIES_NOT_FOUND", code: "CAPABILITIES_NOT_FOUND" });
       }
 
       if (parts[0] === "templates" && parts[1] === "delivery-lab") {
@@ -465,21 +558,29 @@ export async function handleApiRequest(
       }
 
       if (url.pathname === "/build/status" && method === "GET") {
-        return send(response, 200, { ...executionDescription, auth_mode: state.authMode, executors: registry.refs(), persistence: "PROCESS_MEMORY", mission_persistence: state.missionKernel.store.persistence, brain: state.missionKernel.brain.describe(), protocols: { MCP: "UNSUPPORTED", A2A: "UNSUPPORTED" } });
+        return send(response, 200, { ...executionDescription, auth_mode: state.authMode, executors: registry.refs(), persistence: "PROCESS_MEMORY", mission_persistence: state.missionKernel.store.persistence, brain: state.missionKernel.brain.describe(), protocols: { MCP: "UNSUPPORTED", A2A: "UNSUPPORTED" }, coding_hosts: codingHosts() });
       }
 
       if (url.pathname === "/build/workspace" && method === "GET") {
-        if (!requireSession(request, response, state)) return;
-        return state.buildWorkspace ? send(response, 200, state.buildWorkspace) : send(response, 404, { error: "Build workspace not saved in this process" });
+        const session = requireSession(request, response, state);
+        if (!session) return;
+        const workspace = [...state.buildWorkspaces.values()].reverse().find(w => canAccessWorkspace(session, w.team));
+        return workspace ? send(response, 200, workspace) : send(response, 404, { error: "Build workspace not saved in this process" });
       }
       if (url.pathname === "/build/workspace" && method === "POST") {
-        // Saving a workspace registers its Team Graph, so it needs the same session as POST /teams.
-        if (!requireSession(request, response, state)) return;
+        // Saving a workspace registers its Team Graph, so it needs the same session and scope checks as POST /teams.
+        const session = requireSession(request, response, state);
+        if (!session) return;
         const workspace = await readJson<BuildWorkspace>(request);
         validateBuildWorkspace(workspace);
-        if (workspace.team.agents.some(a => a.executor_ref.startsWith("demo."))) return send(response,403,{error:"DEMO_MANAGED_TEMPLATE_REQUIRED"});
-        state.buildWorkspace = structuredClone(workspace);
         const graph = workspace.team;
+        if (!canAccessWorkspace(session, graph)) return send(response, 403, { error: "TENANT_SCOPE_DENIED" });
+        const existing = state.teams.get(state.teamKey(graph.team_id, graph.version));
+        if (existing && (existing.organization_id !== graph.organization_id || existing.project_id !== graph.project_id)) return send(response, 409, { error: "TEAM_SCOPE_CONFLICT" });
+        if (graph.agents.some(a => a.executor_ref.startsWith("demo."))) return send(response,403,{error:"DEMO_MANAGED_TEMPLATE_REQUIRED"});
+        const scopeKey = JSON.stringify([graph.organization_id, graph.project_id]);
+        state.buildWorkspaces.delete(scopeKey);
+        state.buildWorkspaces.set(scopeKey, structuredClone(workspace));
         state.teams.set(state.teamKey(graph.team_id, graph.version), structuredClone(graph));
         return send(response, 201, { ...workspace, persistence: "PROCESS_MEMORY" });
       }
@@ -515,6 +616,8 @@ export async function handleApiRequest(
       }
 
       if (parts[0] === "datasets") {
+        // Reads are public; every write needs a session.
+        if (method !== "GET" && !requireSession(request, response, state)) return;
         const asOf = url.searchParams.get("as_of") ?? undefined;
         if (parts.length === 1 && method === "POST") {
           const body = await readJson<Parameters<DatasetStore["create"]>[0]>(request);
@@ -537,13 +640,17 @@ export async function handleApiRequest(
 
       if (parts[0] === "deployments") {
         if (parts.length === 1 && method === "GET") return send(response, 200, state.deployments.list());
-        if (!requireSession(request, response, state)) return;
+        const session = requireSession(request, response, state);
+        if (!session) return;
         if (parts.length === 1 && method === "POST") {
           const body = await readJson<{ team_id?: string; version?: string; environment: string; note?: string }>(request);
           const team = state.teams.get(state.teamKey(String(body.team_id), String(body.version)));
           if (!team) return send(response, 404, { error: "team version not found; register it with POST /teams first" });
+          if (!requireScope(response, session, team)) return;
           return send(response, 201, state.deployments.deploy({ team, environment: body.environment, note: body.note }));
         }
+        // Every other route addresses one deployment; its pinned graph carries the owning scope.
+        if (parts.length >= 2 && parts[1] !== "rollback" && !requireScope(response, session, state.deployments.get(parts[1]).graph)) return;
         if (parts.length === 2 && method === "GET") return send(response, 200, state.deployments.get(parts[1]));
         if (parts.length === 3 && parts[2] === "promote" && method === "POST") {
           const body = await readJson<{ note?: string }>(request);
@@ -551,10 +658,14 @@ export async function handleApiRequest(
         }
         if (parts.length === 2 && parts[1] === "rollback" && method === "POST") {
           const body = await readJson<{ team_id: string; environment: string }>(request);
+          const owned = state.deployments.list().find(item => item.team_id === body.team_id && item.environment === body.environment && item.status === "ACTIVE");
+          if (owned && !requireScope(response, session, owned.graph)) return;
+          if (owned?.replaces && !requireScope(response, session, state.deployments.get(owned.replaces).graph)) return;
           return send(response, 200, state.deployments.rollback(body.team_id, body.environment));
         }
         if (parts.length === 3 && parts[2] === "run" && method === "POST") {
           const body = await readJson<{ mission: Mission }>(request);
+          if (body.mission && !requireScope(response, session, body.mission)) return;
           const out = await runThroughDeployment(parts[1], body.mission);
           if (!out.policy.allowed) return send(response, 403, { error: "blocked by policy", code: "POLICY_DENIED", policy: out.policy });
           return send(response, 201, out);
@@ -568,10 +679,12 @@ export async function handleApiRequest(
         }
         if (parts.length === 2 && method === "GET") return send(response, 200, state.experiments.get(parts[1]));
         if (parts.length === 1 && method === "POST") {
-          if (!requireSession(request, response, state)) return;
+          const session = requireSession(request, response, state);
+          if (!session) return;
           const body = await readJson<{ name?: string; dataset_id: string; as_of?: string; team_id: string; version: string; evaluator_ids: string[]; split?: string }>(request);
           const graph = state.teams.get(state.teamKey(String(body.team_id), String(body.version)));
           if (!graph) return send(response, 404, { error: "team version not found; register it with POST /teams first" });
+          if (!requireScope(response, session, graph)) return;
           const dataset = state.datasets.get(body.dataset_id, body.as_of);
           const experiment = await state.experiments.run({
             name: body.name, dataset, graph, evaluators: state.evaluators, evaluator_ids: body.evaluator_ids, split: body.split,
@@ -583,11 +696,14 @@ export async function handleApiRequest(
 
       if (parts[0] === "queue") {
         if (parts.length === 1 && method === "GET") return send(response, 200, state.queue.list());
-        if (!requireSession(request, response, state)) return;
+        const session = requireSession(request, response, state);
+        if (!session) return;
         if (parts.length === 1 && method === "POST") {
           const body = await readJson<{ mission_id: string; run_at?: string; deployment_id?: string }>(request);
-          if (!state.missions.has(body.mission_id)) return send(response, 404, { error: "mission not found; register it with POST /missions first" });
-          if (body.deployment_id) state.deployments.get(body.deployment_id);
+          const mission = state.missions.get(body.mission_id);
+          if (!mission) return send(response, 404, { error: "mission not found; register it with POST /missions first" });
+          if (!requireScope(response, session, mission)) return;
+          if (body.deployment_id && !requireScope(response, session, state.deployments.get(body.deployment_id).graph)) return;
           return send(response, 201, state.queue.enqueue(body));
         }
         if (parts.length === 2 && parts[1] === "drain" && method === "POST") {
@@ -614,6 +730,9 @@ export async function handleApiRequest(
           }
           return send(response, 200, done);
         }
+        const queued = parts.length === 2 && method === "DELETE" ? state.queue.list().find(job => job.job_id === parts[1]) : undefined;
+        const queuedMission = queued && state.missions.get(queued.mission_id);
+        if (queuedMission && !requireScope(response, session, queuedMission)) return;
         if (parts.length === 2 && method === "DELETE") return send(response, 200, state.queue.cancel(parts[1]));
       }
 
@@ -633,18 +752,21 @@ export async function handleApiRequest(
 
       if (parts[0] === "policies") {
         if (parts.length === 1 && method === "GET") return send(response, 200, state.policies.list());
-        if (!requireSession(request, response, state)) return;
+        const session = requireSession(request, response, state);
+        if (!session) return;
         if (parts.length === 1 && method === "POST") return send(response, 201, state.policies.add(await readJson<PolicyInput>(request)));
         if (parts.length === 2 && parts[1] === "evaluate" && method === "POST") {
           const body = await readJson<{ team_id: string; version: string; mission?: Mission }>(request);
           const team = state.teams.get(state.teamKey(String(body.team_id), String(body.version)));
           if (!team) return send(response, 404, { error: "team version not found" });
+          if (!requireScope(response, session, team)) return;
           return send(response, 200, state.policies.evaluate(team, body.mission));
         }
         if (parts.length === 2 && method === "DELETE") { state.policies.remove(parts[1]); return send(response, 200, { removed: parts[1] }); }
       }
 
       if (parts[0] === "organizations" && parts.length === 1) {
+        if (!requireSession(request, response, state)) return;
         if (method === "GET") {
           const observed = [
             ...[...state.teams.values()].map((t) => ({ organization_id: t.organization_id, project_id: t.project_id })),
@@ -654,7 +776,6 @@ export async function handleApiRequest(
           return send(response, 200, state.organizations.list(observed));
         }
         if (method === "POST") {
-          if (!requireSession(request, response, state)) return;
           return send(response, 201, state.organizations.register(await readJson<{ organization_id: string; name: string; projects?: string[] }>(request)));
         }
       }
@@ -670,6 +791,8 @@ export async function handleApiRequest(
       }
 
       if (parts[0] === "evaluators") {
+        // Definitions are public to read; registering one needs a session.
+        if (method !== "GET" && !requireSession(request, response, state)) return;
         if (parts.length === 1 && method === "POST") return send(response, 201, state.evaluators.register(await readJson<EvaluatorInput>(request)));
         if (parts.length === 1 && method === "GET") return send(response, 200, state.evaluators.list());
         if (parts.length === 2 && method === "GET") return send(response, 200, state.evaluators.get(parts[1]));
@@ -680,6 +803,7 @@ export async function handleApiRequest(
         if (!session) return;
         const run = state.runs.get(parts[1]);
         if (!run) return send(response, 404, { error: "run not found" });
+        if (!requireScope(response, session, run.proof)) return;
         if (parts[2] === "evaluations" && method === "GET") return send(response, 200, state.evaluators.resultsFor(run.run_id));
         if (parts[2] === "evaluations" && method === "POST") {
           const body = await readJson<{ evaluator_ids: string[]; example?: { dataset_id: string; as_of?: string; example_id: string } }>(request);

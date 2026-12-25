@@ -65,8 +65,8 @@ test("organizations and secrets: observed + registered orgs; secrets expose name
   const list = orgs.list([{ organization_id: "org_a", project_id: "p2" }, { organization_id: "org_b", project_id: "p9" }]);
   assert.deepEqual(list.map((o) => [o.organization_id, o.source, o.projects]), [["org_a", "registered", ["p1", "p2"]], ["org_b", "observed", ["p9"]]]);
   assert.throws(() => orgs.register({ organization_id: "org_a", name: "again" }), ControlError);
-  const status = secretStatus({ ANTHROPIC_API_KEY: "sk-SECRET-VALUE", OPENAI_API_KEY: "" });
-  assert.deepEqual(status.map((s) => [s.name, s.set]), [["ANTHROPIC_API_KEY", true], ["OPENAI_API_KEY", false]]);
+  const status = secretStatus({ ANTHROPIC_API_KEY: "sk-SECRET-VALUE", OPENAI_API_KEY: "", CURSOR_API_KEY: "cursor-secret" });
+  assert.deepEqual(status.map((s) => [s.name, s.set]), [["ANTHROPIC_API_KEY", true], ["OPENAI_API_KEY", false], ["CURSOR_API_KEY", true]]);
   assert.ok(!JSON.stringify(status).includes("SECRET-VALUE"));
 });
 
@@ -113,9 +113,13 @@ test("HTTP manifest is unique, includes previously omitted routes and does not m
   assert.equal(matching("POST", "/runs/:id/labels"), "session");
   assert.equal(matching("POST", "/deployments/:id/run"), "session");
   assert.equal(matching("POST", "/templates/delivery-lab/runs"), "session");
-  assert.equal(matching("POST", "/datasets/:id/versions"), "public");
-  assert.equal(matching("PUT", "/datasets/:id/tags/:tag"), "public");
-  assert.equal(matching("POST", "/evaluators"), "public");
+  assert.equal(matching("POST", "/datasets/:id/versions"), "session");
+  assert.equal(matching("PUT", "/datasets/:id/tags/:tag"), "session");
+  assert.equal(matching("POST", "/evaluators"), "session");
+  assert.equal(matching("POST", "/datasets"), "session");
+  assert.equal(matching("GET", "/organizations"), "session");
+  assert.equal(matching("GET", "/datasets"), "public");
+  assert.equal(matching("GET", "/evaluators"), "public");
   assert.equal(matching("GET", "/experiments/compare?a=&b="), "public");
   assert.equal(matching("GET", "/permissions"), "public");
 });

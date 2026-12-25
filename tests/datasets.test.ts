@@ -130,8 +130,13 @@ test("HTTP: create, commit, tag, read by as_of, verify; errors map to 400/404/40
   const server = createApiServer(new ExecutorRegistry(), new ApiState(createBuiltinIntelligence(CLOCK), new DatasetStore(CLOCK)));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const json = { "content-type": "application/json" };
+  let json: Record<string, string> = { "content-type": "application/json" };
   try {
+    const anonymous = await fetch(`${base}/datasets`, { method: "POST", headers: json, body: JSON.stringify({ dataset_id: "api-ds", name: "API", examples: [example("a")] }) });
+    assert.equal(anonymous.status, 401);
+    assert.deepEqual(await (await fetch(`${base}/datasets`)).json(), [], "an anonymous write stores nothing");
+    const login = await fetch(`${base}/auth/dev-login`, { method: "POST", headers: json, body: JSON.stringify({ display_name: "Dataset Test" }) });
+    json = { ...json, authorization: `Bearer ${((await login.json()) as { session: { token: string } }).session.token}` };
     let res = await fetch(`${base}/datasets`, { method: "POST", headers: json, body: JSON.stringify({ dataset_id: "api-ds", name: "API", examples: [example("a")] }) });
     assert.equal(res.status, 201);
     res = await fetch(`${base}/datasets/api-ds/versions`, { method: "POST", headers: json, body: JSON.stringify({ upsert: [example("b")], message: "add b" }) });

@@ -256,7 +256,7 @@ footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);display
             <a class="card" href="#first-mission"><span class="label k">Hands-on</span><h4>Your first mission</h4><p>Register a team, submit a mission, run it and read the proof.</p></a>
             <a class="card" href="#concepts"><span class="label k">Concepts</span><h4>Core concepts</h4><p>Team Graph, missions, executors, runtime-owned ToolCallRecord, Attribution Gate and ProofReceipt.</p></a>
             <a class="card" href="#neurosa-runtime"><span class="label k">Integration · gated</span><h4>NeurOSA memory</h4><p>Storage backup confirmed; authenticated live recall and restart acceptance are still BLOCKED. Evidence first.</p></a>
-             <a class="card" href="#api"><span class="label k">Reference</span><h4>HTTP API</h4><p><span data-api-route-count>91</span> method/path pairs in this source revision, including Delivery Lab, NVIDIA, Web3 and runtime. Generated from the permissions manifest; not evidence that every integration is live.</p></a>
+             <a class="card" href="#api"><span class="label k">Reference</span><h4>HTTP API</h4><p><span data-api-route-count>93</span> method/path pairs in this source revision, including Delivery Lab, NVIDIA, Web3 and runtime. Generated from the permissions manifest; not evidence that every integration is live.</p></a>
           </div>
           <h2 id="h-start" style="position:absolute;left:-9999px">Start</h2>
         </section>
@@ -490,14 +490,14 @@ node dist/apps/api/src/server.js</pre></div>
         <li>Each example has <code>example_sha256</code>, each version has <code>examples_root</code> and <code>version_sha256</code>. <code>GET /datasets/:id/verify</code> recomputes them.</li>
         <li>A pinned example runs as a mission with id <code>&lt;dataset&gt;@v&lt;version&gt;:&lt;example&gt;</code>.</li>
       </ul>
-      <div class="code"><div class="bar"><span class="file">POST /datasets · PUT /datasets/:id/tags/:tag</span><button class="copy" type="button">Copy</button></div><pre>curl -s localhost:3000/datasets -H 'content-type: application/json' -d '{
+      <div class="code"><div class="bar"><span class="file">POST /datasets · PUT /datasets/:id/tags/:tag</span><button class="copy" type="button">Copy</button></div><pre>curl -s localhost:3000/datasets -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{
   "dataset_id": "release-notes", "name": "Release notes",
   "examples": [{ "example_id": "a", "objective": "Draft release notes", "input": { "request": "notes" },
     "requirements": [{ "requirement_id": "artifact_status", "type": "evidence_field_equals",
       "evidence_kind": "artifact", "agent_id": "builder", "field": "status", "expected": "built" }],
     "expected": { "verdict": "VERIFIED" } }]
 }'
-curl -s -X PUT localhost:3000/datasets/release-notes/tags/prod -H 'content-type: application/json' -d '{"version":1}'
+curl -s -X PUT localhost:3000/datasets/release-notes/tags/prod -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"version":1}'
 curl -s "localhost:3000/datasets/release-notes?as_of=prod"</pre></div>
     </section>
 
@@ -519,7 +519,7 @@ curl -s "localhost:3000/datasets/release-notes?as_of=prod"</pre></div>
         <li>Every result is an observation bound to the run's <code>proof_id</code> and <code>receipt_sha256</code>, sealed with <code>observation_sha256</code>. The receipt itself never changes.</li>
         <li>Fail closed: when the receipt does not verify, every deterministic evaluator scores 0 and labels are refused.</li>
       </ul>
-      <div class="code"><div class="bar"><span class="file">POST /evaluators · POST /runs/:id/evaluations</span><button class="copy" type="button">Copy</button></div><pre>curl -s localhost:3000/evaluators -H 'content-type: application/json' \
+      <div class="code"><div class="bar"><span class="file">POST /evaluators · POST /runs/:id/evaluations</span><button class="copy" type="button">Copy</button></div><pre>curl -s localhost:3000/evaluators -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"evaluator_id":"verdict","spec":{"type":"verdict_match"}}'
 curl -s localhost:3000/runs/$RUN/evaluations -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"evaluator_ids":["verdict"],"example":{"dataset_id":"release-notes","as_of":"prod","example_id":"a"}}'</pre></div>
@@ -580,7 +580,7 @@ curl -s localhost:3000/knowledge/docs/search -H 'content-type: application/json'
 
     <section id="api" aria-labelledby="h-api">
       <h2 id="h-api">HTTP API</h2>
-      <p>This generated table lists <strong><span data-api-route-count>91</span> HTTP method/path combinations</strong> from the <code>PERMISSIONS</code> manifest in this code revision; it is not a complete router inventory. Routes appear without the prefix in the local Node server (<code>http://localhost:3000/teams</code>); Vercel rewrites <code>/api/teams</code> to the same handler (<code>apps/api/src/vercel.ts</code>). Do not add <code>/api</code> to local examples. Error status depends on the route: 400, 401, 403 (<code>POLICY_DENIED</code>), 404, 409, plus validation/provider failures such as 413, 422, 429 and 502. <strong>Auth column:</strong> <code>session</code> needs a Bearer DEV session only when <code>OSA_AUTH_MODE=session</code>; <code>public</code> has no blanket session check. <code>open</code> creates a shared identity and is not a multi-tenant authorization boundary. The dataset create/version/tag and evaluator register mutations are currently public in session mode; do not expose this runtime to untrusted writers without additional access controls. Private NeurOSA may impose stricter identity requirements. <strong>Storage:</strong> on this branch most route indexes are process-local; different serverless instances do not share them, and a restart can discard state. Some separate deployments use persistent storage: verify their status separately; do not infer persistence from this reference.</p>
+      <p>This generated table lists <strong><span data-api-route-count>93</span> HTTP method/path combinations</strong> from the <code>PERMISSIONS</code> manifest in this code revision; it is not a complete router inventory. Routes appear without the prefix in the local Node server (<code>http://localhost:3000/teams</code>); Vercel rewrites <code>/api/teams</code> to the same handler (<code>apps/api/src/vercel.ts</code>). Do not add <code>/api</code> to local examples. Error status depends on the route: 400, 401, 403 (<code>POLICY_DENIED</code>), 404, 409, plus validation/provider failures such as 413, 422, 429 and 502. <strong>Auth column:</strong> <code>session</code> needs a Bearer DEV session only when <code>OSA_AUTH_MODE=session</code>; <code>public</code> has no blanket session check. <code>open</code> creates a shared identity and is not a multi-tenant authorization boundary. The dataset create/version/tag and evaluator register mutations are currently public in session mode; do not expose this runtime to untrusted writers without additional access controls. Private NeurOSA may impose stricter identity requirements. <strong>Storage:</strong> on this branch most route indexes are process-local; different serverless instances do not share them, and a restart can discard state. Some separate deployments use persistent storage: verify their status separately; do not infer persistence from this reference.</p>
       <p><strong>Additional Trust routes:</strong> when the private Preview operator is not active, the router also handles <code>GET /.well-known/ai-profile.json</code> (503 when the profile is not configured), <code>GET /trust/status</code> and <code>POST /trust/verify/action</code>. They are not included in the 91 manifest entries below. Action signature verification uses the identity supplied in the request; independently authenticate its public key before relying on the result.</p>
       <div class="tbl"><table>
         <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Returns</th></tr></thead>
@@ -623,15 +623,15 @@ curl -s localhost:3000/knowledge/docs/search -H 'content-type: application/json'
           <tr><td><span class="m">POST</span></td><td><code>/runs/:id/evaluations</code></td><td><code>session</code></td><td>Score a run, optionally against a pinned dataset example (201).</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/runs/:id/labels</code></td><td><code>session</code></td><td>Record a human label on the evaluator's scale (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/evaluators</code></td><td><code>public</code></td><td>All evaluator definitions.</td></tr>
-          <tr><td><span class="m">POST</span></td><td><code>/evaluators</code></td><td><code>public</code></td><td>Register a deterministic or labeled evaluator (201).</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/evaluators</code></td><td><code>session</code></td><td>Register a deterministic or labeled evaluator (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/evaluators/:id</code></td><td><code>public</code></td><td>One evaluator definition.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/datasets</code></td><td><code>public</code></td><td>Latest version summary per dataset.</td></tr>
-          <tr><td><span class="m">POST</span></td><td><code>/datasets</code></td><td><code>public</code></td><td>Create a dataset; version 1 (201).</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/datasets</code></td><td><code>session</code></td><td>Create a dataset; version 1 (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/datasets/:id?as_of=</code></td><td><code>public</code></td><td>One version by number, tag or latest.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/datasets/:id/versions</code></td><td><code>public</code></td><td>Version history with tags.</td></tr>
-          <tr><td><span class="m">POST</span></td><td><code>/datasets/:id/versions</code></td><td><code>public</code></td><td>Commit upserts and removals as a new version (201).</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/datasets/:id/versions</code></td><td><code>session</code></td><td>Commit upserts and removals as a new version (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/datasets/:id/verify?as_of=</code></td><td><code>public</code></td><td>Recompute example and version digests.</td></tr>
-          <tr><td><span class="m">PUT</span></td><td><code>/datasets/:id/tags/:tag</code></td><td><code>public</code></td><td>Pin a tag to a version.</td></tr>
+          <tr><td><span class="m">PUT</span></td><td><code>/datasets/:id/tags/:tag</code></td><td><code>session</code></td><td>Pin a tag to a version.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/deployments</code></td><td><code>public</code></td><td>Deployments, newest first.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/deployments</code></td><td><code>session</code></td><td>Deploy a registered team version to preview or production (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/deployments/:id</code></td><td><code>session</code></td><td>Inspect a deployment after session verification.</td></tr>
@@ -655,7 +655,7 @@ curl -s localhost:3000/knowledge/docs/search -H 'content-type: application/json'
           <tr><td><span class="m">POST</span></td><td><code>/knowledge/:collection/search</code></td><td><code>public</code></td><td>BM25 search; hits cite chunk and document digests.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/knowledge/:collection/documents</code></td><td><code>session</code></td><td>Add a document; chunks and digests are computed by the API (201).</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/knowledge/:collection/documents/:id</code></td><td><code>public</code></td><td>One document with its chunks.</td></tr>
-          <tr><td><span class="m">GET</span></td><td><code>/organizations</code></td><td><code>public</code></td><td>Registered and observed organizations.</td></tr>
+          <tr><td><span class="m">GET</span></td><td><code>/organizations</code></td><td><code>session</code></td><td>Registered and observed organizations.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/organizations</code></td><td><code>session</code></td><td>Register an organization after session verification.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/secrets</code></td><td><code>session</code></td><td>Secret names and whether they are set.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/permissions</code></td><td><code>public</code></td><td>Route-by-route enforcement table.</td></tr>
@@ -667,7 +667,9 @@ curl -s localhost:3000/knowledge/docs/search -H 'content-type: application/json'
           <tr><td><span class="m">GET</span></td><td><code>/web3/missions/:id</code></td><td><code>session</code></td><td>Read a scoped Web3 mission record.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/web3/intents/preview</code></td><td><code>session</code></td><td>Inspect an intent policy decision without executing the intent.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/memory/status</code></td><td><code>public</code></td><td>Memory adapter status; private NeurOSA may additionally require identity.</td></tr>
-          <tr><td><span class="m">POST</span></td><td><code>/memory/diagnostic</code></td><td><code>session</code></td><td>Restricted Preview-only memory write/recall diagnostic.</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/memory/diagnostic</code></td><td><code>session</code></td><td>Restricted protected Preview or authenticated local-memory profile diagnostic.</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/memory/remember</code></td><td><code>session</code></td><td>Authenticated local-memory profile only: store a scoped operator statement, not an accepted fact.</td></tr>
+          <tr><td><span class="m">POST</span></td><td><code>/memory/recall</code></td><td><code>session</code></td><td>Authenticated local-memory profile only: explicit project-bound HISTORY, CURRENT or ACTIONABLE recall.</td></tr>
           <tr><td><span class="m">GET</span></td><td><code>/memory/receipts/:id</code></td><td><code>session</code></td><td>Read an authorized memory receipt.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/unified/execute</code></td><td><code>session</code></td><td>Execute a scoped Unified mission; tool mode requires service authorization.</td></tr>
           <tr><td><span class="m">POST</span></td><td><code>/unified/verify</code></td><td><code>session</code></td><td>Verify an existing Unified evidence bundle.</td></tr>

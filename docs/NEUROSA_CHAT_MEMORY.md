@@ -1,5 +1,20 @@
 # NeurOSA ↔ OSA Proof — bez GitHub OAuth na chronionym Preview
 
+## N8 — osobny lokalny profil (19 grudnia 2026)
+
+Poniższe wpisy opisują historyczne Preview. Nowy, odrębny lokalny profil opisano w
+[NEUROSA_LOCAL_MEMORY_PROFILE.md](./NEUROSA_LOCAL_MEMORY_PROFILE.md). Używa rzeczywistej
+zdolności dostępu z prywatnego pliku (`local-operator`), sesji oraz przypisanego
+po stronie serwera projektu; nie deklaruje logowania przez GitHub ani Vercel.
+P0 pozostaje bez zmian. Profil udostępnia pamięć i rzeczywiste lokalne SHA-256,
+a płatne modele i inne integracje są wyłączone.
+
+Adapter wysyła jawne HISTORY oraz projectId i wiąże tryb, zakres i ograniczenia z
+hashem kontekstu. CURRENT/ACTIONABLE wybiera się osobno; zapis obserwacji nie jest
+zatwierdzeniem faktu ani działania. Dotychczasowe receipts pozostają weryfikowalne.
+`OPENROUTER_MEMORY_UNSUPPORTED` pozostaje ograniczeniem istniejącej ścieżki OpenRouter;
+lokalny dowód pamięci nie potwierdza działania któregokolwiek dostawcy modeli.
+
 ## PR #17 (18.10.2026)
 
 Nie ma przycisków logowania ani tras GitHub OAuth. Preview korzysta ze wspólnej tożsamości serwerowej `vercel-preview`, wyłącznie na branch-aliasie:

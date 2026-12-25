@@ -26,11 +26,11 @@ jobs:
       OSA_AUTH_MODE: open
     steps:
       - name: Checkout exact reviewed SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Node 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm

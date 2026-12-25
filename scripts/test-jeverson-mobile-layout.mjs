@@ -17,37 +17,40 @@ try {
     // Explicit public/development state; a failed auth check must never restore a private cache.
     await page.route("**/api/memory/status",route=>route.fulfill({json:{state:"UNCONFIGURED",persistence_verified:false}}));
     await page.route("**/api/nvidia/status",route=>route.fulfill({json:{provider:"NVIDIA",configured:false,model:"test-model"}}));
+    await page.route("**/api/nvidia/models/status",route=>route.fulfill({json:{nvidia:{configured:false,model:"test-model"},openrouter:{configured:false,model:null,models:[]},available:false,default:null}}));
     const opened=await page.goto(base,{waitUntil:"domcontentloaded",timeout:30000});
     assert.equal(opened?.status(),200,"Dashboard HTTP 200");
     const home=page.locator('section[aria-label="Uruchamianie"]');
-    await home.waitFor({state:"visible",timeout:15000});
-    assert.equal(await page.getByTestId("osa-native-chat").count(),0,"Framework Home, not chat, is default");
-    assert.equal(await home.getByRole("button",{name:"Czat floty agentów",exact:true}).count(),1,"Chat Fleet is an optional Home module");
-    await home.getByRole("button",{name:"Czat floty agentów",exact:true}).click();
-    const shell=page.getByTestId("osa-native-chat");await shell.waitFor({state:"visible",timeout:15000});
+    const shell=page.getByTestId("osa-native-chat");
+    await shell.waitFor({state:"visible",timeout:15000});
+    assert.equal(await home.count(),0,"Chat is the entry; the framework stays underneath");
+    await page.getByRole("heading",{name:"Jarvis",exact:true}).first().waitFor();
     await page.screenshot({path:out+"/"+name+"-pusty-czat.png",fullPage:true});
     assert.equal(await page.getByText("Logowanie GitHub nie jest skonfigurowane.",{exact:true}).count(),0);
-    if(width<768) {
-      const options=page.getByRole("button",{name:"Opcje czatu"});
-      assert.equal(await options.getAttribute("aria-expanded"),"false");
-      await options.click();
-      assert.equal(await options.getAttribute("aria-expanded"),"true");
-    }
+    const options=page.getByRole("button",{name:"Opcje czatu"});
+    assert.equal(await options.getAttribute("aria-expanded"),"false");
+    await options.click();
+    assert.equal(await options.getAttribute("aria-expanded"),"true");
     await page.getByText("TRYB TESTOWY · MODEL NIEDOSTĘPNY",{exact:true}).waitFor();
     assert.equal(await page.locator('iframe[title="Jeverson Chat"]').count(),0,"No cross-origin iframe");
     assert.equal(await page.locator(".osa-sidebar").count(),0,"No nested OSA dashboard navigation");
-    assert.equal(await page.getByRole("heading",{name:width<768?"OSA Proof":"Jeverson · flota OSA"}).count(),1,"One chat-module header");
+    assert.ok(await page.getByRole("heading",{name:"Jarvis",exact:true}).count()>=1,"Jarvis is the chat");
     assert.equal(await page.getByTestId("osa-hermes-switch").count(),1,"Persistent Hermes switch is present");
     assert.equal(await page.getByTestId("osa-jeverson-switch").count(),1,"Persistent Jeverson switch is present");
     await page.getByTestId("osa-jeverson-switch").click();
     assert.equal(await page.getByTestId("osa-jeverson-switch").getAttribute("aria-pressed"),"true");
     if(width>=768) assert.equal(await page.getByRole("button",{name:"Powrót do frameworka OSA Proof"}).count(),1,"Framework return on desktop");
-    assert.equal(await page.getByTestId("osa-session").count(),1,"Exactly one initial session");
+    assert.equal(await page.getByTestId("osa-session").count(),4,"Fresh history keeps the empty chat and three seeded sample missions");
+    assert.equal(await page.getByTestId("osa-session").filter({hasText:"Path traversal confirmed"}).count(),1);
+    assert.equal(await page.getByTestId("osa-session").filter({hasText:"SQLi false alarm"}).count(),1);
+    assert.equal(await page.getByTestId("osa-session").filter({hasText:"Shared context drift"}).count(),1);
     await page.getByRole("button",{name:"Wybierz agenta"}).click();
     await page.getByTestId("osa-agent-picker").getByRole("button",{name:/Agent programistyczny/}).click();
     assert.match(await page.getByRole("button",{name:"Wybierz agenta"}).innerText(),/Agent programistyczny/);
-    await page.getByRole("combobox",{name:"Wybierz model"}).selectOption("nvidia");
-    assert.equal(await page.getByRole("combobox",{name:"Wybierz model"}).inputValue(),"nvidia");
+    const providerSelect=page.getByRole("combobox",{name:"Wybierz dostawcę modelu"});
+    assert.equal(await providerSelect.inputValue(),"auto","Auto routing is the default provider choice");
+    assert.equal(await providerSelect.evaluate(el=>el.querySelector('option[value="nvidia"]').disabled),true,"Unconfigured NVIDIA cannot be selected");
+    assert.equal(await providerSelect.evaluate(el=>el.querySelector('option[value="openrouter"]').disabled),true,"Unconfigured OpenRouter cannot be selected");
     await page.getByTestId("osa-composer").fill("P0: kontrola izolacji sesji A");
     await page.getByTestId("osa-send").click();
     await page.getByTestId("osa-chat-notice").waitFor();
@@ -56,7 +59,7 @@ try {
     assert.equal(network.length,0,"Blocked LLM must never reach provider API");
     if(width<768)await page.getByRole("button",{name:"Otwórz historię"}).click();
     await page.getByTestId("osa-new-chat").click();
-    assert.equal(await page.getByTestId("osa-session").count(),2,"New chat creates exactly one session");
+    assert.equal(await page.getByTestId("osa-session").count(),5,"New chat creates exactly one session");
     assert.equal(await page.getByTestId("osa-message").count(),0,"New chat must not reuse previous messages");
     assert.equal(await page.getByTestId("osa-composer").inputValue(),"");
     await page.getByTestId("osa-composer").fill("P0: kontrola izolacji sesji B");
@@ -79,12 +82,10 @@ try {
     assert.equal(await home.getByRole("button",{name:"Świat",exact:true}).count(),1,"Original World module preserved");
     assert.equal(await home.getByRole("button",{name:"Misje",exact:true}).count(),1,"Original Missions module preserved");
     await page.reload({waitUntil:"domcontentloaded"});
-    await home.waitFor({state:"visible"});
-    await home.getByRole("button",{name:"Czat floty agentów",exact:true}).click();
     await shell.waitFor({state:"visible"});
     assert.equal(await page.getByText("Logowanie GitHub nie jest skonfigurowane.",{exact:true}).count(),0);
     assert.match(await page.getByTestId("osa-message").innerText(),/sesji A/);
-    assert.equal(await page.getByTestId("osa-session").count(),2,"Session persists after refresh");
+    assert.equal(await page.getByTestId("osa-session").count(),5,"Session persists after refresh");
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
     assert.ok(overflow<=1,name+" horizontal overflow "+overflow);
     assert.deepEqual(pageErrors,[],"No browser uncaught exceptions");
@@ -92,6 +93,7 @@ try {
     // Contract simulation only; the real NVIDIA provider is never mocked in application code.
     let providerRequests=0;
     await page.route("**/api/nvidia/status",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({provider:"NVIDIA",configured:true,model:"nvidia/test-model"})}));
+    await page.route("**/api/nvidia/models/status",route=>route.fulfill({json:{nvidia:{configured:true,model:"nvidia/test-model"},openrouter:{configured:false,model:null,models:[]},available:true,default:"nvidia"}}));
     await page.route("**/api/nvidia/fleet-live",route=>{
       const body=route.request().postDataJSON();
       assert.equal(body.agent,"coding","Chosen AI persona travels to backend");
@@ -110,8 +112,8 @@ try {
       return route.fulfill({status:200,contentType:"text/event-stream; charset=utf-8",body:events.map(([type,data])=>"event: "+type+"\ndata: "+JSON.stringify(data)+"\n\n").join("")});
     });
     await page.reload({waitUntil:"domcontentloaded"});
-    await page.locator('section[aria-label="Uruchamianie"]').getByRole("button",{name:"Czat floty agentów",exact:true}).click();
-    if(width<768) await page.getByRole("button",{name:"Opcje czatu"}).click();
+    await page.getByTestId("osa-native-chat").waitFor({state:"visible"});
+    if(await page.getByRole("button",{name:"Opcje czatu"}).getAttribute("aria-expanded")!=="true") await page.getByRole("button",{name:"Opcje czatu"}).click();
     await page.getByText("NVIDIA · KLUCZ GOTOWY").waitFor({state:"visible",timeout:15000});
     await page.getByTestId("osa-composer").fill("Cześć OSA");
     await page.getByTestId("osa-send").click();
@@ -158,7 +160,6 @@ try {
     assert.match(await page.getByRole("button",{name:"Wybierz agenta"}).innerText(),/Hermes/);
     assert.equal(await page.getByTestId("osa-hermes-switch").count(),1);
     await page.reload({waitUntil:"domcontentloaded"});
-    await page.locator('section[aria-label="Uruchamianie"]').getByRole("button",{name:"Czat floty agentów",exact:true}).click();
     await page.getByTestId("osa-native-chat").waitFor({state:"visible"});
     await page.getByRole("button",{name:"Wybierz agenta"}).filter({hasText:"Hermes"}).waitFor();
     assert.equal(await page.getByTestId("osa-hermes-switch").getAttribute("aria-pressed"),"true");

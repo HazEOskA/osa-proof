@@ -13,8 +13,7 @@ const status=async page=>{
 };
 const openChat=async page=>{
   await page.goto(base,{waitUntil:"domcontentloaded"});
-  await page.locator('section[aria-label="Uruchamianie"]').getByRole("button",{name:"Czat floty agentów",exact:true}).click();
-  await page.getByTestId("osa-native-chat").waitFor();
+  await page.getByTestId("osa-native-chat").waitFor({state:"visible"});
 };
 const fixedMessage=(text,role)=>({id:randomUUID(),role,text,at:new Date().toISOString(),status:role==="user"?"USER":"MODEL"});
 const fetchRow=async (page,id)=>page.evaluate(async({dbName,sessionId})=>{
@@ -49,7 +48,7 @@ try{
     },{key:KEY,active:legacyId,item:fixture});
     await openChat(page);
     await status(page);
-    assert.equal(await page.getByTestId("osa-session").count(),1);
+    assert.equal(await page.getByTestId("osa-session").count(),4,"Migrated conversation remains, with three seeded sample missions");
     await page.getByTestId("osa-message").filter({hasText:legacy}).waitFor();
     assert.equal((await fetchRow(page,legacyId)).messages.length,2,"Migrated legacy messages committed");
     // On a real device, a failed legacy localStorage quota must not erase the new IDB history.
@@ -61,6 +60,7 @@ try{
       };
     },{key:KEY});
     await page.route("**/api/nvidia/status",route=>route.fulfill({json:{provider:"NVIDIA",configured:true,model:"controlled-test"}}));
+    await page.route("**/api/nvidia/models/status",route=>route.fulfill({json:{nvidia:{configured:true,model:"controlled-test"},openrouter:{configured:false,model:null,models:[]},available:true,default:"nvidia"}}));
     await page.route("**/api/nvidia/fleet-live",route=>{
       const payload=route.request().postDataJSON();
       assert.match(payload.prompt,/Historia zostaje/);
@@ -77,10 +77,10 @@ try{
       return route.fulfill({status:200,contentType:"text/event-stream",body:events.map(([type,data])=>"event: "+type+"\ndata: "+JSON.stringify(data)+"\n\n").join("")});
     });
     await page.reload({waitUntil:"domcontentloaded"});
-    await page.locator('section[aria-label="Uruchamianie"]').getByRole("button",{name:"Czat floty agentów",exact:true}).click();
+    await page.getByTestId("osa-native-chat").waitFor({state:"visible"});
     await status(page);
     await page.getByTestId("osa-message").filter({hasText:legacy}).waitFor();
-    if(width<768) await page.getByRole("button",{name:"Opcje czatu"}).click();
+    if(await page.getByRole("button",{name:"Opcje czatu"}).getAttribute("aria-expanded")!=="true") await page.getByRole("button",{name:"Opcje czatu"}).click();
     await page.getByText("NVIDIA · KLUCZ GOTOWY").waitFor();
     await page.getByTestId("osa-composer").fill("Historia zostaje po wyjściu z aplikacji");
     await page.getByTestId("osa-send").click();
@@ -92,6 +92,7 @@ try{
     await page.close();
     const resumed=await context.newPage();resumed.on("pageerror",e=>pageErrors.push(e.message));
     await resumed.route("**/api/nvidia/status",route=>route.fulfill({json:{provider:"NVIDIA",configured:true,model:"controlled-test"}}));
+    await resumed.route("**/api/nvidia/models/status",route=>route.fulfill({json:{nvidia:{configured:true,model:"controlled-test"},openrouter:{configured:false,model:null,models:[]},available:true,default:"nvidia"}}));
     await openChat(resumed);
     await status(resumed);
     await resumed.getByTestId("osa-message").filter({hasText:"ODPOWIEDŹ TRWALE ZAPISANA"}).waitFor();
@@ -124,14 +125,14 @@ try{
     restored.on("pageerror",e=>pageErrors.push(e.message));
     await openChat(restored);
     await status(restored);
-    assert.equal(await restored.getByTestId("osa-session").count(),2,"Both conversations remain");
+    assert.equal(await restored.getByTestId("osa-session").count(),5,"Both conversations remain beside the seeded sample missions");
     assert.equal((await fetchRow(restored,largeId)).messages[1].delivery.artifact.content.length,bytes);
     // Refresh must not truncate the large proof object or revert to stale localStorage.
     await restored.reload({waitUntil:"domcontentloaded"});
-    await restored.locator('section[aria-label="Uruchamianie"]').getByRole("button",{name:"Czat floty agentów",exact:true}).click();
+    await restored.getByTestId("osa-native-chat").waitFor({state:"visible"});
     await status(restored);
     assert.equal((await fetchRow(restored,largeId)).messages[1].delivery.artifact.content.length,bytes);
-    assert.equal(await restored.getByTestId("osa-session").count(),2);
+    assert.equal(await restored.getByTestId("osa-session").count(),5);
     assert.deepEqual(pageErrors,[],"No uncaught client errors");
     await restored.screenshot({path:out+"/"+view+"-history.png",fullPage:true});
     console.log(JSON.stringify({view,result:"PASS",legacy_migrated:true,

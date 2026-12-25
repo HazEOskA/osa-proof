@@ -1,0 +1,11 @@
+{
+  "name": "OSA Mission Replay — podgląd offline",
+  "short_name": "Mission Replay",
+  "description": "Instalowalny podgląd offline replay/grafu/workflowów OSA Proof. Nie jest pełnym OSA Proof.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#05051f",
+  "theme_color": "#05051f",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

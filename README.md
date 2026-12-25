@@ -143,3 +143,7 @@ OSA Proof is designed for teams exploring auditable agent execution, evidence-dr
 **AGENTS RUN. EVENTS STAY. PROOF DECIDES.**
 
 </div>
+
+## Tools I use
+
+- [Telemetry Tracker](https://telemetry-tracker.com/?ref=ref-fb5af680c668f95384942caa) — open-source error tracking for side projects, self-hostable, with SDKs for Next.js, React, Node.js and React Native. *(Affiliate link: if you sign up for a paid plan through it, I earn a commission at no extra cost to you.)*
