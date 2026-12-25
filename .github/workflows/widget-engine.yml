@@ -56,3 +56,30 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: screens, path: 'widget-engine/screens', if-no-files-found: warn }
+  # Runs only for a commit whose message holds [publish-apk], after both jobs above pass.
+  release:
+    if: contains(github.event.head_commit.message, '[publish-apk]')
+    needs: [build, device]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: osa-widgets-v0.1.0
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: osa-widgets-apk }
+      - run: |
+          mv app-debug.apk OSA-Widgets-0.1.0.apk
+          sha256sum OSA-Widgets-0.1.0.apk | tee OSA-Widgets-0.1.0.apk.sha256
+          cat > notes.md <<'N'
+          Wersja testowa: silnik widżetów i trzy widżety (YARD, ZERO, CASH GUARD). Android 12 lub nowszy.
+
+          - Testy rdzenia i testy na emulatorze (API 34) przeszły w tym samym przebiegu, który opublikował ten plik. Na Samsungu nietestowane.
+          - APK ma podpis debug.
+          - CAPSULE, KARCZMA, TOKYO, PIT STOP, DOJO, BRAIN i PROOF nie są jeszcze zbudowane.
+          - CASH GUARD nie ma jeszcze źródła prawdziwych kwot. MCP Gate: UNKNOWN.
+          - STOP trwale anuluje otwarte misje w OSA Proof.
+          N
+          gh release create "$TAG" OSA-Widgets-0.1.0.apk OSA-Widgets-0.1.0.apk.sha256 --target "$GITHUB_SHA" --prerelease --latest=false --title "OSA Widgets 0.1.0 (test)" --notes-file notes.md
