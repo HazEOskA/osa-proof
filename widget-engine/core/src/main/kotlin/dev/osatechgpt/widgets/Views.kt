@@ -16,7 +16,7 @@ class Views(private val engine: Engine, private val now: () -> Long) {
     private fun runtimeLines(project: String) = engine.runtimes(project).map { cfg ->
         val h = engine.health(project, cfg.kind); val link = Freshness.link(h, now())
         Line(cfg.kind.label, link.name + (h?.detail?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""), cfg.kind.label, h?.lastOk, link, alarm = link != Link.ONLINE)
-    }.ifEmpty { listOf(Line("Runtime", "UNKNOWN · nic nie podłączono", "silnik", null, Link.UNKNOWN, alarm = true)) }
+    }.ifEmpty { listOf(Line("Runtime", "UNKNOWN · nic nie podłączono. Dotknij, aby podłączyć", "silnik", null, Link.UNKNOWN, alarm = true)) }
     private fun yard(project: String): List<Line> {
         // A mission or an agent is no fresher than the runtime that told of it.
         val link = Freshness.link(engine.health(project, Runtime.OSA_PROOF), now())
@@ -31,9 +31,10 @@ class Views(private val engine: Engine, private val now: () -> Long) {
     private fun zero(project: String): List<Line> = stopLine(project).ifEmpty { listOf(Line("STOP", "Nie zlecono", "silnik", now())) } +
         engine.stops(project).map { Line(it.kind.label, "${it.status} · ${it.detail}", if (it.answered == null) "silnik" else it.kind.label, it.answered ?: it.requested, alarm = it.status != StopStatus.CONFIRMED) } +
         engine.pending(project).map { Line("Do zgody", it.action + it.args.values.joinToString("") { v -> " $v" }, "Gate 0", it.created, alarm = true) }
+    private fun verdict(v: CostVerdict) = when (v) { CostVerdict.OK -> "W limicie"; CostVerdict.WARN -> "Blisko limitu"; CostVerdict.OVER -> "Limit wykorzystany"; CostVerdict.NO_LIMIT -> "Bez limitu"; CostVerdict.UNKNOWN -> "UNKNOWN" }
     private fun cash(project: String): List<Line> = engine.costs(project).map { c ->
         val spent = when { c.unknownEntries == 0 -> Engine.money(c.knownMicros); c.knownMicros == 0L -> "kwota nieznana"; else -> "co najmniej " + Engine.money(c.knownMicros) }
-        Line(c.currency, "${c.verdict} · " + (if (c.observedAt == null) "brak danych o wydatkach" else spent) + (c.limitMicros?.let { " / " + Engine.money(it) } ?: ", bez limitu") +
+        Line(c.currency, verdict(c.verdict) + " · " + (if (c.observedAt == null) "brak danych o wydatkach" else spent) + (c.limitMicros?.let { " / " + Engine.money(it) } ?: "") +
             (if (c.unknownEntries > 0) " · bez kwoty: ${c.unknownEntries}" else ""), c.source, c.observedAt, alarm = c.verdict != CostVerdict.OK)
     }.ifEmpty { listOf(Line("Koszty", "UNKNOWN · brak danych i limitu", "brak źródła", null, alarm = true)) }
 }

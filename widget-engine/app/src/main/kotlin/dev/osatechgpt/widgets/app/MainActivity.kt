@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { OsaTheme { Surface(color = GROUND) { val change by app.changes.collectAsState(); val s by produceState<Screen?>(null, change) { val next = withContext(Dispatchers.IO) { load() }; value = next }; s?.let { Main(it) } } } }
+        setContent { OsaTheme { Surface(color = GROUND) { val change by app.changes.collectAsState(); var s by remember { mutableStateOf<Screen?>(null) }; LaunchedEffect(change) { s = withContext(Dispatchers.IO) { load() } }; s?.let { Main(it) } } } }
     }
     override fun onResume() { super.onResume(); SyncWorker.now(this) }
 

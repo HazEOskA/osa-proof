@@ -1,19 +1,23 @@
 # OSA Widget Engine (OSA-WIDGET-ENGINE-001 rev 1)
 
-One engine for ten Android widgets. **This directory holds the engine core only. There is no APK yet.**
+One engine for ten Android widgets, in one APK (Android 12 or later).
 
 | Part | State |
 |---|---|
-| Core: registry, SQLite store, event bus, dispatcher, Gate 0, command 0, offline queue, adapters, views | Built and tested on the JVM |
-| YARD, ZERO, CASH GUARD | Logic and view model in the core. Nothing is drawn on a Home screen yet |
-| CAPSULE, KARCZMA, TOKYO (P1), PIT STOP, DOJO, BRAIN, PROOF (P2) | Listed in the registry only. `place()` refuses them with `WIDGET_NOT_IMPLEMENTED` |
-| Android layer: Glance, Room, Keystore key, WorkManager sync | Not written |
+| `core`: registry, SQLite store, event bus, dispatcher, Gate 0, command 0, offline queue, adapters, views | Tested on the JVM and against live local runtimes |
+| `app`: Glance widgets, Room, Keystore keys, WorkManager sync, set-up screen | Tested on an emulator (API 34). Not tested on a Samsung |
+| YARD, ZERO, CASH GUARD | Built |
+| CAPSULE, KARCZMA, TOKYO (P1), PIT STOP, DOJO, BRAIN, PROOF (P2) | Listed only. `place()` refuses them |
+| `DolinaKrzemowa` template | Reads the data in the core. The app has no way to bring that file in yet |
+
+`.github/workflows/widget-engine.yml` builds the APK, runs the tests and draws the widgets on each push to `feat/osa-widget-engine-001`.
+The APK has a debug signature. The key is kept in the Actions cache: if that is lost, a new APK needs an uninstall first.
 
 ## Rules in the code
 
 - **Status.** `ONLINE` needs a successful answer younger than 30 minutes. Network failure is `OFFLINE`, an old answer `STALE`, all else `UNKNOWN`.
-- **Gate 0.** The action waits for an ECDSA P-256 signature over a digest of project, instance, action, arguments and expiry (5 minutes, one use). The engine holds only the public key.
-- **Command 0.** The latch is set before the first request. It covers all projects. `CONFIRMED` comes only from state read back from the runtime. While the latch holds, `sync()` stops again whatever woke up. STOP itself needs no signature; `resume` does.
+- **Gate 0.** The action waits for an ECDSA P-256 signature over a digest of project, instance, action, arguments and expiry (5 minutes, one use). The private key is in the Android Keystore and signs only right after a fingerprint, face or screen lock.
+- **Command 0.** The latch is set before the first request. It covers all projects. `CONFIRMED` comes only from state read back from the runtime. While the latch holds, `sync()` stops again whatever woke up. STOP itself needs no signature, but on a widget it takes two taps within 10 seconds; `resume` needs a signature.
 - **Offline.** Only `cancel_mission` and STOP wait for the network. A signed action older than 24 hours is dropped. `run_mission` is never sent twice.
 - **Costs.** An unknown price is never 0. `run_mission` needs a monthly limit that is not used up.
 

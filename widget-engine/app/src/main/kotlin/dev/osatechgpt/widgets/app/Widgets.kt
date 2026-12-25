@@ -45,7 +45,7 @@ sealed class OsaWidget(val kind: String, private val art: Int) : GlanceAppWidget
         provideContent {
             // A session of Glance outlives one drawing: without this it would go on showing what it read first.
             val change by app.changes.collectAsState()
-            val shown by produceState(first, change) { val next = withContext(Dispatchers.IO) { read(app, n) }; value = next }
+            var shown by remember { mutableStateOf(first) }; LaunchedEffect(change) { shown = withContext(Dispatchers.IO) { read(app, n) } }
             Frame(context, shown, "w$n")
         }
     }
@@ -55,7 +55,7 @@ sealed class OsaWidget(val kind: String, private val art: Int) : GlanceAppWidget
             if (graffiti) Image(ImageProvider(R.drawable.bg_graffiti), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Column(GlanceModifier.fillMaxSize().padding(12.dp)) {
                 Row(GlanceModifier.fillMaxWidth().height(44.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
-                    if (graffiti) Image(ImageProvider(art), s.view.title, GlanceModifier.height(40.dp).defaultWeight(), contentScale = ContentScale.Fit)
+                    if (graffiti) Row(GlanceModifier.defaultWeight()) { Image(ImageProvider(art), s.view.title, GlanceModifier.height(40.dp), contentScale = ContentScale.Fit) }
                     else Text(s.view.title, GlanceModifier.defaultWeight(), TextStyle(paint(p.accent), 20.sp, FontWeight.Bold), 1)
                     Box(GlanceModifier.size(44.dp).clickable(actionRunCallback<RefreshTap>()).semantics { contentDescription = "Odśwież" }, contentAlignment = Alignment.Center) { Text("↻", style = TextStyle(paint(p.ink), 22.sp, FontWeight.Bold)) }
                 }
