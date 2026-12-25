@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="98dp" android:height="50dp" android:viewportWidth="294" android:viewportHeight="150">
+<path android:pathData="M27 27l15 42m26-45l-39 92m51-4l32-88l9 84m-40-25l50-8m33-43l-12 83m2-79c52-20 44 40 5 37l32 43m37-88l-12 82m1-79c64-17 48 92-7 77" android:strokeColor="#0D0518" android:strokeWidth="33.6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+<path android:pathData="M27 27l15 42m26-45l-39 92m51-4l32-88l9 84m-40-25l50-8m33-43l-12 83m2-79c52-20 44 40 5 37l32 43m37-88l-12 82m1-79c64-17 48 92-7 77" android:strokeColor="#C8FF3E" android:strokeWidth="21.0" android:strokeLineCap="round" android:strokeLineJoin="round" />
+<group android:translateX="-4" android:translateY="-4"><path android:pathData="M27 27l15 42m26-45l-39 92m51-4l32-88l9 84m-40-25l50-8m33-43l-12 83m2-79c52-20 44 40 5 37l32 43m37-88l-12 82m1-79c64-17 48 92-7 77" android:strokeColor="#FFFFFF" android:strokeWidth="3.8" android:strokeLineCap="round" android:strokeLineJoin="round" /></group>
+</vector>

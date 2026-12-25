@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OSA Widgets</string>
+    <string name="yard">YARD</string><string name="zero">ZERO</string><string name="cash">CASH GUARD</string>
+    <string name="yard_about">Orkiestracja agentów: runtime\'y, misje, agenci</string>
+    <string name="zero_about">Komenda 0 i zgody człowieka</string>
+    <string name="cash_about">Kontrola kosztów i miesięczny limit</string>
+</resources>

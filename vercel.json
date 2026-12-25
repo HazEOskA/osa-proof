@@ -13,7 +13,8 @@
       "feature/osa-fleet-chat-slice1-proof": false,
       "feature/osa-unified-runtime-v1": false,
       "feat/n8-neurosa-contract": false,
-      "feat/code-contract-r1-20261219": false
+      "feat/code-contract-r1-20261219": false,
+      "feat/osa-widget-engine-001": false
     }
   },
   "cleanUrls": true,

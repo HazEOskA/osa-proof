@@ -107,14 +107,15 @@ class Engine(private val db: SqlDb, private val http: Http, private val secrets:
         .map { Observed(AgentSeen(it.s("id"), it.s("role")), Runtime.valueOf(it.s("kind")).label, it.l("observed_at")) }
 
     // ---- actions ------------------------------------------------------------------------------------------------
-    fun dispatch(instanceId: String, action: String, args: Map<String, String> = emptyMap()): Outcome {
+    /** [send] false: STOP only sets the latch, and [sync] tells the runtimes. For a widget's tap, which may not wait for a network. */
+    fun dispatch(instanceId: String, action: String, args: Map<String, String> = emptyMap(), send: Boolean = true): Outcome {
         val i = instance(instanceId)
         val spec = i.manifest.action(action) ?: return Outcome.Rejected("ACTION_NOT_DECLARED", "${i.manifest.title}: $action")
         if (args.keys != spec.args || args.values.any { it.isBlank() || it.length > 200 }) return Outcome.Rejected("ARGS_INVALID")
         blocked(i.project, spec)?.let { return it }
         return when (spec.cls) {
             ActionClass.READ -> { refresh(i.project); Outcome.Done("Odczytano") }
-            ActionClass.IMMEDIATE -> { stopAll(i.id); Outcome.Done("STOP wysłany, potwierdzają runtime'y") }
+            ActionClass.IMMEDIATE -> { val all = latchAll(i.id); if (send) propagate(all); Outcome.Done("STOP wysłany, potwierdzają runtime'y") }
             ActionClass.GATE_0 -> {
                 val t = now(); val id = UUID.randomUUID().toString(); val expires = t + APPROVAL_TTL
                 val digest = digest(id, i.project, i.id, action, args, expires)
@@ -190,14 +191,15 @@ class Engine(private val db: SqlDb, private val http: Http, private val secrets:
     // ---- command 0 ----------------------------------------------------------------------------------------------
     fun latched(project: String): Long? = db.query("SELECT at FROM latches WHERE project=?", project).firstOrNull()?.l("at")
     /** Stops all connected runtimes of all projects. The latch is on before the first request leaves the phone. */
-    fun stopAll(instanceId: String?) {
+    fun stopAll(instanceId: String?) = propagate(latchAll(instanceId))
+    private fun latchAll(instanceId: String?): List<String> {
         val id = UUID.randomUUID().toString(); val t = now(); val list = projects()
         db.tx { for (p in list) {
             db.exec("INSERT OR REPLACE INTO latches VALUES(?,?,?)", p, id, t)
             runtimes(p).forEach { db.exec("INSERT INTO stops VALUES(?,?,?,?,?,?,NULL)", id, p, it.kind.name, StopStatus.REQUESTED.name, "Czeka na wysłanie", t) }
         } }
         list.forEach { bus.publish(it, instanceId, "STOP_REQUESTED", id) }
-        propagate(list)
+        return list
     }
     private fun propagate(list: List<String>) = control.withLock {
         val jobs = list.flatMap { p -> val stop = db.query("SELECT stop_id FROM latches WHERE project=?", p).firstOrNull()?.s("stop_id"); if (stop == null) emptyList() else runtimes(p).map { Triple(p, stop, it) } }

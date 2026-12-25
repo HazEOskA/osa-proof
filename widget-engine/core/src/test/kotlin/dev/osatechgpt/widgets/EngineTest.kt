@@ -122,6 +122,7 @@ class EngineTest {
         assertEquals("STOPPED", (engine.dispatch("y", "cancel_mission", mapOf("mission_id" to "m-a")) as Outcome.Rejected).code); assertEquals("a yes from before the STOP", "STOPPED", (sign(a) as Outcome.Rejected).code)
         net.offline = false; engine.sync(); assertTrue(engine.fullyStopped("osa"))
     }
+    @Test fun `a tap on a widget sets the latch without a call, and the worker tells the runtimes`() { wire(); all(); engine.dispatch("z", "stop", send = false); assertTrue(net.calls.isEmpty()); assertNotNull(engine.latched("osa")); assertFalse(engine.fullyStopped("osa")); engine.sync(); assertTrue(engine.fullyStopped("osa")) }
     @Test fun `a lost answer to STOP is asked for again`() { wire(); all(); net.loseReplies = true; engine.dispatch("z", "stop"); assertFalse(engine.fullyStopped("osa")); net.loseReplies = false; engine.sync(); assertTrue(engine.fullyStopped("osa")) }
     @Test fun `STOP survives the death of the app`() {
         val f = java.io.File.createTempFile("osa", ".db"); val d1 = JdbcDb(f.path); val e1 = open(d1); e1.connect("osa", RuntimeConfig(Runtime.NEUROSA, "http://127.0.0.1:3300", "osa", "osa")); net.offline = true; e1.stopAll(null); d1.close()
