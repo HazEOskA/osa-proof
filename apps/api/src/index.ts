@@ -14,7 +14,7 @@ import { LocalOperator } from "./local-operator";
 import { handleGithubAuth, readGithubSession } from "./github-auth";
 import { handleSocialAuth, readSocialSession, publicProviderStatus } from "./social-auth";
 import { demoTeam, demoMission, demoTemplate, demoReport, validateDemoRequest, installDemoExecutors } from "../../../packages/demo-team/src";
-import { RemoteWorkspaceProvider } from "../../../packages/workspace-runtime/src";
+import { deliveryWorkspaceProvider } from "../../../packages/workspace-runtime/src";
 import { Web3Service } from "../../../packages/web3/src";
 import { handleWeb3Request } from "./web3";
 import { PlatformControlPlane } from "../../../packages/platform/src";
@@ -469,7 +469,7 @@ export async function handleApiRequest(
         const organization_id = session.identity.organization_id;
         if (!organization_id) return send(response,403,{error:"DEMO_ORGANIZATION_REQUIRED"});
         const options = {executionMode:String(executionDescription.mode ?? "UNKNOWN"),
-          workspace:process.env.OSA_WORKER_BASE_URL && process.env.OSA_WORKER_TOKEN ? new RemoteWorkspaceProvider({baseUrl:process.env.OSA_WORKER_BASE_URL,token:process.env.OSA_WORKER_TOKEN}) : undefined};
+          workspace:deliveryWorkspaceProvider(process.env)};
         if (method === "GET" && parts.length === 2) return send(response,200,demoTemplate(options));
         if (method === "POST" && parts.length === 3 && parts[2] === "runs") {
           const input = validateDemoRequest(await readJson(request));

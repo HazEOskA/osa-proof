@@ -107,6 +107,13 @@ DOCKER_BIN=docker
 Only `OSA_BUILDER_MODE=native` is conceptually required. The remaining values
 have the defaults shown above.
 
+## Delivery Lab
+
+With `OSA_WORKSPACE_PROVIDER=docker` the "artifact + sandbox" target runs in this
+local provider, always with `--network none`. `node bin/osa.cjs` sets that value.
+Build the image once with `npm run sandbox:build`. Without the setting Delivery Lab
+uses a configured remote worker, or reports the gate as BLOCKED.
+
 ## Credential boundary
 
 Repository/model credentials are not baked into the image or container

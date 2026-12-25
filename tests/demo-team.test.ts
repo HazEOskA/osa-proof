@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { ApiState, createApiServer } from '../apps/api/src';
 import { createDevFixtureRegistry } from '../apps/api/src/server';
+import { deliveryWorkspaceProvider } from '../packages/workspace-runtime/src';
 import { MissionKernel, ExecutorRegistry } from '../packages/runtime/src';
 import { verifyCompletedMission } from '../packages/proof-core/src';
 import { demoTeam, demoMission, installDemoExecutors, demoReport, validateDemoRequest, normalizeGeneratedArtifact, inspectArtifact, DemoRequest, DemoOutput } from '../packages/demo-team/src';
@@ -97,4 +98,32 @@ test('LIVE Docker: Delivery Lab packages exact artifact bytes and seals BuildRec
  assert.equal(report.checks.find(c=>c.stage==='builder')?.status,'PASS');
  const receipt=(record.run!.final_output as DemoOutput).build_receipt!;assert.ok(receipt);verifyBuildReceipt(receipt);
  assert.equal(receipt.source_sha256,requireHash(content));verifyCompletedMission(record);
+});
+
+test('Delivery Lab sandbox is opt-in: explicit docker, else remote worker, never Docker on Vercel',()=>{
+ const worker={OSA_WORKER_BASE_URL:'http://127.0.0.1:1',OSA_WORKER_TOKEN:'token'};
+ assert.equal(deliveryWorkspaceProvider({}),undefined);
+ assert.equal(deliveryWorkspaceProvider({OSA_WORKSPACE_PROVIDER:'docker'})?.id,'docker');
+ assert.equal(deliveryWorkspaceProvider({OSA_WORKSPACE_PROVIDER:'docker',VERCEL:'1'}),undefined);
+ assert.equal(deliveryWorkspaceProvider(worker)?.id,'remote');
+ assert.equal(deliveryWorkspaceProvider({...worker,OSA_WORKSPACE_PROVIDER:'docker'})?.id,'docker');
+ assert.equal(deliveryWorkspaceProvider({OSA_WORKER_BASE_URL:'http://127.0.0.1:1'}),undefined);
+});
+test('LIVE Docker: HTTP Delivery Lab sandbox run builds in the project sandbox and leaves no container', {skip:process.env.OSA_LOCAL_DOCKER_TEST!=='1'}, async()=>{
+ const previous=process.env.OSA_WORKSPACE_PROVIDER;process.env.OSA_WORKSPACE_PROVIDER='docker';
+ const server=createApiServer(createDevFixtureRegistry(),new ApiState(undefined,undefined,undefined,'open'),{mode:'fixture'});
+ await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
+ try {
+  assert.equal((await (await fetch(base+'/templates/delivery-lab')).json() as any).sandbox,'CONFIGURED: docker WorkspaceProvider');
+  const response=await fetch(base+'/templates/delivery-lab/runs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...request,kind:'webapp',target:'sandbox'})});
+  const result=await response.json() as any;assert.equal(response.status,201);
+  assert.equal(result.report.state,'COMPLETED',JSON.stringify(result.report.checks));
+  assert.equal(result.report.checks.find((c:{stage:string})=>c.stage==='builder').status,'PASS');
+  const {verifyBuildReceipt}=await import('../packages/deployment/src');verifyBuildReceipt(result.run.final_output.build_receipt);
+  const {execFileSync}=await import('node:child_process');
+  assert.equal(execFileSync('docker',['ps','-aq','--filter',`label=osa.mission_id=${result.report.mission_id}`]).toString().trim(),'');
+ }finally{
+  if(previous===undefined)delete process.env.OSA_WORKSPACE_PROVIDER;else process.env.OSA_WORKSPACE_PROVIDER=previous;
+  await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
+ }
 });

@@ -81,6 +81,24 @@ export class WorkspaceProviderNotConfiguredError extends Error {
 export { DockerWorkspaceProvider, createDockerWorkspaceProvider } from "./docker";
 export { RemoteWorkspaceProvider, createRemoteWorkspaceProvider } from "./remote";
 
+/**
+ * Sandbox for Delivery Lab, or undefined when none is configured. OSA_WORKSPACE_PROVIDER=docker
+ * selects the local Docker sandbox; otherwise a configured remote worker is used. Docker runs without a
+ * network and is never offered on Vercel, which has no Docker host.
+ */
+export function deliveryWorkspaceProvider(env: Record<string, string | undefined> = process.env): WorkspaceProvider | undefined {
+  const selected = env.OSA_WORKSPACE_PROVIDER?.trim();
+  const baseUrl = env.OSA_WORKER_BASE_URL?.trim();
+  const token = env.OSA_WORKER_TOKEN?.trim();
+  if (baseUrl && token && selected !== "docker") {
+    const { RemoteWorkspaceProvider } = require("./remote") as typeof import("./remote");
+    return new RemoteWorkspaceProvider({ baseUrl, token });
+  }
+  if (selected !== "docker" || env.VERCEL === "1") return undefined;
+  const { DockerWorkspaceProvider } = require("./docker") as typeof import("./docker");
+  return new DockerWorkspaceProvider({ image: env.OSA_WORKSPACE_DOCKER_IMAGE, dockerBinary: env.DOCKER_BIN, network: "none" });
+}
+
 export function registerBuiltInWorkspaceProviders(env: Record<string, string | undefined> = process.env): void {
   if (!workspaceProviders.has("docker")) {
     const { DockerWorkspaceProvider } = require("./docker") as typeof import("./docker");
