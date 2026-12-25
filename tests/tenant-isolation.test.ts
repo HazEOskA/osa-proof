@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { ApiState, createApiServer } from "../apps/api/src";
 import { createDevFixtureRegistry } from "../apps/api/src/server";
 import type { Identity } from "../packages/contracts/src";
+import { bindDraftScope } from "../dashboard-src/src/lib/workspace-scope";
 
 const identity = (name: string, roles = ["operator"]): Identity => ({
   identity_id: `idn_${name}`, provider: "github", subject: `github:${name}`, display_name: name,
@@ -120,4 +121,24 @@ test("open mode keeps saving dashboard drafts that carry another organization id
     assert.equal((await call("POST", "/build/workspace", undefined, draft)).status, 201);
     assert.deepEqual((await call("GET", "/build/workspace")).body, draft);
   }, "open");
+});
+
+test("a fresh dashboard draft is bound to the signed-in tenant and saves, for more than one tenant", async () => {
+  const bundled = { ...team("snapshot"), team_id: "team_dev" };
+  await withApi(async (call, state) => {
+    assert.equal((await call("POST", "/build/workspace", state.sessions.create(identity("a")).token, { team: bundled, resources: [] })).status, 403);
+    for (const name of ["a", "b"]) {
+      const token = state.sessions.create(identity(name)).token;
+      const session = (await call("GET", "/session", token)).body;
+      const draft = { team: bindDraftScope(bundled, bundled, session.identity), resources: [] };
+      assert.equal((await call("POST", "/build/workspace", token, draft)).status, 201, name);
+      assert.deepEqual((await call("GET", "/build/workspace", token)).body, draft);
+    }
+  });
+  assert.equal(bindDraftScope(bundled, bundled, { identity_id: "idn_open_mode", provider: "local-dev", organization_id: "org_dev_local" }), bundled);
+  assert.equal(bindDraftScope(bundled, bundled, undefined), bundled);
+  assert.equal(bindDraftScope(bundled, bundled, { organization_id: "org_a", project_ids: [] }), bundled, "no granted project: leave it to the API to refuse");
+  assert.equal(bindDraftScope(bundled, bundled, { organization_id: "org_snapshot", project_ids: ["project_snapshot"] }), bundled);
+  const foreign = { ...bundled, organization_id: "org_b" };
+  assert.equal(bindDraftScope(foreign, bundled, identity("a")), foreign, "another tenant's draft is never relabelled");
 });
