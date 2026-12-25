@@ -51,5 +51,8 @@ jobs:
           working-directory: widget-engine
           script: bash device-test.sh
       - if: always()
+        name: Pictures of the widgets
+        run: cat widget-engine/screens/pictures.b64
+      - if: always()
         uses: actions/upload-artifact@v4
         with: { name: screens, path: 'widget-engine/screens', if-no-files-found: warn }

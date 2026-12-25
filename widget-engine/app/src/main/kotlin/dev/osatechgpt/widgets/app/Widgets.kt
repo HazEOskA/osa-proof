@@ -45,7 +45,7 @@ sealed class OsaWidget(val kind: String, private val art: Int) : GlanceAppWidget
         provideContent {
             // A session of Glance outlives one drawing: without this it would go on showing what it read first.
             val change by app.changes.collectAsState()
-            val shown by produceState(first, change) { value = withContext(Dispatchers.IO) { read(app, n) } }
+            val shown by produceState(first, change) { val next = withContext(Dispatchers.IO) { read(app, n) }; value = next }
             Frame(context, shown, "w$n")
         }
     }
