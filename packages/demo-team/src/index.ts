@@ -143,7 +143,7 @@ export function installDemoExecutors(registry:ExecutorRegistry, options:DemoOpti
   stage('builder',async(state,c)=>{
     if(state.request.target==='artifact')return {status:'NOT_REQUIRED',detail:'Artifact-only scope; no sandbox build requested or claimed.'};
     if(!state.artifact || state.checks.some(x=>['FAIL','BLOCKED'].includes(x.status)))return {status:'BLOCKED',detail:'Policy or artifact gate not satisfied.'};
-    if(!options.workspace)return {status:'BLOCKED',detail:'No configured remote WorkspaceProvider. Set existing worker connection server-side to enable this gate.'};
+    if(!options.workspace)return {status:'BLOCKED',detail:'No configured WorkspaceProvider. Set OSA_WORKSPACE_PROVIDER=docker on a Docker host, or an existing worker connection, to enable this gate.'};
     const scope={organization_id:c.mission.organization_id,project_id:c.mission.project_id,mission_id:c.mission.mission_id};
     let workspace;
     try {
@@ -156,7 +156,7 @@ export function installDemoExecutors(registry:ExecutorRegistry, options:DemoOpti
       if(Buffer.from(built.artifact,'base64').toString('utf8')!==state.artifact.content)throw new Error('EXPORT_MISMATCH');
       await workspace.stop();workspace=undefined;
       state.build_receipt=built.receipt;
-      return {status:'PASS',detail:'Real remote sandbox packaged/exported identical bytes and passed byte-integrity tests; sandbox stopped.',evidence:[{kind:'build_receipt',data:{receipt:built.receipt}}]};
+      return {status:'PASS',detail:`Real ${options.workspace.id} sandbox packaged/exported identical bytes and passed byte-integrity tests; sandbox stopped.`,evidence:[{kind:'build_receipt',data:{receipt:built.receipt}}]};
     }catch{return {status:'FAIL',detail:'Sandbox create/build/test/export/cleanup failed; no build success claimed.'};}
     finally {if(workspace)try{await workspace.stop();}catch{/* failure already reported; no cleanup success claim */}}
   });
@@ -188,7 +188,7 @@ export function demoTemplate(options:DemoOptions) {
     execution:'Existing MissionKernel → NeurOSA → linear TeamGraph → OsaRuntime → OSA Proof',
     supported_outputs:['document','webapp'],unsupported_outputs:'Reported as BLOCKED; no universal executor is claimed.',
     modes:{starter:'Deterministic document scaffold or working task-list HTML starter; no model interpretation.',connected:options.executionMode==='provider'?'AVAILABLE: existing dev provider executors':'BLOCKED: existing execution mode is not provider'},
-    sandbox:options.workspace?'CONFIGURED: existing remote WorkspaceProvider':'BLOCKED: no remote worker configured',azure:'BLOCKED: deployment adapter not wired into this template',
+    sandbox:options.workspace?`CONFIGURED: ${options.workspace.id} WorkspaceProvider`:'BLOCKED: no sandbox provider configured',azure:'BLOCKED: deployment adapter not wired into this template',
     verification_scope:'Artifact identity and structural checks; semantic quality and absence of vulnerabilities are UNKNOWN.',persistence:'Mission store as configured; API team/run indexes are PROCESS_MEMORY'};
 }
 export function demoReport(record:MissionRecord) {

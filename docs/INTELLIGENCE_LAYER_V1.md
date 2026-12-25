@@ -87,6 +87,7 @@ Follows the LangSmith and Braintrust dataset model, with OSA proof semantics.
 - Invalid input is refused whole: no partial commits. At most 10 000 examples per version.
 - `missionFromExample` turns a pinned example into a runnable mission with id `<dataset>@v<version>:<example>`.
 - Storage is in-memory in the API process, like runs.
+- Reads are public. Creating, committing and tagging need a session when `OSA_AUTH_MODE=session`.
 
 ```
 POST /datasets                          create (201)
@@ -106,6 +107,7 @@ Follows the OpenAI graders and LangSmith evaluators model, with OSA proof semant
 - Deterministic types: `verdict_match` (run verdict vs the example's `expected.verdict`), `receipt_valid`, `string_check` (`eq`, `neq`, `like`, `ilike` on a path in `final_output`), `evidence_equals` (evidence kind, optional agent, field, expected value).
 - Labeled type: `human_label` with a fixed scale of `choices` between 0 and 1. A label outside the scale is refused.
 - A model judge is a claim, not a proof, and is refused.
+- Definitions are public to read. Registering one needs a session when `OSA_AUTH_MODE=session`.
 - Scores are 0 to 1; `passed` is `score >= pass_threshold` (default 1).
 - Every result is an observation with `provenance` `VERIFIER_OBSERVATION` (deterministic) or `HUMAN_LABEL`, bound to the run's `binding`, `proof_id` and `receipt_sha256`, sealed with `observation_sha256`. The run's receipt is never changed.
 - Fail closed: when the receipt does not verify, every deterministic evaluator scores 0 and labels are refused.
