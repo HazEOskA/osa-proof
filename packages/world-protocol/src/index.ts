@@ -18,7 +18,24 @@
  *   - only a registry readback sets an anchor status.
  */
 
-import { RuntimeEvent, RuntimeEventType } from "../../contracts/src";
+import { RuntimeEventType } from "../../contracts/src";
+
+/**
+ * The minimum a surface must supply. The canonical `RuntimeEvent` satisfies it,
+ * and so does a projection that carries less (a dashboard snapshot, a replay
+ * export). Tenancy fields are deliberately not required here: a surface renders
+ * a run it was already allowed to read.
+ */
+export interface WorldSourceEvent {
+  readonly event_id: string;
+  readonly run_id: string;
+  readonly execution_id?: string;
+  readonly sequence: number;
+  readonly type: string;
+  readonly agent_id?: string;
+  readonly mission_id: string;
+  readonly payload?: Record<string, unknown>;
+}
 
 export const WORLD_PROTOCOL_VERSION = "osa.world-protocol.v1";
 
@@ -149,8 +166,8 @@ const EVENT_MAP: Partial<Record<RuntimeEventType, WorldEventType>> = {
  * Returns null for an event the world has no representation for; a surface
  * shows nothing rather than guessing.
  */
-export function toWorldEvent(event: RuntimeEvent): WorldEvent | null {
-  const type = EVENT_MAP[event.type];
+export function toWorldEvent(event: WorldSourceEvent): WorldEvent | null {
+  const type = EVENT_MAP[event.type as RuntimeEventType];
   if (!type) return null;
   return {
     type,
@@ -160,7 +177,7 @@ export function toWorldEvent(event: RuntimeEvent): WorldEvent | null {
     sequence: event.sequence,
     agent_id: event.agent_id,
     mission_id: event.mission_id,
-    source_type: event.type,
+    source_type: event.type as RuntimeEventType,
     payload: event.payload ?? {},
   };
 }
@@ -383,7 +400,7 @@ export function reduceWorld(state: WorldState, event: WorldEvent): WorldState {
 
 /** Fold a recorded run in the runtime's own order. */
 export function reduceRuntimeEvents(
-  events: readonly RuntimeEvent[],
+  events: readonly WorldSourceEvent[],
   stationCount: number = DEFAULT_STATION_COUNT
 ): WorldState {
   const ordered = [...events].sort((a, b) => a.sequence - b.sequence);

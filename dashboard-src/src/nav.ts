@@ -33,7 +33,7 @@ export const NAV: NavGroup[] = [
     pick("Agenci", "web3:agents", true, I.agents), pick("Protokoły", "web3:protocols", true, I.tools),
     pick("Ryzyko", "web3:risk", true, I.security), pick("Proof", "web3:proof", true, I.proofs) ] },
   { title: "ŚWIAT", items: [
-    pick("Stan świata", "world", true, I.world), pick("Wiedza Graph", "world", true, I.planet), pick("Oś czasu", "ops:timeline", true, I.events),
+    pick("Stan świata", "world", true, I.world), pick("Control Plane 3D", "control-plane", true, I.spaceship), pick("Wiedza Graph", "world", true, I.planet), pick("Oś czasu", "ops:timeline", true, I.events),
     pick("Zależności", "ops:dependencies", true, I.workflows), pick("Architektura", "ops:architecture", true, I.runtime) ] },
   { title: "KONTROLA", items: [
     pick("Zasady", "ops:policies", true, I.security), pick("Uprawnienia", "ops:permissions", true, I.helmet), pick("Sekrety", "ops:secrets", true, I.sandbox),
