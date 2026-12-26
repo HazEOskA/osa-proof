@@ -280,7 +280,7 @@ const GATE_ROWS: { name: string; status: Status; proof: string }[] = [
   { name: "Połączenie własnego agenta", status: "NIEZWERYFIKOWANY", proof: "podepnij swojego agenta w Settings → Agent i zrób Test połączenia; bez testu status to NIEZWERYFIKOWANY, nie WORKING" },
   { name: "Wysyłka anchora on-chain", status: "NOT FUNDED", proof: "prawdziwa transakcja memo na Solana Devnet portfelem server-side; status zależy od salda portfela" },
   { name: "Model-mesh / fleet", status: "NIEZWERYFIKOWANY", proof: "Settings → Fleet: wielu agentów, aktywny w czacie, wątek i receipt z agentem-autorem; status z testów połączeń" },
-  { name: "MCP (NeurOSA)", status: "NIEPODPIĘTY", proof: "Settings → MCP: URL serwera Streamable HTTP, test initialize + tools/list, panel Narzędzia MCP z gate'em człowieka" },
+  { name: "MCP (NeurOSA)", status: "NIEPODPIĘTY", proof: "Settings → MCP: kreator prostym językiem 1/2/3 — kod QR (adres bazy + jednorazowy kod, bez tokenu), łącznik na komputer (dwuklik, PowerShell sam szyfruje hasło bazy RSA-OAEP) albo polecenie dla agenta; serwer sam sprawdza initialize + tools/list i zapisuje token tylko po sukcesie, status zmienia się sam. Panel Narzędzia MCP z gate'em człowieka" },
   { name: "QuanticData MCP (kandydat)", status: "GATED", proof: "Settings → MCP: endpoint https://api.quanticdata.io/mcp, stateless POST JSON-RPC (GET 405 zweryfikowane 19.12.2026), initialize + tools/list bez autoryzacji = HTTP 401, OAuth 2.1 sign-in Allow access, żaden klucz w czacie/kliencie. Scope zatwierdzony tylko search/scrape/map, reszta za bramką z limitem kosztu per wywołanie, pełna lista narzędzi ok. 14,5 tys. tokenów, deklarowane 2 USD free miesięcznie niezweryfikowane. GATED, nie WORKING, do sign-in właściciela i autoryzowanego testu" },
   { name: "NeurOSA N8 · HISTORY contract", status: "WORKING", proof: `PR #${N8.pr} „${N8.title}" zmergowany do maina ${N8.mergedAt} (commit ${N8.commitShort}, ${N8.diff}, ${N8.commits} commitów, ${N8.checks} checks): ${N8.summary} ${N8.validation} Granica: ${N8.gate}` },
   { name: "Plugins", status: "NIEZWERYFIKOWANY", proof: "Settings → Plugins: manifest webhookowy, zdarzenia receipt.sealed/anchored/verification.done, log dostaw; WORKING po pierwszej udanej dostawie" },
@@ -1156,10 +1156,10 @@ export function App() {
             value={data.mcp.status === "working" ? `${data.mcp.tools.length} narzędzi` : undefined}
             sub={
               data.mcp.status === "unconnected"
-                ? `NIEPODPIĘTY — wpisz URL serwera MCP · N8 HISTORY w repo (${N8.commitShort})`
+                ? `NIEPODPIĘTY — kreator połączenia komputera krok po kroku (łącznik / kod QR dla agenta) · N8 HISTORY w repo (${N8.commitShort})`
                 : data.mcp.status === "working"
                   ? `${data.mcp.serverName || "Serwer MCP"} odpowiada, tools/call gate'em · N8 ${N8.commitShort}`
-                  : `zrób Test połączenia initialize + tools/list · N8 HISTORY w repo (${N8.commitShort})`
+                  : `kreator połączenia komputera albo Test połączenia · N8 HISTORY w repo (${N8.commitShort})`
             }
             chip={mcpStatusLabel(data.mcp.status)}
             onClick={() => setView("mcp")}
@@ -1273,10 +1273,10 @@ export function App() {
               value={data.mcp.status === "working" ? `${data.mcp.tools.length} narzędzi` : undefined}
               sub={
                 data.mcp.status === "unconnected"
-                  ? `NeurOSA: NIEPODPIĘTY — wpisz URL serwera · N8 HISTORY merged (${N8.commitShort})`
+                  ? `NeurOSA: NIEPODPIĘTY — kreator połączenia komputera krok po kroku (łącznik / kod QR dla agenta) · N8 HISTORY merged (${N8.commitShort})`
                   : data.mcp.status === "working"
                     ? `NeurOSA: ${data.mcp.serverName || "serwer MCP"} odpowiada · N8 ${N8.commitShort}`
-                    : `NeurOSA przez MCP — zrób Test połączenia · N8 HISTORY merged (${N8.commitShort})`
+                    : `NeurOSA przez MCP — kreator połączenia komputera albo Test połączenia · N8 HISTORY merged (${N8.commitShort})`
               }
               chip={mcpStatusLabel(data.mcp.status)}
               onClick={() => setView("mcp")}

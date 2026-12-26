@@ -3,7 +3,7 @@
 // (eksport/import stanu bez sekretów + instrukcja docker-compose/env). Każdy ekran pokazuje status z dowodu: WORKING dopiero po
 // prawdziwym teście/dostawie, bez konfiguracji NIEPODPIĘTY, bez testu
 // NIEZWERYFIKOWANY. Sekrety (klucze API, token MCP) tylko server-side.
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import {
@@ -19,6 +19,8 @@ import {
   MessageSquare,
   Plug,
   Plus,
+  QrCode,
+  RefreshCw,
   Puzzle,
   Receipt,
   Server,
@@ -34,6 +36,7 @@ import { agentStatusLabel, connectionLabel, connectionShortLabel } from "./Agent
 import { MascotActivityRow } from "./Mascot";
 import { DesktopCommanderPanel } from "./Integrations";
 import { N8 } from "./n8";
+import { encodeQr } from "./qr";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -618,6 +621,46 @@ export function FleetScreen({
 
 /* ================= MCP (NeurOSA) ================= */
 
+
+/** Kod QR rysowany lokalnie (SVG) — dane parowania nie lecą do serwisu QR. */
+function QrSvg({ value }: { value: string }) {
+  const qr = useMemo(() => {
+    try {
+      return encodeQr(value);
+    } catch {
+      return null;
+    }
+  }, [value]);
+  if (!qr) {
+    return (
+      <p className="px-4 py-8 text-center font-bold" style={{ color: "var(--broken)" }}>
+        Nie udało się narysować kodu QR. Użyj linku poniżej.
+      </p>
+    );
+  }
+  const size = qr.modules.length;
+  let d = "";
+  qr.modules.forEach((row, y) => {
+    row.forEach((dark, x) => {
+      if (dark) d += `M${x} ${y}h1v1h-1z`;
+    });
+  });
+  return (
+    <svg
+      role="img"
+      aria-label="Kod QR z danymi połączenia dla agenta albo aplikacji na komputerze"
+      viewBox={`-4 -4 ${size + 8} ${size + 8}`}
+      className="h-64 w-64 max-w-full rounded-3xl"
+      style={{ background: "#ffffff" }}
+    >
+      <rect x={-4} y={-4} width={size + 8} height={size + 8} fill="#ffffff" />
+      <path d={d} fill="#000000" />
+    </svg>
+  );
+}
+
+type PairPhase = "idle" | "waiting" | "connecting" | "done" | "failed" | "expired";
+
 export function McpScreen({
   mcp,
   activeAgentName,
@@ -649,6 +692,13 @@ export function McpScreen({
   const [pairingExpiresAt, setPairingExpiresAt] = useState<string | null>(null);
   const [pairingToken, setPairingToken] = useState("");
   const [pairingPublicKey, setPairingPublicKey] = useState("");
+  const [pairPhase, setPairPhase] = useState<PairPhase>("idle");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [agentCopied, setAgentCopied] = useState(false);
+  const pairStartedAtRef = useRef(0);
+  const connectingSinceRef = useRef(0);
+  const pairingSeenActiveRef = useRef(false);
   const [openSchema, setOpenSchema] = useState<string | null>(null);
   const [quantic, setQuantic] = useState<Awaited<ReturnType<typeof api.probeQuanticDataMcp>> | null>(null);
 
@@ -764,9 +814,18 @@ export function McpScreen({
       setPairingCode(r.pairingCode);
       setPairingExpiresAt(r.expiresAt);
       setPairingPublicKey(r.publicKeyPem);
-      ok(`Kod parowania: ${r.pairingCode} (ważny do ${fmtTime(r.expiresAt)}). Klucz publiczny RSA-OAEP-256 poniżej — agent szyfruje nim token na PC, token nie przechodzi przez czat ani to UI.`);
+      pairStartedAtRef.current = Date.now();
+      pairingSeenActiveRef.current = false;
+      setLinkCopied(false);
+      setAgentCopied(false);
+      setNowMs(Date.now());
+      setPairPhase("waiting");
+      ok("Kod gotowy. Masz 10 minut: pobierz łącznik, pokaż kod QR agentowi albo skopiuj polecenie dla agenta.");
     },
-    onError: fail,
+    onError: (e) => {
+      setPairPhase("failed");
+      fail(e);
+    },
     onSettled: invalidate,
   });
   const completePairing = useMutation({
@@ -779,18 +838,273 @@ export function McpScreen({
     onSuccess: (r) => {
       if (r.ok) {
         setPairingToken("");
-        setPairingCode("");
         setPairingExpiresAt(null);
         setPairingPublicKey("");
-        setPairingGate(false);
-        ok(`MCP WORKING. ${r.detail}`);
+        setPairPhase("done");
+        ok("Gotowe — połączone! Twoja baza odpowiada.");
       } else {
-        fail(new Error(`MCP FAIL. ${r.detail}`));
+        setPairPhase("failed");
+        fail(new Error("Nie udało się połączyć. Sprawdź kod i hasło bazy, potem spróbuj jeszcze raz nowym kodem."));
       }
     },
     onError: fail,
     onSettled: invalidate,
   });
+
+  // Odbiornik danych z łącznika: wklejasz to, co łącznik skopiował, a
+  // dokończenie (odszyfrowanie server-side, initialize + tools/list, zapis
+  // tokenu tylko po sukcesie) dzieje się samo — bez agenta po drodze.
+  const [connectorPaste, setConnectorPaste] = useState("");
+  const finishFromConnector = useMutation({
+    mutationFn: async () => {
+      let parsed: { pairingCode?: unknown; encryptedToken?: unknown; ciphertextBase64?: unknown };
+      try {
+        parsed = JSON.parse(connectorPaste.trim()) as typeof parsed;
+      } catch {
+        throw new Error(
+          "To nie wyglądają na dane z łącznika. Skopiuj je jeszcze raz z komputera (łącznik kopiuje je sam) i wklej tutaj w całości.",
+        );
+      }
+      const code = typeof parsed.pairingCode === "string" ? parsed.pairingCode.trim() : "";
+      const encrypted =
+        typeof parsed.encryptedToken === "string"
+          ? parsed.encryptedToken.trim()
+          : typeof parsed.ciphertextBase64 === "string"
+            ? parsed.ciphertextBase64.trim()
+            : "";
+      if (!code || !encrypted) {
+        throw new Error(
+          "W tych danych brakuje kodu albo zaszyfrowanego hasła. Uruchom łącznik jeszcze raz i wklej świeże dane.",
+        );
+      }
+      return api.completeMcpEncryptedTokenPairing({ pairingCode: code, encryptedToken: encrypted });
+    },
+    onSuccess: (r) => {
+      if (r.ok) {
+        setConnectorPaste("");
+        setPairingExpiresAt(null);
+        setPairingPublicKey("");
+        setPairPhase("done");
+        ok("Gotowe — połączone! Twoja baza odpowiada.");
+      } else {
+        setPairPhase("failed");
+        fail(
+          new Error(
+            "Baza odrzuciła połączenie — hasło z komputera nie pasuje do adresu bazy. Nic się nie zepsuło: pokaż nowy kod i spróbuj jeszcze raz.",
+          ),
+        );
+      }
+    },
+    onError: fail,
+    onSettled: invalidate,
+  });
+
+  // Dane połączenia w kodzie QR: adres bazy + jednorazowy kod (10 min).
+  // Tokenu w nich nie ma — ten idzie wyłącznie szyfrowaną synchronizacją
+  // RSA. Świadomie NIE link do tej strony: wewnątrz aplikacji adres strony
+  // to wewnętrzna bramka, skan z telefonu by się na niej wyłożył. Payload
+  // JSON odczyta agent/apka na komputerze albo telefonie.
+  const pairingPayload = useMemo(() => {
+    if (!pairingCode) return "";
+    return JSON.stringify({
+      type: "osa-proof-mcp-pair",
+      v: 1,
+      code: pairingCode,
+      endpoint: mcp.url || url.trim(),
+      exp: pairingExpiresAt ? Math.floor(Date.parse(pairingExpiresAt) / 1000) : null,
+    });
+  }, [pairingCode, pairingExpiresAt, mcp.url, url]);
+  const secondsLeft = pairingExpiresAt
+    ? Math.max(0, Math.floor((Date.parse(pairingExpiresAt) - nowMs) / 1000))
+    : 0;
+
+  const copyPairingPayload = async () => {
+    try {
+      await navigator.clipboard.writeText(pairingPayload);
+      setLinkCopied(true);
+    } catch {
+      setLinkCopied(false);
+      fail(new Error("Nie udało się skopiować. Zaznacz dane ręcznie poniżej i skopiuj."));
+    }
+  };
+
+  // Polecenie dla agenta na komputerze: wszystko, czego potrzebuje, żeby
+  // dokończyć połączenie sam. Bez tokenu — token odczytuje u siebie.
+  const agentCommand = useMemo(() => {
+    if (!pairingCode) return "";
+    const pem = pairingPublicKey || mcp.pairingPublicKeyPem;
+    return [
+      "Połącz moją bazę NeurOSA z przestrzenią OSA Proof (slug: osa-proof).",
+      `Kod połączenia: ${pairingCode}${pairingExpiresAt ? ` (ważny do ${fmtTime(pairingExpiresAt)})` : ""}.`,
+      `Adres bazy: ${mcp.url || url.trim()}.`,
+      "Odczytaj token bridge'a NeurOSA z jego konfiguracji/środowiska na tym komputerze — nie wypisuj go i nie wklejaj do czatu.",
+      "Zaszyfruj sam token (bez słowa Bearer) kluczem publicznym RSA-OAEP-256 poniżej (OAEP z SHA-256 i MGF1-SHA256) i wywołaj akcję completeMcpEncryptedTokenPairing w przestrzeni osa-proof z pairingCode i encryptedToken (ciphertext base64).",
+      "Serwer sprawdzi połączenie (initialize + tools/list) i zapisze token tylko po sukcesie. Potwierdź mi status WORKING albo przyczynę FAIL.",
+      pem ? `Klucz publiczny:\n${pem}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }, [pairingCode, pairingExpiresAt, pairingPublicKey, mcp.pairingPublicKeyPem, mcp.url, url]);
+  const copyAgentCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(agentCommand);
+      setAgentCopied(true);
+    } catch {
+      setAgentCopied(false);
+      fail(new Error("Nie udało się skopiować polecenia. Użyj łącznika na komputer poniżej."));
+    }
+  };
+
+  // Łącznik na komputer: jeden plik .bat z tym kodem i kluczem publicznym
+  // w środku. Dwuklik otwiera PowerShell sam, łącznik znajduje hasło bazy
+  // (albo pyta o nie bez pokazywania na ekranie), szyfruje je i kopiuje
+  // gotowe dane do schowka — wklejasz je agentowi i reszta dzieje się sama.
+  // Hasło bazy nigdy nie wychodzi z komputera jawnie.
+  const downloadConnector = () => {
+    const pem = (pairingPublicKey || mcp.pairingPublicKeyPem).trim();
+    const exp = pairingExpiresAt ? Math.floor(Date.parse(pairingExpiresAt) / 1000) : 0;
+    const ps = [
+      "$ErrorActionPreference = 'Stop'",
+      `\$code = '${pairingCode}'`,
+      `\$endpoint = '${(mcp.url || url.trim()).replace(/'/g, "''")}'`,
+      `$exp = ${exp}`,
+      "$pem = @'",
+      pem,
+      "'@",
+      "Write-Host ''",
+      "Write-Host 'OSA Proof - laczenie Twojej bazy' -ForegroundColor Cyan",
+      "Write-Host 'Nic nie musisz przepisywac. Za chwile wszystko przygotuje sie samo.'",
+      "if ($exp -gt 0 -and [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -gt $exp) {",
+      "  Write-Host 'Kod wygasl. Pokaz nowy kod w OSA Proof i pobierz lacznik jeszcze raz.' -ForegroundColor Red",
+      "  Read-Host 'Nacisnij Enter, zeby zamknac'; return",
+      "}",
+      "$token = $env:OSA_MCP_TOKEN",
+      "if (-not $token) { $token = $env:NEUROSA_MCP_TOKEN }",
+      "if (-not $token) { $token = $env:MCP_TOKEN }",
+      "if (-not $token) {",
+      "  Write-Host 'Nie znalazlem hasla bazy w srodowisku.'",
+      "  $secure = Read-Host 'Wklej haslo bazy (token) - nie pokaze sie na ekranie' -AsSecureString",
+      "  $token = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))",
+      "}",
+      "$token = $token.Trim().Trim('\"').Trim(\"'\")",
+      "if ($token -match '^(?i)Bearer\\s+') { $token = $token -replace '^(?i)Bearer\\s+', '' }",
+      "if (-not $token) { Write-Host 'Puste haslo - nic nie zrobilem.' -ForegroundColor Red; Read-Host 'Nacisnij Enter'; return }",
+      "$rsa = [Security.Cryptography.RSA]::Create()",
+      "try { $rsa.ImportFromPem($pem) } catch {",
+      "  Write-Host 'Ten PowerShell jest za stary (potrzebny PowerShell 7 / pwsh).' -ForegroundColor Red",
+      "  Write-Host 'Zainstaluj: winget install Microsoft.PowerShell - potem uruchom lacznik jeszcze raz.'",
+      "  Read-Host 'Nacisnij Enter, zeby zamknac'; return",
+      "}",
+      "$cipher = $rsa.Encrypt([Text.Encoding]::UTF8.GetBytes($token), [Security.Cryptography.RSAEncryptionPadding]::OaepSHA256)",
+      "$payload = [ordered]@{ pairingCode = $code; encryptedToken = [Convert]::ToBase64String($cipher); endpoint = $endpoint } | ConvertTo-Json -Compress",
+      "try { Set-Clipboard $payload } catch {}",
+      "$dir = Split-Path -Parent $env:OSA_BAT",
+      "if ($dir) { Set-Content -Path (Join-Path $dir 'osa-proof-polaczenie.json') -Value $payload -Encoding UTF8 }",
+      "Write-Host ''",
+      "Write-Host 'Gotowe! Dane polaczenia sa skopiowane do schowka' -ForegroundColor Green",
+      "Write-Host '(i zapisane jako osa-proof-polaczenie.json obok tego pliku).'",
+      "Write-Host 'Wklej je w OSA Proof w pole \"Wklej dane z lacznika\" (albo agentowi) - reszta dokona sie sama.'",
+      "Write-Host 'Haslo bazy nigdzie nie wyszlo jawnie - dane sa zaszyfrowane.'",
+      "Write-Host 'Kod dziala tylko raz i krotko, wiec wklej od razu.'",
+      "Read-Host 'Nacisnij Enter, zeby zamknac'",
+    ].join("\r\n");
+    const bat = [
+      "@echo off",
+      "chcp 65001 >nul",
+      "title OSA Proof - polaczenie bazy",
+      "set OSA_BAT=%~f0",
+      "where pwsh >nul 2>nul",
+      "if %errorlevel%==0 (set OSA_PS=pwsh) else (set OSA_PS=powershell)",
+      // LastIndexOf: same znaczniki występują też w tej linii komendy —
+      // właściwe markery skryptu są na końcu pliku.
+      "%OSA_PS% -NoProfile -ExecutionPolicy Bypass -Command \"$s=Get-Content -Raw -Encoding UTF8 $env:OSA_BAT; $i=$s.LastIndexOf('#PSSTART'); $s=$s.Substring($i+8); $s=$s.Substring(0,$s.LastIndexOf('#PSEND')); Invoke-Expression $s\"",
+      "exit /b",
+      "#PSSTART",
+      ps,
+      "#PSEND",
+      "",
+    ].join("\r\n");
+    const blobUrl = URL.createObjectURL(
+      new Blob(["\ufeff" + bat], { type: "application/octet-stream" }),
+    );
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = "Polacz-OSA-Proof.bat";
+    a.click();
+    URL.revokeObjectURL(blobUrl);
+    ok("Łącznik pobrany. Na komputerze kliknij go dwa razy — PowerShell otworzy się sam.");
+  };
+
+  // Otwarcie linku z kodu QR na telefonie: kod wpisuje się sam.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#mcp-pair?")) return;
+    const params = new URLSearchParams(hash.slice("#mcp-pair?".length));
+    const code = params.get("code");
+    const endpoint = params.get("endpoint");
+    if (code) {
+      setPairingCode(code.toUpperCase());
+      ok("Kod z linku wpisany. Na komputerze agent dokończy połączenie, albo połącz ręcznie na dole kreatora.");
+    }
+    if (endpoint && !mcp.url) setUrl(endpoint);
+    // Tylko przy wejściu na ekran — świadomie bez zależności.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Gdy czekamy na skan / łączymy: odliczanie co sekundę, odświeżanie stanu
+  // co 3 sekundy, żeby status zmienił się sam po zgłoszeniu komputera.
+  useEffect(() => {
+    if (pairPhase !== "waiting" && pairPhase !== "connecting") return;
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const poll = window.setInterval(invalidate, 3000);
+    return () => {
+      window.clearInterval(tick);
+      window.clearInterval(poll);
+    };
+    // invalidate jest stabilne w praktyce (queryClient); zależność tylko od fazy.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pairPhase]);
+
+  useEffect(() => {
+    if (pairPhase === "waiting" && pairingExpiresAt && nowMs > Date.parse(pairingExpiresAt)) {
+      setPairPhase("expired");
+    }
+  }, [pairPhase, pairingExpiresAt, nowMs]);
+
+  // Przejścia statusu na podstawie prawdziwego stanu z serwera: parowanie
+  // zużyte przez komputer (pairingActive gaśnie) + świeży token i WORKING
+  // = połączono; zużyte bez sukcesu = najpierw "łączę", potem "nie udało się".
+  useEffect(() => {
+    if (pairPhase !== "waiting" && pairPhase !== "connecting") return;
+    if (mcp.pairingActive) {
+      pairingSeenActiveRef.current = true;
+      return;
+    }
+    if (!pairingSeenActiveRef.current) return;
+    const tokenFresh =
+      mcp.tokenUpdatedAt !== null &&
+      Date.parse(mcp.tokenUpdatedAt) >= pairStartedAtRef.current - 5000;
+    if (mcp.status === "working" && tokenFresh) {
+      setPairPhase("done");
+      ok("Gotowe — połączone! Twoja baza odpowiada.");
+      return;
+    }
+    if (pairPhase === "waiting") {
+      connectingSinceRef.current = Date.now();
+      setPairPhase("connecting");
+      return;
+    }
+    const checkedFresh =
+      mcp.checkedAt !== null && Date.parse(mcp.checkedAt) >= pairStartedAtRef.current - 5000;
+    if (
+      (mcp.status === "fail" && checkedFresh) ||
+      Date.now() - connectingSinceRef.current > 45_000
+    ) {
+      setPairPhase("failed");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pairPhase, mcp.pairingActive, mcp.status, mcp.tokenUpdatedAt, mcp.checkedAt, nowMs]);
+
   const busy =
     save.isPending ||
     clearToken.isPending ||
@@ -799,7 +1113,8 @@ export function McpScreen({
     seal.isPending ||
     quanticProbe.isPending ||
     startPairing.isPending ||
-    completePairing.isPending;
+    completePairing.isPending ||
+    finishFromConnector.isPending;
   const label = mcpStatusLabel(mcp.status);
 
   return (
@@ -862,6 +1177,361 @@ export function McpScreen({
               PC, wartość tokenu nigdy tu nie wraca.
             </p>
           )}
+        </div>
+      </Card>
+
+      <SectionLabel>Połącz komputer · kod QR</SectionLabel>
+      <Card>
+        <div className="px-5 py-4">
+          <p className="text-base leading-relaxed font-semibold">
+            Połącz swoją bazę (NeurOSA na Twoim komputerze) z tą przestrzenią. Łącznik na
+            komputer albo kod QR dla agenta, jedno wklejenie tutaj — a sprawdzenie i zapis
+            połączenia zrobią się same.
+          </p>
+
+          {/* Status ludzkimi słowami */}
+          <p
+            role="status"
+            aria-live="polite"
+            className="mt-4 rounded-2xl px-4 py-3 text-base font-extrabold"
+            style={{
+              background: "var(--surface-2)",
+              border: `1px solid ${
+                pairPhase === "done"
+                  ? "var(--working)"
+                  : pairPhase === "failed" || pairPhase === "expired"
+                    ? "var(--broken)"
+                    : "var(--border)"
+              }`,
+              color:
+                pairPhase === "done"
+                  ? "var(--working)"
+                  : pairPhase === "failed" || pairPhase === "expired"
+                    ? "var(--broken)"
+                    : "var(--text)",
+            }}
+          >
+            {pairPhase === "idle" &&
+              (mcp.status === "working"
+                ? "Połączono — Twoja baza odpowiada. Możesz połączyć jeszcze raz, np. po zmianie komputera."
+                : "Jeszcze nie połączono. Zacznij od kroku 1.")}
+            {pairPhase === "waiting" &&
+              `Czekam na komputer… Kod działa jeszcze ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}. Pobierz łącznik na komputer, pokaż kod QR agentowi albo skopiuj polecenie dla agenta — krok 2 poniżej.`}
+            {pairPhase === "connecting" &&
+              "Łączę… Komputer się zgłosił, sprawdzam połączenie. Nic nie klikaj, to potrwa kilka sekund."}
+            {pairPhase === "done" &&
+              `Gotowe — połączone! Twoja baza odpowiada, narzędzi: ${mcp.tools.length}. Możesz ich używać w panelu Narzędzia MCP poniżej.`}
+            {pairPhase === "failed" &&
+              "Nie udało się połączyć. Nic się nie zepsuło — spróbuj jeszcze raz nowym kodem."}
+            {pairPhase === "expired" &&
+              "Kod wygasł, zanim ktoś go zeskanował. Pokaż nowy kod i spróbuj jeszcze raz."}
+          </p>
+
+          {/* Krok 1 */}
+          <div className="flex gap-3 pt-5">
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-extrabold"
+              style={{
+                background: pairPhase === "waiting" || pairPhase === "connecting" || pairPhase === "done" ? "var(--working)" : "var(--accent)",
+                color: "var(--on-accent)",
+              }}
+            >
+              {pairPhase === "waiting" || pairPhase === "connecting" || pairPhase === "done" ? <Check size={18} /> : "1"}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-extrabold">Potwierdź, że to Twój komputer</p>
+              <p className="pt-1 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                Zaznacz zgodę i pokaż kod. Dalej poprowadzi Cię krok 2 — łącznik na
+                komputer albo polecenie dla agenta. Hasła bazy nigdzie tu nie wpisujesz.
+              </p>
+              {!mcp.url && (
+                <p className="pt-2 text-sm leading-relaxed font-bold" style={{ color: "var(--soon)" }}>
+                  Najpierw wpisz adres swojej bazy w sekcji „Serwer MCP” poniżej i zapisz go —
+                  bez adresu nie ma dokąd łączyć.
+                </p>
+              )}
+              <label className="flex items-center gap-3 pt-3 font-bold">
+                <input
+                  type="checkbox"
+                  aria-label="Tak, chcę połączyć swój komputer"
+                  checked={pairingGate}
+                  onChange={(e) => setPairingGate(e.target.checked)}
+                  className="h-5 w-5 shrink-0"
+                />
+                Tak, chcę połączyć swój komputer
+              </label>
+              {(pairPhase === "idle" || pairPhase === "failed" || pairPhase === "expired") && (
+                <button
+                  type="button"
+                  aria-label="Pokaż kod QR do połączenia komputera"
+                  disabled={busy || !pairingGate || !mcp.url}
+                  onClick={() => startPairing.mutate()}
+                  className={`${primaryBtn} mt-3 flex w-full items-center justify-center gap-2`}
+                  style={{ background: "var(--accent)" }}
+                >
+                  <QrCode size={20} />
+                  {startPairing.isPending
+                    ? "Przygotowuję kod…"
+                    : pairPhase === "idle"
+                      ? "Pokaż kod QR"
+                      : "Spróbuj jeszcze raz — pokaż nowy kod"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Krok 2 */}
+          <div className="flex gap-3 pt-6">
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-extrabold"
+              style={{
+                background:
+                  pairPhase === "done"
+                    ? "var(--working)"
+                    : pairPhase === "waiting" || pairPhase === "connecting"
+                      ? "var(--accent)"
+                      : "var(--surface-2)",
+                color: pairPhase === "idle" || pairPhase === "failed" || pairPhase === "expired" ? "var(--dim)" : "var(--on-accent)",
+                border: "1px solid var(--border)",
+              }}
+            >
+              {pairPhase === "done" ? <Check size={18} /> : "2"}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-extrabold">Uruchom łącznik albo pokaż kod agentowi</p>
+              {pairPhase === "waiting" || pairPhase === "connecting" ? (
+                <>
+                  <p className="pt-1 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                    Najprościej: pobierz łącznik poniżej i kliknij go dwa razy na komputerze.
+                    Kod QR to dane dla agenta/aplikacji na komputerze (adres bazy + jednorazowy
+                    kod) — sam skan telefonem połączenia nie dokończy, bo hasło bazy jest na
+                    komputerze. Kod działa tylko 10 minut i tylko raz, hasła w nim nie ma.
+                  </p>
+                  <div className="flex justify-center pt-4">
+                    <QrSvg value={pairingPayload} />
+                  </div>
+                  <p className="mono pt-3 text-center text-2xl font-extrabold tracking-widest">
+                    {pairingCode}
+                    <span className="block pt-1 text-sm font-bold tracking-normal text-[var(--dim)]">
+                      kod jednorazowy, ważny do {fmtTime(pairingExpiresAt ?? new Date().toISOString())}
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Pobierz łącznik na komputer"
+                    onClick={downloadConnector}
+                    className={`${primaryBtn} mt-4 flex w-full items-center justify-center gap-2`}
+                    style={{ background: "var(--accent)" }}
+                  >
+                    <Download size={20} /> Pobierz łącznik na komputer
+                  </button>
+                  <p className="pt-2 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                    Na komputerze kliknij pobrany plik dwa razy. PowerShell otworzy się sam,
+                    znajdzie hasło bazy (albo zapyta o nie bez pokazywania na ekranie), zaszyfruje
+                    je i skopiuje gotowe dane. Wklej je w pole poniżej (albo agentowi) — reszta
+                    dokończy się sama.
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-4">
+                    <button
+                      type="button"
+                      aria-label="Kopiuj polecenie dla agenta na komputerze"
+                      onClick={() => void copyAgentCommand()}
+                      className={`${ghostBtn} flex items-center gap-2`}
+                      style={ghostStyle}
+                    >
+                      <Copy size={16} /> {agentCopied ? "Polecenie skopiowane" : "Kopiuj polecenie dla agenta"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Kopiuj dane połączenia z kodu QR"
+                      onClick={() => void copyPairingPayload()}
+                      className={`${ghostBtn} flex items-center gap-2`}
+                      style={ghostStyle}
+                    >
+                      <Copy size={16} /> {linkCopied ? "Dane skopiowane" : "Kopiuj dane z kodu QR"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Odśwież kod QR"
+                      disabled={busy}
+                      onClick={() => startPairing.mutate()}
+                      className={`${ghostBtn} flex items-center gap-2`}
+                      style={ghostStyle}
+                    >
+                      <RefreshCw size={16} /> Odśwież kod
+                    </button>
+                  </div>
+                  <p className="pt-3 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                    Polecenie dla agenta to gotowy tekst do wklejenia agentowi na komputerze —
+                    zrobi wszystko sam, bez przepisywania. Dane z kodu QR wyglądają tak:
+                  </p>
+                  <p
+                    className="mono mt-2 rounded-2xl px-4 py-3 text-xs leading-relaxed font-bold break-all select-all"
+                    style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+                  >
+                    {pairingPayload}
+                  </p>
+                  <label className="block pt-5">
+                    <span className="px-2 pb-2 block font-extrabold">
+                      Wklej dane z łącznika — dokończę połączenie sam
+                    </span>
+                    <textarea
+                      aria-label="Wklej dane z łącznika na komputerze"
+                      rows={3}
+                      maxLength={8192}
+                      autoComplete="off"
+                      placeholder='{"pairingCode":"…","encryptedToken":"…"}'
+                      value={connectorPaste}
+                      onChange={(e) => setConnectorPaste(e.target.value)}
+                      className={`${inputCls} mono text-xs break-all`}
+                      style={inputStyle}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label="Dokończ połączenie danymi z łącznika"
+                    disabled={busy || !connectorPaste.trim()}
+                    onClick={() => finishFromConnector.mutate()}
+                    className={`${primaryBtn} mt-3 flex w-full items-center justify-center gap-2 disabled:opacity-40`}
+                    style={{ background: "var(--accent)" }}
+                  >
+                    <Plug size={20} />{" "}
+                    {finishFromConnector.isPending ? "Łączę i sprawdzam…" : "Dokończ połączenie"}
+                  </button>
+                  <p className="pt-2 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                    Dane z łącznika są zaszyfrowane — hasła bazy tu nie widać. Połączenie zapisze
+                    się tylko, gdy baza naprawdę odpowie.
+                  </p>
+                </>
+              ) : (
+                <p className="pt-1 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                  {pairPhase === "done"
+                    ? "Kod został użyty i połączenie działa."
+                    : pairPhase === "expired" || pairPhase === "failed"
+                      ? "Poprzedni kod już nie działa. Pokaż nowy kod w kroku 1."
+                      : "Kod pojawi się tutaj po kroku 1. Będziesz mieć 10 minut na zeskanowanie."}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Krok 3 */}
+          <div className="flex gap-3 pt-6">
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-extrabold"
+              style={{
+                background: pairPhase === "done" ? "var(--working)" : "var(--surface-2)",
+                color: pairPhase === "done" ? "var(--on-accent)" : "var(--dim)",
+                border: "1px solid var(--border)",
+              }}
+            >
+              {pairPhase === "done" ? <Check size={18} /> : "3"}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-extrabold">Gotowe — połączone</p>
+              <p className="pt-1 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                {pairPhase === "done"
+                  ? "Połączenie działa. Narzędzia bazy (zapamiętywanie i przypominanie) znajdziesz w panelu Narzędzia MCP poniżej."
+                  : "Ten krok zrobi się sam. Jak komputer się zgłosi i połączenie przejdzie sprawdzenie, zobaczysz tu zielone potwierdzenie."}
+              </p>
+              {pairPhase === "done" && (
+                <button
+                  type="button"
+                  aria-label="Sprawdź połączenie jeszcze raz"
+                  disabled={busy}
+                  onClick={() => test.mutate()}
+                  className={`${ghostBtn} mt-3 flex items-center gap-2`}
+                  style={ghostStyle}
+                >
+                  <Plug size={16} /> {test.isPending ? "Sprawdzam…" : "Sprawdź połączenie jeszcze raz"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Fallback ręczny + szczegóły techniczne: nic nie usunięte, tylko schowane */}
+          <details className="pt-6">
+            <summary className="cursor-pointer font-extrabold">
+              Nie możesz zeskanować? Połącz ręcznie
+            </summary>
+            <p className="pt-2 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+              Wpisz kod z kroku 2 i hasło swojej bazy (token z komputera). Sprawdzimy połączenie
+              i zapiszemy je tylko, gdy zadziała.
+            </p>
+            <div className="flex flex-col gap-3 pt-4">
+              <label className="block">
+                <span className="px-2 pb-2 block font-extrabold">Kod połączenia</span>
+                <input
+                  aria-label="Kod parowania tokenu MCP"
+                  {...FIELDS.completeMcpTokenPairing.pairingCode}
+                  autoComplete="off"
+                  placeholder="XXXX-XXXX"
+                  value={pairingCode}
+                  onChange={(e) => setPairingCode(e.target.value)}
+                  className={`${inputCls} mono text-center text-lg tracking-widest`}
+                  style={inputStyle}
+                />
+              </label>
+              <label className="block">
+                <span className="px-2 pb-2 block font-extrabold">Hasło bazy (token z komputera)</span>
+                <input
+                  aria-label="Token MCP z PC do parowania"
+                  {...FIELDS.completeMcpTokenPairing.token}
+                  type="password"
+                  autoComplete="off"
+                  placeholder="Sam token, bez słowa Bearer"
+                  value={pairingToken}
+                  onChange={(e) => setPairingToken(e.target.value)}
+                  className={`${inputCls} mono text-sm`}
+                  style={inputStyle}
+                />
+              </label>
+              <button
+                type="button"
+                aria-label="Połącz ręcznie i sprawdź"
+                disabled={busy || !pairingGate || !pairingCode.trim() || !pairingToken.trim()}
+                onClick={() => completePairing.mutate()}
+                className="flex items-center justify-center gap-2 rounded-full py-4 text-lg font-extrabold disabled:opacity-40"
+                style={{ background: "var(--surface)", border: "1px solid var(--border)" }}
+              >
+                <Plug size={20} />{" "}
+                {completePairing.isPending ? "Łączę i sprawdzam…" : "Połącz i sprawdź"}
+              </button>
+            </div>
+          </details>
+
+          <details className="pt-4">
+            <summary className="cursor-pointer font-extrabold">
+              Szczegóły techniczne (dla agenta na komputerze)
+            </summary>
+            <p className="pt-2 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+              Agent na komputerze odczytuje token bridge'a z jego konfiguracji, szyfruje go
+              jednorazowym kluczem publicznym RSA-OAEP-256 poniżej i woła
+              completeMcpEncryptedTokenPairing z kodem połączenia oraz ciphertextem base64.
+              Token nie przechodzi przez czat ani to UI; klucz prywatny żyje tylko na serwerze
+              i znika po użyciu albo wygaśnięciu. Serwer weryfikuje kandydata prawdziwym
+              initialize + tools/list i zapisuje go tylko po sukcesie — przy odrzuceniu stary
+              token zostaje bez zmian.
+            </p>
+            {(pairingPublicKey || mcp.pairingPublicKeyPem) && (
+              <p
+                className="mono mt-2 max-h-40 overflow-y-auto rounded-2xl px-4 py-3 text-[11px] leading-relaxed font-bold break-all whitespace-pre-wrap select-all"
+                style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+              >
+                {pairingPublicKey || mcp.pairingPublicKeyPem}
+              </p>
+            )}
+            <p className="pt-3 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+              Fingerprint tokenu na PC (PowerShell, podstaw własną zmienną/źródło tokenu
+              bridge'a; token się nie wypisuje):
+            </p>
+            <p
+              className="mono mt-2 rounded-2xl px-4 py-3 text-xs leading-relaxed font-bold break-all select-all"
+              style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
+            >
+              $t=$env:OSA_MCP_TOKEN; $h=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($t.Trim()))).ToLower(); $h.Substring(0,8)
+            </p>
+          </details>
         </div>
       </Card>
 
@@ -1076,119 +1746,6 @@ export function McpScreen({
           <Plug size={20} /> {test.isPending ? "initialize + tools/list…" : `Test połączenia${dirty ? " (najpierw zapis)" : ""}`}
         </button>
       </div>
-
-      <SectionLabel>Synchronizacja tokenu z PC · parowanie</SectionLabel>
-      <Card>
-        <div className="px-5 py-4">
-          <p className="text-sm leading-relaxed font-semibold text-[var(--dim)]">
-            Gdy test zwraca HTTP 401 mimo zapisanego tokenu, zapisany token jest nieaktualny wobec bridge'a na PC
-            (serwer zwraca ten sam komunikat dla braku i złego tokenu). Synchronizacja agentowa bez ujawniania
-            tokenu: wygeneruj parowanie, a agent na PC odczyta token z konfiguracji bridge'a, zaszyfruje go
-            jednorazowym kluczem publicznym RSA-OAEP-256 i wyśle sam ciphertext — token nie przechodzi przez
-            czat ani to UI. Klucz prywatny żyje tylko na serwerze i znika po użyciu albo wygaśnięciu. Serwer
-            zweryfikuje kandydata prawdziwym initialize + tools/list i zapisze go tylko po sukcesie — przy
-            odrzuceniu stary token zostaje bez zmian. Wpisanie tokenu ręcznie poniżej to fallback.
-          </p>
-          <p className="pt-2 text-sm leading-relaxed font-semibold text-[var(--dim)]">
-            Fingerprint tokenu na PC (PowerShell, podstaw własną zmienną/źródło tokenu bridge'a; token się nie
-            wypisuje):
-          </p>
-          <p
-            className="mono mt-2 rounded-2xl px-4 py-3 text-xs leading-relaxed font-bold break-all select-all"
-            style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
-          >
-            $t=$env:OSA_MCP_TOKEN; $h=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($t.Trim()))).ToLower(); $h.Substring(0,8)
-          </p>
-          <label className="flex items-center gap-3 pt-4 font-bold">
-            <input
-              type="checkbox"
-              aria-label="Zatwierdzam synchronizację tokenu MCP parowaniem"
-              checked={pairingGate}
-              onChange={(e) => setPairingGate(e.target.checked)}
-              className="h-5 w-5 shrink-0"
-            />
-            Zatwierdzam synchronizację tokenu (gate człowieka)
-          </label>
-          <button
-            type="button"
-            aria-label="Wygeneruj kod parowania tokenu MCP"
-            disabled={busy || !pairingGate}
-            onClick={() => startPairing.mutate()}
-            className={`${primaryBtn} mt-3 w-full`}
-            style={{ background: "var(--accent)" }}
-          >
-            {startPairing.isPending ? "Generuję…" : "Wygeneruj kod + klucz publiczny (10 min)"}
-          </button>
-          {(pairingCode || mcp.pairingActive) && (
-            <p className="mono pt-3 text-center text-2xl font-extrabold tracking-widest">
-              {pairingCode || "••••-••••"}
-              <span className="block pt-1 text-sm font-bold tracking-normal text-[var(--dim)]">
-                kod jednorazowy, ważny do{" "}
-                {fmtTime(pairingExpiresAt ?? mcp.pairingExpiresAt ?? new Date().toISOString())}
-                {mcp.encryptedSyncActive || pairingPublicKey
-                  ? " · szyfrowana synchronizacja agentowa aktywna"
-                  : ""}
-              </span>
-            </p>
-          )}
-          {(pairingPublicKey || mcp.pairingPublicKeyPem) && (
-            <>
-              <p className="pt-3 text-sm leading-relaxed font-semibold text-[var(--dim)]">
-                Klucz publiczny jednorazowego parowania (RSA-OAEP-256, OAEP z SHA-256/MGF1-SHA256). Agent
-                szyfruje nim sam token na PC i woła completeMcpEncryptedTokenPairing z kodem powyżej oraz
-                ciphertextem base64:
-              </p>
-              <p
-                className="mono mt-2 max-h-40 overflow-y-auto rounded-2xl px-4 py-3 text-[11px] leading-relaxed font-bold break-all whitespace-pre-wrap select-all"
-                style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
-              >
-                {pairingPublicKey || mcp.pairingPublicKeyPem}
-              </p>
-            </>
-          )}
-          <p className="pt-4 text-sm font-extrabold">Fallback ręczny — wpisz token sam</p>
-          <div className="flex flex-col gap-3 pt-4">
-            <label className="block">
-              <span className="px-2 pb-2 block font-extrabold">Kod parowania</span>
-              <input
-                aria-label="Kod parowania tokenu MCP"
-                {...FIELDS.completeMcpTokenPairing.pairingCode}
-                autoComplete="off"
-                placeholder="XXXX-XXXX"
-                value={pairingCode}
-                onChange={(e) => setPairingCode(e.target.value)}
-                className={`${inputCls} mono text-center text-lg tracking-widest`}
-                style={inputStyle}
-              />
-            </label>
-            <label className="block">
-              <span className="px-2 pb-2 block font-extrabold">Token z PC (sam token, bez słowa Bearer)</span>
-              <input
-                aria-label="Token MCP z PC do parowania"
-                {...FIELDS.completeMcpTokenPairing.token}
-                type="password"
-                autoComplete="off"
-                placeholder="Token bridge'a NeurOSA z PC"
-                value={pairingToken}
-                onChange={(e) => setPairingToken(e.target.value)}
-                className={`${inputCls} mono text-sm`}
-                style={inputStyle}
-              />
-            </label>
-            <button
-              type="button"
-              aria-label="Zweryfikuj i zapisz token MCP z parowania"
-              disabled={busy || !pairingGate || !pairingCode.trim() || !pairingToken.trim()}
-              onClick={() => completePairing.mutate()}
-              className="flex items-center justify-center gap-2 rounded-full py-4 text-lg font-extrabold disabled:opacity-40"
-              style={{ background: "var(--surface)", border: "1px solid var(--border)" }}
-            >
-              <Plug size={20} />{" "}
-              {completePairing.isPending ? "Weryfikuję initialize + tools/list…" : "Zweryfikuj i zapisz token"}
-            </button>
-          </div>
-        </div>
-      </Card>
 
       <SectionLabel>Narzędzia MCP ({mcp.tools.length})</SectionLabel>
       {mcp.tools.length === 0 ? (
