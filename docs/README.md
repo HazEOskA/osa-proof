@@ -39,6 +39,10 @@ UNKNOWN, NOT_REQUIRED, BLOCKED and SKIP are not PASS. Distinguish the ProofRecei
 
 Historical documents remain intact as records of their respective baselines, including Polish text. The primary English documentation above takes precedence when describing the current milestone.
 
+## Merging pull requests
+
+The repository owner can add the `automerge` label to a pull request into `main`. GitHub then squash-merges it once the required checks pass and review threads are resolved; removing the label cancels it. Labels from anyone else and pull requests from forks are ignored. The repository setting "Allow auto-merge" must be on. See [automerge.yml](../.github/workflows/automerge.yml).
+
 ## Publication hygiene
 
 Never commit private chat exports, secrets, session tokens, customer data or raw prompts without authorization and review. Publish only approved evidence and redact private context. A public transaction commitment does not reveal the underlying private execution by itself. Documentation is not authorization to change infrastructure.
