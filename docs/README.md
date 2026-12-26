@@ -41,7 +41,7 @@ Historical documents remain intact as records of their respective baselines, inc
 
 ## Merging pull requests
 
-The repository owner can add the `automerge` label to a pull request into `main`. GitHub then squash-merges it once the required checks pass and review threads are resolved; removing the label cancels it. Labels from anyone else and pull requests from forks are ignored. The repository setting "Allow auto-merge" must be on. See [automerge.yml](../.github/workflows/automerge.yml).
+The repository owner can add the `automerge` label to a pull request into `main`. GitHub then squash-merges it once the required checks pass and review threads are resolved; removing the label cancels it. Labels from anyone else and pull requests from forks are ignored. The repository setting "Allow auto-merge" must be on. Merges made this way use the workflow token, so GitHub does not start workflows that run on a push to `main`; the checks on the pull request are the ones that count. See [automerge.yml](../.github/workflows/automerge.yml).
 
 ## Publication hygiene
 
