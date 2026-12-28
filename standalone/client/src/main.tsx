@@ -4,7 +4,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App as CapacitorApp } from "@capacitor/app";
 import { App } from "./App";
-import { isNativeShell } from "./EndpointSettings";
+import { hydrateDurableConfig } from "./durable-config";
 import { PairWizard, stashPendingPairingLink, takePendingPairingLink } from "./PairWizard";
 import "./theme.css";
 
@@ -78,48 +78,19 @@ if (!rootEl) {
 // Tryb zdalny (backend S22 + social login, role owner/member) zostaje
 // jako opcja w ustawieniach zaawansowanych (osa-proof-mode=remote).
 function Root() {
-  const native = isNativeShell();
-  const [showInfo, setShowInfo] = useState(false);
+  // v28 korekta Osy: zero pływających overlayów w prawym dolnym rogu.
+  // Status backendu wbudowanego jest w Ustawieniach/diagnostyce, nie badge.
   return (
     <>
       <App />
       <PairDeepLinkOverlay />
-      {native && (
-        <button
-          aria-label="Informacje o trybie wbudowanym"
-          onClick={() => setShowInfo((v) => !v)}
-          style={{
-            position: "fixed", right: 10,
-            bottom: "calc(env(safe-area-inset-bottom, 0px) + 84px)",
-            zIndex: 60, width: 34, height: 34, borderRadius: 999,
-            border: "1px solid rgba(255,255,255,.25)",
-            background: "rgba(10,10,40,.55)", color: "#fff", fontSize: 16,
-          }}
-        >
-          ⚙
-        </button>
-      )}
-      {native && showInfo && (
-        <div style={{
-          position: "fixed", right: 10, zIndex: 61,
-          bottom: "calc(env(safe-area-inset-bottom, 0px) + 126px)",
-          background: "#171736", color: "#f4f4ff", border: "1px solid #2a2a55",
-          borderRadius: 16, padding: 16, fontFamily: "system-ui, sans-serif", maxWidth: 300,
-        }}>
-          <div style={{ fontWeight: 800 }}>OSA Proof — backend wbudowany</div>
-          <div style={{ color: "#9a9ac0", fontSize: 13, marginTop: 4 }}>
-            Cała przestrzeń działa lokalnie na tym urządzeniu: 69 akcji,
-            baza SQLite w aplikacji, zero serwera i tokenu. Panel Termux
-            SSH i generowanie grafik są GATED w tym trybie; MCP, anchor
-            i agenty działają przez sieć urządzenia. Dane przeniesiesz
-            akcjami export/import w ustawieniach.
-          </div>
-        </div>
-      )}
     </>
   );
 }
 
+// v17 trwałość: odtwórz/zmigruj konfigurację API z natywnego magazynu
+// (Capacitor Preferences) zanim UI przeczyta localStorage.
+void hydrateDurableConfig().finally(() => {
 createRoot(rootEl).render(
   <StrictMode>
     <QueryClientProvider client={spaceQueryClient}>
@@ -141,3 +112,4 @@ createRoot(rootEl).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+});

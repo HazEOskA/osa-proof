@@ -18,6 +18,57 @@ import { drizzle } from "drizzle-orm/sql-js";
 import type { Ctx } from "../../../shim/space-sdk/index";
 import { Actions } from "../../../server/src/actions";
 import * as schema from "../../../server/src/schema";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
+import { Preferences } from "@capacitor/preferences";
+import { setRpcTransport } from "../../../server/src/devnetRpc";
+import { setDockerTransport } from "../../../server/src/dockerSandbox";
+
+// v18: publiczne RPC Solana Devnet zwraca 403 dla originu WebView
+// (https://localhost). W natywnej apce wywołania RPC idą przez
+// CapacitorHttp z warstwy natywnej Androida — bez originu i CORS.
+// W przeglądarce (dev) zostaje zwykły fetch.
+if (Capacitor.isNativePlatform()) {
+  setRpcTransport(async (url, payload, timeoutMs, headers) => {
+    const res = await CapacitorHttp.post({
+      url,
+      headers: { "Content-Type": "application/json", ...headers },
+      data: payload,
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+    });
+    const body =
+      typeof res.data === "string"
+        ? (() => {
+            try {
+              return JSON.parse(res.data) as unknown;
+            } catch {
+              return {};
+            }
+          })()
+        : res.data;
+    return { status: res.status, body };
+  });
+  // v33: Docker Sandbox API też natywnie (bez CORS WebView);
+  // Location potrzebny do pollingu operacji 202.
+  setDockerTransport(async (method, url, headers, body, timeoutMs) => {
+    const res = await CapacitorHttp.request({
+      method, url,
+      headers: { "Content-Type": "application/json", ...headers },
+      data: body,
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+    });
+    const parsed =
+      typeof res.data === "string"
+        ? (() => {
+            try { return JSON.parse(res.data) as unknown; } catch { return res.data; }
+          })()
+        : res.data;
+    const location = res.headers?.location ?? res.headers?.Location;
+    return { status: res.status, body: parsed, location };
+  });
+}
 
 const migrationFiles = import.meta.glob("../../../drizzle/*.sql", {
   query: "?raw",
@@ -73,13 +124,87 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 function persist(): void {
   if (!sqlite) return;
   if (persistTimer) clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => {
-    if (!sqlite) return;
-    const bytes = sqlite.export();
-    void idbPut("kv", "sqlite", bytes).catch((e) =>
-      console.error("embedded persist failed", e),
-    );
-  }, 150);
+  persistTimer = setTimeout(() => { void persistNow(); }, 150);
+}
+
+// v17 trwałość: zapis bazy do IndexedDB da się wymusić i doczekać.
+// Wcześniej debounce 150 ms bez flush: ubity proces po parowaniu QR
+// gubił konfigurację MCP zapisaną w bazie embedded.
+const DB_PREF_KEY = "osa-proof-sqlite-v1";
+const DB_META_KEY = "osa-proof-sqlite-meta-v1";
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// v31 trwałość krytyczna: baza NIE żyje tylko w IndexedDB WebView
+// (czyszczenie storage / eviction = dane znikają). Lustro bajtów
+// SQLite w natywnych Capacitor Preferences (SharedPreferences poza
+// WebView) + meta z czasem; przy starcie wygrywa nowsza kopia.
+async function persistNow(): Promise<void> {
+  if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+  if (!sqlite) return;
+  const bytes = sqlite.export();
+  const meta = JSON.stringify({ savedAt: new Date().toISOString(), bytes: bytes.length });
+  try {
+    await idbPut("kv", "sqlite", bytes);
+    await idbPut("kv", "sqlite_meta", meta);
+  } catch (e) {
+    console.error("embedded persist IDB failed", e);
+  }
+  try {
+    await Preferences.set({ key: DB_PREF_KEY, value: bytesToBase64(bytes) });
+    await Preferences.set({ key: DB_META_KEY, value: meta });
+  } catch (e) {
+    console.error("embedded persist Preferences failed", e);
+  }
+}
+
+async function loadPersistedDb(): Promise<Uint8Array | undefined> {
+  const idbBytes = (await idbGet("kv", "sqlite").catch(() => undefined)) as
+    | Uint8Array | undefined;
+  const idbMetaRaw = (await idbGet("kv", "sqlite_meta").catch(() => undefined)) as
+    | string | undefined;
+  let prefBytes: Uint8Array | undefined;
+  let prefMetaRaw: string | null = null;
+  try {
+    const pref = await Preferences.get({ key: DB_PREF_KEY });
+    if (pref.value) prefBytes = base64ToBytes(pref.value);
+    prefMetaRaw = (await Preferences.get({ key: DB_META_KEY })).value;
+  } catch { /* web/dev bez pluginu */ }
+  const savedAt = (raw: string | null | undefined) => {
+    try { return raw ? Date.parse(JSON.parse(raw).savedAt) || 0 : 0; } catch { return 0; }
+  };
+  if (idbBytes?.length && prefBytes?.length) {
+    return savedAt(prefMetaRaw) > savedAt(idbMetaRaw) ? prefBytes : idbBytes;
+  }
+  return idbBytes?.length ? idbBytes : prefBytes;
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void persistNow();
+  });
+  window.addEventListener("pagehide", () => { void persistNow(); });
+  window.addEventListener("beforeunload", () => { void persistNow(); });
+  // Natywny flush przy pauzie/wyjściu z apki (Android ubija proces).
+  void CapacitorApp.addListener("pause", () => { void persistNow(); }).catch(() => {});
+  void CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+    if (!isActive) void persistNow();
+  }).catch(() => {});
+  // Poproś o trwały storage (anty-eviction IndexedDB).
+  try { void navigator.storage?.persist?.(); } catch { /* ignore */ }
 }
 
 async function init(): Promise<void> {
@@ -87,9 +212,7 @@ async function init(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-      const saved = (await idbGet("kv", "sqlite").catch(() => undefined)) as
-        | Uint8Array
-        | undefined;
+      const saved = await loadPersistedDb();
       sqlite = saved && saved.length > 0 ? new SQL.Database(saved) : new SQL.Database();
       sqlite.exec("PRAGMA foreign_keys=ON;");
       sqlite.exec(
@@ -164,9 +287,16 @@ const inference: Ctx["inference"] = {
   async complete(prompt, opts) {
     const cfg = inferenceConfig();
     if (!cfg) {
-      throw new Error(
-        "GATED: wbudowany model niedostępny w APK offline — podepnij agenta fleet (openai/webhook) w ustawieniach albo skonfiguruj endpoint inference.",
-      );
+      // OFFLINE/LOCAL: bez API agent odpowiada lokalnie i uczciwie.
+      const text =
+        "[OFFLINE/LOCAL] Brak skonfigurowanego API/modelu — odpowiadam lokalnie z apki, bez sieci. " +
+        "Dane, receipti, Pomysły i Aktualności działają z embedded SQLite; pełny model wróci po wpisaniu API (konfiguracja przetrwa restart i aktualizację).";
+      if (!opts?.schema) return text;
+      try {
+        return opts.schema.parse({ thought: "OFFLINE/LOCAL fallback", reply: text });
+      } catch {
+        return opts.schema.parse(text);
+      }
     }
     const schemaHint = opts?.schema
       ? "\n\nOdpowiedz wyłącznie poprawnym JSON-em zgodnym z wymaganym schematem, bez markdown."
@@ -253,7 +383,7 @@ export async function dispatchEmbedded(
   const parsedArgs = action.request.parse(args ?? {});
   const result = await action.handler(makeCtx(state), parsedArgs);
   const parsed = action.response.safeParse(result);
-  persist();
+  await persistNow();
   if (!parsed.success) {
     console.error(`response schema mismatch: ${actionName}`, parsed.error.issues);
     throw new Error(`Odpowiedź akcji ${actionName} niezgodna ze schematem.`);

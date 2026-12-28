@@ -298,10 +298,12 @@ export function FleetScreen({
   fleet,
   onBack,
   onOpenChat,
+  onProfile,
 }: {
   fleet: State["fleet"];
   onBack: () => void;
   onOpenChat: () => void;
+  onProfile?: (agentId: number) => void;
 }) {
   const invalidate = useInvalidate();
   const [error, setError] = useState("");
@@ -422,7 +424,9 @@ export function FleetScreen({
             <div className="px-5 py-4">
               <div className="flex items-center gap-2">
                 <Users size={22} className="shrink-0" />
-                <p className="min-w-0 flex-1 truncate text-[17px] font-extrabold">{a.name}</p>
+                <button type="button" aria-label={`Profil agenta ${a.name}`}
+                  onClick={() => onProfile?.(a.id)}
+                  className="min-w-0 flex-1 truncate text-left text-[17px] font-extrabold">{a.name}</button>
                 {a.active && (
                   <span
                     className="mono shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--on-accent)]"

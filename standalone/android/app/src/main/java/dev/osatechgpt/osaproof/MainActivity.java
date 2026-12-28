@@ -1,5 +1,6 @@
 package dev.osatechgpt.osaproof;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 
@@ -9,11 +10,18 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
 
+import dev.osatechgpt.osaproof.widgets.WidgetEnginePlugin;
+import dev.osatechgpt.osaproof.widgets.WidgetKeystore;
+import dev.osatechgpt.osaproof.widgets.WidgetStore;
+
 public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // OSA-WIDGET-ENGINE-001: most panelu do natywnego silnika widgetów.
+        registerPlugin(WidgetEnginePlugin.class);
         super.onCreate(savedInstanceState);
+        handleWidgetIntent(getIntent());
 
         // targetSdk 35 wymusza edge-to-edge: WebView rysuje się pod
         // status barem i notchem, a env(safe-area-inset-top) w Android
@@ -29,5 +37,33 @@ public class MainActivity extends BridgeActivity {
             return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(content);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleWidgetIntent(intent);
+    }
+
+    // Klik widgetu prowadzi do panelu Widget Engine. ZERO tworzy jedno
+    // żądanie Gate 0 (requested_by=widget) — autoryzuje wyłącznie
+    // człowiek w aplikacji, widget sam nigdy nie zatwierdza.
+    private void handleWidgetIntent(Intent intent) {
+        if (intent == null) return;
+        String view = intent.getStringExtra("osa_widget_view");
+        if (view == null) return;
+        String widgetId = intent.getStringExtra("osa_widget_id");
+        if (intent.getBooleanExtra("osa_gate_request", false)) {
+            WidgetStore store = WidgetStore.get(this);
+            long gateId = store.requestGate("zero", "osa", "Autoryzacja z widgetu ZERO", "widget");
+            store.addEvent("gate.requested", "gate=" + gateId, "widget:zero",
+                WidgetKeystore.sign("gate.requested:" + gateId));
+            intent.removeExtra("osa_gate_request");
+        }
+        getSharedPreferences("osa-widget-engine", MODE_PRIVATE).edit()
+            .putString("pendingView", view)
+            .putString("pendingWidget", widgetId == null ? "" : widgetId)
+            .apply();
     }
 }

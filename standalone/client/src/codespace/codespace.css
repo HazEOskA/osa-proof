@@ -1,0 +1,257 @@
+/* OSA CodeSpace — dark/graffiti. Telefon = klient workera.
+   Dotyk: cele >=48px, pasek zakładek przewijalny poziomo (portrait),
+   w landscape zakładki przechodzą na lewą szynę, treść dostaje szerokość. */
+
+.cs-root {
+  --cs-red: #ff2b2b;
+  --cs-blue: #2b4bff;
+  --cs-spray: #6ea8ff;
+  --cs-panel: color-mix(in srgb, var(--surface) 78%, black);
+  --cs-panel-2: color-mix(in srgb, var(--surface-2) 82%, black);
+  color: var(--text);
+}
+
+.cs-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 90% 120% at 8% -20%, rgba(43, 75, 255, 0.45) 0%, rgba(43, 75, 255, 0) 55%),
+    radial-gradient(ellipse 70% 110% at 96% 115%, rgba(255, 43, 43, 0.28) 0%, rgba(255, 43, 43, 0) 55%),
+    linear-gradient(160deg, #0a0a2e 0%, #05051f 60%, #0d0518 100%);
+  padding: 16px;
+}
+.cs-hero::after {
+  /* spray dots */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  background-image:
+    radial-gradient(circle 1.5px at 12% 30%, rgba(110, 168, 255, 0.9) 98%, transparent),
+    radial-gradient(circle 1px at 22% 70%, rgba(255, 255, 255, 0.7) 98%, transparent),
+    radial-gradient(circle 2px at 84% 22%, rgba(255, 43, 43, 0.8) 98%, transparent),
+    radial-gradient(circle 1px at 70% 82%, rgba(110, 168, 255, 0.8) 98%, transparent),
+    radial-gradient(circle 1.2px at 46% 14%, rgba(255, 255, 255, 0.55) 98%, transparent),
+    radial-gradient(circle 1px at 58% 58%, rgba(255, 43, 43, 0.6) 98%, transparent);
+}
+.cs-tag {
+  display: inline-block;
+  transform: rotate(-2deg) skewX(-6deg);
+  background: var(--cs-red);
+  color: #fff;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 2px 10px;
+  border-radius: 4px 12px 4px 12px;
+  box-shadow: 3px 3px 0 rgba(43, 75, 255, 0.85);
+  text-transform: uppercase;
+}
+.cs-title {
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0 rgba(43, 75, 255, 0.65), -1px -1px 0 rgba(255, 43, 43, 0.45);
+}
+
+.cs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+.cs-dot { width: 8px; height: 8px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
+.cs-dot-pulse { animation: cs-pulse 1.4s ease-in-out infinite; }
+@keyframes cs-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cs-dot-pulse { animation: none; } }
+
+/* Zakładki: portrait = przewijalny pasek u góry treści */
+.cs-layout { display: flex; flex-direction: column; gap: 12px; }
+.cs-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px 8px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+.cs-tabs::-webkit-scrollbar { display: none; }
+.cs-tab {
+  scroll-snap-align: start;
+  flex: 0 0 auto;
+  min-height: 52px;
+  min-width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--cs-panel);
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  touch-action: manipulation;
+}
+.cs-tab[aria-selected="true"] {
+  color: #fff;
+  background: linear-gradient(150deg, var(--cs-blue), #12206e 70%);
+  border-color: var(--cs-spray);
+  box-shadow: 0 0 0 1px rgba(110, 168, 255, 0.35), 4px 4px 0 rgba(255, 43, 43, 0.55);
+  transform: rotate(-0.6deg);
+}
+.cs-tab:active { transform: scale(0.97); }
+.cs-tab-badge {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+
+/* Landscape / szeroki ekran: szyna zakładek po lewej, treść obok */
+@media (orientation: landscape) and (min-width: 640px) {
+  .cs-layout { flex-direction: row; align-items: flex-start; }
+  .cs-tabs {
+    flex-direction: column;
+    overflow-x: visible;
+    overflow-y: auto;
+    max-height: calc(100dvh - 190px);
+    position: sticky;
+    top: 12px;
+    flex: 0 0 118px;
+    padding: 2px 6px 2px 2px;
+  }
+  .cs-tab { min-width: 0; width: 100%; flex-direction: row; justify-content: flex-start; min-height: 48px; }
+  .cs-pane { flex: 1 1 auto; min-width: 0; }
+}
+
+.cs-pane {
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--cs-panel);
+  padding: 16px;
+  min-height: 320px;
+}
+.cs-card {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--cs-panel-2);
+  padding: 12px 14px;
+}
+.cs-blocked {
+  border: 1px dashed color-mix(in srgb, var(--soon) 70%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--soon) 8%, transparent);
+  padding: 14px;
+}
+.cs-btn {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-weight: 900;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  background: var(--cs-panel-2);
+  color: var(--text);
+  touch-action: manipulation;
+}
+.cs-btn:active { transform: scale(0.98); }
+.cs-btn:disabled { opacity: 0.45; }
+.cs-btn-primary {
+  background: linear-gradient(150deg, var(--cs-blue), #12206e 75%);
+  border-color: var(--cs-spray);
+  color: #fff;
+  box-shadow: 3px 3px 0 rgba(255, 43, 43, 0.55);
+}
+.cs-btn-danger { border-color: color-mix(in srgb, var(--cs-red) 70%, transparent); color: #ff8a8a; }
+.cs-input {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  padding: 10px 14px;
+  font-size: 15px;
+}
+.cs-input:focus-visible, .cs-tab:focus-visible, .cs-btn:focus-visible {
+  outline: 2px solid var(--cs-spray);
+  outline-offset: 2px;
+}
+.cs-code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre;
+  -webkit-overflow-scrolling: touch;
+  max-height: 56dvh;
+}
+.cs-editor {
+  width: 100%;
+  min-height: 46dvh;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+  padding: 12px;
+  resize: vertical;
+  tab-size: 2;
+}
+.cs-row-btn {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  color: var(--text);
+  touch-action: manipulation;
+}
+.cs-row-btn:active { background: var(--cs-panel-2); }
+.cs-diff-add { color: #34d399; }
+.cs-diff-del { color: #f87171; }
+.cs-diff-hunk { color: var(--cs-spray); font-weight: 700; }
+.cs-entry {
+  width: 100%;
+  text-align: left;
+  border-radius: 24px;
+  border: 1px solid var(--border);
+  padding: 14px 16px;
+  background:
+    radial-gradient(ellipse 80% 140% at 0% -30%, rgba(43, 75, 255, 0.4) 0%, rgba(43, 75, 255, 0) 55%),
+    radial-gradient(ellipse 60% 130% at 100% 120%, rgba(255, 43, 43, 0.25) 0%, rgba(255, 43, 43, 0) 55%),
+    linear-gradient(160deg, #0a0a2e, #05051f 70%);
+  color: var(--text);
+  min-height: 56px;
+  touch-action: manipulation;
+}
+.cs-entry:active { transform: scale(0.99); }
