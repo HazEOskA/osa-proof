@@ -26,6 +26,7 @@ import {
   Mic,
   MoreHorizontal,
   Pencil,
+  Pin,
   Plus,
   Receipt,
   RotateCcw,
@@ -489,7 +490,8 @@ export function ChatScreen({
   onOpenReceipt,
   bottomNav,
   homeModeSwitch,
-  forceCoffee,
+  initialConversationId,
+  openList,
 }: {
   agentName: string;
   fleet: ApiResponse<typeof api, "getState">["fleet"];
@@ -501,11 +503,14 @@ export function ChatScreen({
   onOpenReceipt: (id: number) => void;
   bottomNav?: ReactNode;
   homeModeSwitch?: ReactNode;
-  forceCoffee?: boolean;
+  // v44 P0/P1: wejście z pulpitu/docka otwiera przypięty wątek,
+  // lista tylko na jawne żądanie (moduł Czaty / menu …).
+  initialConversationId?: number | null;
+  openList?: boolean;
 }) {
   const qc = useQueryClient();
-  const [view, setView] = useState<"list" | "chat">("list");
-  const [convId, setConvId] = useState<number | null>(null);
+  const [view, setView] = useState<"list" | "chat">(openList ? "list" : "chat");
+  const [convId, setConvId] = useState<number | null>(initialConversationId ?? null);
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -577,6 +582,20 @@ export function ChatScreen({
   // Harness detail + limit z ustawień globalnych (jedyne źródło prawdy).
   const globalQ = useQuery({ queryKey: ["globalSettings"], queryFn: () => api.getGlobalSettings({}) });
   const usageQ = useQuery({ queryKey: ["usageLimit"], queryFn: () => api.getUsageLimit({}) });
+  const desktopQ = useQuery({ queryKey: ["mainDesktop"], queryFn: () => api.getMainDesktop({}) });
+  const pinnedId = desktopQ.data?.pinnedConversationId ?? null;
+  const pinMain = useMutation({
+    mutationFn: (id: number | null) => api.pinMainConversation({ conversationId: id, gateApproved: true }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["mainDesktop"] });
+      setNotice({ text: "Czat główny zaktualizowany (pulpit pokazuje przypięty wątek)." });
+    },
+  });
+  const newThread = useMutation({
+    mutationFn: () => api.createConversation({}),
+    onSuccess: (r) => { invalidate(); openChat(r.conversationId); },
+    onError: () => setNotice({ text: "Nie udało się utworzyć wątku." }),
+  });
   const harnessDetail: DetailLevel = globalQ.data?.settings.harness.detailLevel ?? "full";
   const prefs: ChatPrefs = {
     toolCalls: overrides.toolCalls ?? settings.chatShowToolCalls,
@@ -873,9 +892,10 @@ export function ChatScreen({
       (!search.trim() || `${c.title} ${c.preview}`.toLowerCase().includes(search.trim().toLowerCase())),
   );
 
-  const layoutVariant = settings.layoutVariant ?? "muse-dock";
-  const premiumLayout = layoutVariant === "osa-premium" && !forceCoffee;
-  const pulpitLayout = layoutVariant === "android-pulpit";
+  // v44 P1: układ czatu jak przestrzeń jest domyślny niezależnie od
+  // layoutVariant docka; dawny android-pulpit nie jest ekranem czatu.
+  const premiumLayout = true;
+  const pulpitLayout = false;
   const waveform = (color: string) => (
     <svg width="22" height="22" viewBox="0 0 24 24" fill={color} aria-hidden>
       <rect x="2.6" y="9" width="2.6" height="6" rx="1.3" />
@@ -904,11 +924,13 @@ export function ChatScreen({
       ))}
     </div>
   ) : null;
-  const usageBanner = usageQ.data && usageQ.data.limit > 0 ? (
+  const usageBanner = usageQ.data ? (
     <div className="mx-3 mb-2 rounded-[22px] border border-white/10 bg-[#101024]/90 px-4 py-2.5 backdrop-blur" role="status">
       <p className="text-[13px] font-extrabold text-white/90">
-        Limit: {usageQ.data.used}/{usageQ.data.limit} odpowiedzi w miesiącu
-        {usageQ.data.remaining != null ? ` · zostało ${usageQ.data.remaining}` : ""} · {usageQ.data.status}
+        Limit dziś: {usageQ.data.todayMessages} wiad. · ok. {usageQ.data.todayTokensApprox} tok.
+        {usageQ.data.limit > 0
+          ? ` · miesiąc ${usageQ.data.used}/${usageQ.data.limit}${usageQ.data.remaining != null ? `, zostało ${usageQ.data.remaining}` : ""} · ${usageQ.data.status}`
+          : ""}
       </p>
       <p className="text-[11px] font-semibold text-white/50">
         {usageQ.data.detail} · źródło: {usageQ.data.source} · akt. {new Date(usageQ.data.updatedAt).toLocaleTimeString("pl-PL")}
@@ -916,7 +938,7 @@ export function ChatScreen({
       </p>
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
         <div className="h-full rounded-full" style={{
-          width: `${Math.min(100, (usageQ.data.used / usageQ.data.limit) * 100)}%`,
+          width: `${usageQ.data.limit > 0 ? Math.min(100, (usageQ.data.used / usageQ.data.limit) * 100) : 0}%`,
           background: usageQ.data.status === "LIMIT" ? "#FF453A" : usageQ.data.status === "WARNING" ? "#FF9F0A" : "#2ee06f",
         }} />
       </div>
@@ -967,7 +989,7 @@ export function ChatScreen({
               submit();
             }
           }}
-          placeholder="Ask Osman"
+          placeholder="Message OSA…"
           className={`max-h-32 min-h-11 flex-1 resize-none bg-transparent px-1 py-2.5 text-[16px] outline-none ${premiumLayout ? "font-bold text-white placeholder:text-white/40" : pulpitLayout ? "font-normal placeholder:text-[#AEAEB2]" : "font-normal placeholder:text-[#999999]"}`}
           style={{ color: pulpitLayout && dark ? "#FFFFFF" : undefined }}
         />
@@ -1067,7 +1089,7 @@ export function ChatScreen({
                       <Mascot size={52} state="idle" label={`Maskotka agenta ${agentName}`} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-[17px] font-black tracking-wide">{c.agentName ?? fleet.agents[0]?.name ?? agentName}</span>
+                          <span className="truncate text-[17px] font-black tracking-wide">{c.agentName ?? fleet.agents[0]?.name ?? agentName}{pinnedId === c.id ? " · główny" : ""}</span>
                           <span className="flex shrink-0 items-center gap-1.5 text-[15px] font-extrabold text-white/75">
                             <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-[#e33]" />
                             {timeLabel(c.updatedAt)}
@@ -1080,6 +1102,18 @@ export function ChatScreen({
                           {c.title} · {c.messageCount} wiad.
                         </span>
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={pinnedId === c.id
+                        ? `Odepnij czat główny: ${c.title}`
+                        : `Przypnij jako czat główny: ${c.title}`}
+                      aria-pressed={pinnedId === c.id}
+                      onClick={() => pinMain.mutate(pinnedId === c.id ? null : c.id)}
+                      className="mt-2 shrink-0 p-1.5"
+                      style={{ color: pinnedId === c.id ? "#2ee06f" : "rgba(255,255,255,.35)" }}
+                    >
+                      <Pin size={18} fill={pinnedId === c.id ? "currentColor" : "none"} />
                     </button>
                     <button
                       type="button"
@@ -1126,7 +1160,7 @@ export function ChatScreen({
       />
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-        {view === "list" && (premiumLayout ? (
+        {view === "list" && (
           <>
             <header className="flex items-center justify-between px-4 pt-2">
               <CircleBtn label="Wróć do OSA Proof" onClick={onExit}>
@@ -1142,7 +1176,7 @@ export function ChatScreen({
                 <CircleBtn label="Szukaj w wątkach" onClick={() => setSearchOpen(!searchOpen)}>
                   <Search size={22} />
                 </CircleBtn>
-                <CircleBtn label="Nowy czat" onClick={() => openChat(null)}>
+                <CircleBtn label="Nowy czat" onClick={() => newThread.mutate()}>
                   <Plus size={22} />
                 </CircleBtn>
               </div>
@@ -1227,84 +1261,7 @@ export function ChatScreen({
               )}
             </main>
           </>
-        ) : (
-          <>
-            <header className="flex items-center justify-between px-4 pt-2">
-              <CircleBtn label="Wróć do OSA Proof" onClick={onExit}>
-                <ArrowLeft size={22} />
-              </CircleBtn>
-              <div className="flex gap-3">
-                <CircleBtn label="Wątki i fleet" onClick={() => setThreadsOpen(true)}>
-                  <ListFilter size={22} />
-                </CircleBtn>
-                <CircleBtn
-                  label="Szukaj w wątkach"
-                  onClick={() => {
-                    setSearchOpen(true);
-                    setThreadsOpen(true);
-                  }}
-                >
-                  <Search size={22} />
-                </CircleBtn>
-              </div>
-            </header>
-            {homeModeSwitch && <div className="px-4 pt-3">{homeModeSwitch}</div>}
-            <h1
-              className="px-6 pt-[12vh] text-center text-[26px] leading-tight font-medium"
-              style={
-                pulpitLayout
-                  ? { fontFamily: "system-ui, Roboto, sans-serif", color: dark ? "#FFFFFF" : "#1C1C1E" }
-                  : { fontFamily: 'Georgia, "Times New Roman", serif', color: dark ? "#F5F5F0" : "#1F1E1D" }
-              }
-            >
-              Coffee and OSA time?
-            </h1>
-            <div className="min-h-0 flex-1" />
-            {attachPanel}
-            {usageBanner}
-            {composer}
-            {threadsOpen && (
-              <div
-                className="absolute inset-0 z-30 flex flex-col"
-                role="dialog"
-                aria-label="Wątki i fleet"
-                style={{ background: chatBg }}
-              >
-                <header className="flex items-center justify-between px-4 pt-2">
-                  <CircleBtn label="Zamknij wątki" onClick={() => setThreadsOpen(false)}>
-                    <X size={22} />
-                  </CircleBtn>
-                  <p className="text-[17px] font-extrabold">Wątki</p>
-                  <div className="flex gap-3">
-                    <CircleBtn
-                      label={onlyAnswered ? "Pokaż wszystkie wątki" : "Filtr: tylko wątki z odpowiedzią"}
-                      onClick={() => setOnlyAnswered(!onlyAnswered)}
-                    >
-                      <ListFilter size={22} className={onlyAnswered ? "text-[#2ee06f]" : ""} />
-                    </CircleBtn>
-                    <CircleBtn label="Szukaj w wątkach" onClick={() => setSearchOpen(!searchOpen)}>
-                      <Search size={22} />
-                    </CircleBtn>
-                  </div>
-                </header>
-                {searchOpen && (
-                  <div className="px-4 pt-3">
-                    <input
-                      aria-label="Szukaj w wątkach"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Szukaj w wątkach…"
-                      autoFocus
-                      className="w-full rounded-full border border-white/10 bg-[#262626] px-5 py-3 font-bold text-white outline-none placeholder:text-[#999999]"
-                    />
-                  </div>
-                )}
-                {fleetSelector(false)}
-                <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-10">{threadsContent}</main>
-              </div>
-            )}
-          </>
-        ))}
+        )}
 
         {view === "chat" && (
           <>
@@ -1336,15 +1293,10 @@ export function ChatScreen({
                       </span>
                     )}
                   </span>
-                  {settings.chatWorkspaceLocation ? (
-                    <span className="flex items-center gap-1 truncate text-[12px] leading-tight font-extrabold text-white/50">
-                      <Folder size={12} aria-hidden /> OSA Proof
-                    </span>
-                  ) : convId != null && thread.data?.title ? (
-                    <span className="block truncate text-[12px] leading-tight font-extrabold text-white/50">
-                      {thread.data.title}
-                    </span>
-                  ) : null}
+                  <span className="flex items-center gap-1 truncate text-[12px] leading-tight font-extrabold text-white/50">
+                    <Folder size={12} aria-hidden /> OSA Proof
+                    {convId != null && thread.data?.title ? ` · ${thread.data.title}` : ""}
+                  </span>
                   <span className="flex items-start gap-1.5 text-[12px] leading-tight font-extrabold text-white/60">
                     <span
                       aria-hidden
@@ -1384,8 +1336,25 @@ export function ChatScreen({
                 </button>
                 <button
                   type="button"
-                  onClick={() => openChat(null)}
+                  onClick={() => { setMenuOpen(false); setView("list"); }}
                   className="flex w-full items-center gap-3 border-t border-white/8 px-5 py-3.5 text-left font-extrabold"
+                >
+                  <MessageSquareText size={20} /> Lista czatów (główny + poboczne)
+                </button>
+                {convId != null && (
+                  <button
+                    type="button"
+                    onClick={() => { setMenuOpen(false); pinMain.mutate(pinnedId === convId ? null : convId); }}
+                    className="flex w-full items-center gap-3 border-t border-white/8 px-5 py-3.5 text-left font-extrabold"
+                  >
+                    <Pin size={20} /> {pinnedId === convId ? "Odepnij czat główny" : "Przypnij jako czat główny"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={newThread.isPending}
+                  onClick={() => { setMenuOpen(false); newThread.mutate(); }}
+                  className="flex w-full items-center gap-3 border-t border-white/8 px-5 py-3.5 text-left font-extrabold disabled:opacity-40"
                 >
                   <Plus size={20} /> Nowy wątek
                 </button>
@@ -1456,9 +1425,7 @@ export function ChatScreen({
                     />
                     <h1 className="mt-4 text-[24px] font-black tracking-wide">{agentName}</h1>
                     <p className="mt-1.5 max-w-[340px] font-bold text-white/60">
-                      Twój agent w OSA Proof ({connectionShortLabel(settings.agentConnection)} ·{" "}
-                      {agentStatusLabel(settings.agentStatus)}). Widzę łańcuch z pełnymi hashami, repo i portfel
-                      Devnet, CLAIM ≠ PROOF. Dawaj temat.
+                      CLAIM ≠ PROOF. Dawaj temat.
                     </p>
                   </div>
                   <div className="mt-7 space-y-2.5">

@@ -74,9 +74,9 @@ async function call(action: string, args: unknown = {}) {
   assert(parsed.success, `response schema mismatch ${action}`);
   return parsed.data;
 }
-await check("domyślny tryb D Android Pulpit (migracja bez kasowania ustawień)", async () => {
+await check("domyślny layout muse-dock (v44: android-pulpit tylko jawny wybór)", async () => {
   const s = await call("getState");
-  assert(s.settings.layoutVariant === "android-pulpit", `layoutVariant=${s.settings.layoutVariant}`);
+  assert(s.settings.layoutVariant === "muse-dock", `layoutVariant=${s.settings.layoutVariant}`);
   assert(s.settings.themeId === "osa-premium-dark", "motyw zachowany");
 });
 for (const v of ["claude", "osa-premium", "android-pulpit", "muse-dock"]) {

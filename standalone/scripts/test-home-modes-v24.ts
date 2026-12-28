@@ -77,11 +77,11 @@ async function call(action: string, args: unknown = {}) {
 await check("domyślny tryb 1 Agent + dock domyślny + motion normal/fade", async () => {
   const s = await call("getState");
   assert(s.settings.homeMode === "agent", `homeMode=${s.settings.homeMode}`);
-  assert(JSON.stringify(s.settings.dockItems) === JSON.stringify(["chat","feed","ideas","tasks","agent"]), "dock default");
+  assert(JSON.stringify(s.settings.dockItems) === JSON.stringify(["chat","spaces","ideas","feed","tasks","agent"]), "dock default 6 (v44)");
   assert(s.settings.dockLabels === true, "labels on");
   assert(s.settings.motionIntensity === "normal" && s.settings.motionTransition === "fade", "motion default");
   assert(s.settings.motionDock === true && s.settings.motionLists === true, "motion toggles on");
-  assert(s.settings.layoutVariant === "android-pulpit" && s.settings.themeId === "osa-premium-dark", "A/B/C/D i motyw zachowane");
+  assert(s.settings.layoutVariant === "muse-dock" && s.settings.themeId === "osa-premium-dark", "layout domyślny muse-dock (v44: android-pulpit nie domyślny) i motyw zachowane");
 });
 for (const m of ["code-dev", "ai-chat", "agent"]) {
   await check(`tryb ekranu głównego ${m} trwały`, async () => {

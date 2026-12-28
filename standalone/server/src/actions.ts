@@ -3138,9 +3138,9 @@ async function readSettings(ctx: Ctx): Promise<z.infer<typeof settingsOut>> {
     accent: v.accent && /^#[0-9a-fA-F]{6}$/.test(v.accent) ? v.accent : "#e11d2e",
     darkBackground: v.dark_background === "midnight" || v.dark_background === "gray" ? v.dark_background : "black",
     themeId: (["osa-premium-dark", "osa-premium-light", "absolutely", "ayu-dark", "catppuccin-mocha", "dracula", "everforest-dark", "github-dark", "gruvbox-dark", "linear-dark", "lobster"] as const).includes(v.theme_id as never) ? (v.theme_id as ("osa-premium-dark" | "osa-premium-light" | "absolutely" | "ayu-dark" | "catppuccin-mocha" | "dracula" | "everforest-dark" | "github-dark" | "gruvbox-dark" | "linear-dark" | "lobster")) : "osa-premium-dark",
-    layoutVariant: v.layout_variant === "claude" || v.layout_variant === "muse-dock" || v.layout_variant === "osa-premium" ? v.layout_variant : "android-pulpit",
+    layoutVariant: v.layout_variant === "claude" || v.layout_variant === "muse-dock" || v.layout_variant === "osa-premium" || v.layout_variant === "android-pulpit" ? v.layout_variant : "muse-dock",
     homeMode: v.home_mode === "code-dev" || v.home_mode === "ai-chat" ? v.home_mode : "agent",
-    dockItems: (() => { try { const p = JSON.parse(v.dock_items ?? "[]"); const ok = ["chat","spaces","ideas","feed","tasks","agent","code","guardian","tavern","networkgate","skills","widgets","map","settings"]; const u = Array.isArray(p) ? [...new Set(p.filter((x) => ok.includes(x)))] : []; return u.length >= 3 && u.length <= 6 ? u : ["chat","feed","ideas","tasks","agent"]; } catch { return ["chat","feed","ideas","tasks","agent"]; } })(),
+    dockItems: (() => { try { const p = JSON.parse(v.dock_items ?? "[]"); const ok = ["chat","spaces","ideas","feed","tasks","agent","code","guardian","tavern","networkgate","skills","widgets","map","settings"]; const u = Array.isArray(p) ? [...new Set(p.filter((x) => ok.includes(x)))] : []; return u.length >= 3 && u.length <= 6 ? u : ["chat","spaces","ideas","feed","tasks","agent"]; } catch { return ["chat","spaces","ideas","feed","tasks","agent"]; } })(),
     dockLabels: v.dock_labels !== "off",
     motionIntensity: v.motion_intensity === "off" || v.motion_intensity === "subtle" || v.motion_intensity === "full" ? v.motion_intensity : "normal",
     motionTransition: v.motion_transition === "slide" || v.motion_transition === "scale" || v.motion_transition === "none" ? v.motion_transition : "fade",
@@ -3655,6 +3655,13 @@ async function buildStateExport(ctx: Ctx) {
   const notify = await readNotifyConfig(ctx);
   const wallet = await anchorWallet(ctx);
   const guide = await selfHostGuide(ctx);
+  const gsV1 = await readGlobalSettingsV1(ctx);
+  const dbExp = ctx.db<typeof schema>();
+  const convRows = await dbExp.select().from(schema.conversations)
+    .orderBy(asc(schema.conversations.id));
+  const msgRows = await dbExp.select().from(schema.messages)
+    .orderBy(asc(schema.messages.id));
+  const pinnedConv = convRows.find((c) => c.id === gsV1.agent.pinnedConversationId);
   return {
     format: "osa-proof-export",
     version: 1,
@@ -3756,6 +3763,21 @@ async function buildStateExport(ctx: Ctx) {
       events: notify.events,
       webhookUrlSet: Boolean(notify.webhookUrl),
     },
+    // v44: pulpit + czaty — import na świeżej bazie odtwarza to, co
+    // użytkownik widzi na wejściu (SOUL/MEMORY/View/pin/rozmowy).
+    desktop: {
+      soul: gsV1.agent.soul, memory: gsV1.agent.memory,
+      viewMode: gsV1.appearance.viewMode,
+      pinnedConversationTitle: pinnedConv?.title ?? null,
+    },
+    conversations: convRows.map((c) => ({
+      title: c.title, agentName: c.agentName,
+      createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString(),
+      messages: msgRows.filter((m) => m.conversationId === c.id).map((m) => ({
+        role: m.role, content: m.content, thought: m.thought,
+        agentName: m.agentName, createdAt: m.createdAt.toISOString(),
+      })),
+    })),
     framework: await readFrameworkExport(ctx),
     networkGate: await readNetworkGateExport(ctx),
     skillEngine: await readSkillEngineExport(ctx),
@@ -8125,12 +8147,74 @@ export const Actions = {
         );
         await setSetting(ctx, "notify_events", JSON.stringify(events));
       }
+      // v44: pulpit (SOUL/MEMORY/View) + rozmowy z eksportu. Starszy
+      // eksport bez tych pól importuje się jak dotąd (uczciwy brak).
+      let convImported = 0, convSkipped = 0;
+      const desktopIn = (parsed.desktop ?? {}) as Record<string, unknown>;
+      const convsIn = Array.isArray(parsed.conversations) ? parsed.conversations : [];
+      {
+        const existingConvs = await db.select().from(schema.conversations);
+        const existingMsgs = await db.select().from(schema.messages)
+          .orderBy(asc(schema.messages.id));
+        const seen = new Set(existingConvs.map((c) => {
+          const mine = existingMsgs.filter((m) => m.conversationId === c.id);
+          return `${c.title}\u0000${mine.length}\u0000${mine[mine.length - 1]?.content ?? ""}`;
+        }));
+        let pinnedId: number | null = null;
+        for (const raw of convsIn.slice(0, 500)) {
+          const c = (raw ?? {}) as Record<string, unknown>;
+          const title = typeof c.title === "string" && c.title.trim()
+            ? c.title.trim().slice(0, 200) : "Wątek z importu";
+          const msgsIn = (Array.isArray(c.messages) ? c.messages : [])
+            .slice(0, 2000)
+            .map((m: any) => ({
+              role: m?.role === "assistant" ? "assistant" : "user",
+              content: typeof m?.content === "string" ? m.content.slice(0, 20000) : "",
+              thought: typeof m?.thought === "string" ? m.thought.slice(0, 20000) : null,
+              agentName: typeof m?.agentName === "string" ? m.agentName.slice(0, 60) : null,
+              createdAt: typeof m?.createdAt === "string" && !Number.isNaN(Date.parse(m.createdAt))
+                ? new Date(m.createdAt) : new Date(),
+            }))
+            .filter((m: any) => m.content.length > 0);
+          const key = `${title}\u0000${msgsIn.length}\u0000${msgsIn[msgsIn.length - 1]?.content ?? ""}`;
+          if (seen.has(key)) { convSkipped++; continue; }
+          seen.add(key);
+          const [row] = await db.insert(schema.conversations).values({
+            title,
+            agentName: typeof c.agentName === "string" ? c.agentName.slice(0, 60) : null,
+            createdAt: typeof c.createdAt === "string" && !Number.isNaN(Date.parse(c.createdAt))
+              ? new Date(c.createdAt) : new Date(),
+            updatedAt: typeof c.updatedAt === "string" && !Number.isNaN(Date.parse(c.updatedAt))
+              ? new Date(c.updatedAt) : new Date(),
+          }).returning();
+          if (!row) { convSkipped++; continue; }
+          for (const m of msgsIn)
+            await db.insert(schema.messages).values({ conversationId: row.id, ...m });
+          convImported++;
+          if (desktopIn.pinnedConversationTitle === title) pinnedId = row.id;
+        }
+        if (pinnedId == null && typeof desktopIn.pinnedConversationTitle === "string") {
+          const all = await db.select().from(schema.conversations);
+          pinnedId = all.find((c) => c.title === desktopIn.pinnedConversationTitle)?.id ?? null;
+        }
+        if (typeof desktopIn.soul === "string" || typeof desktopIn.memory === "string"
+            || desktopIn.viewMode === "tutorial" || desktopIn.viewMode === "dev"
+            || pinnedId != null) {
+          const gs = await readGlobalSettingsV1(ctx);
+          if (typeof desktopIn.soul === "string") gs.agent.soul = desktopIn.soul.slice(0, 20000);
+          if (typeof desktopIn.memory === "string") gs.agent.memory = desktopIn.memory.slice(0, 20000);
+          if (desktopIn.viewMode === "tutorial" || desktopIn.viewMode === "dev")
+            gs.appearance.viewMode = desktopIn.viewMode;
+          if (pinnedId != null) gs.agent.pinnedConversationId = pinnedId;
+          await writeGlobalSettingsV1(ctx, gs);
+        }
+      }
       const fwImported = await importFrameworkRows(ctx, frameworkIn);
       const ngImported = await importNetworkGateRows(ctx, networkGateIn);
       const skImported = await importSkillEngineRows(ctx, skillEngineIn);
       const ideasImported = await importIdeasFeedRows(ctx, ideasFeedIn);
       const wsImported = await importWorkspaceRows(ctx, workspaceIn);
-      const detail = `${audit.detail} ${replacedLocalReceipts > 0 ? `Zastąpiono lokalny łańcuch (${replacedLocalReceipts} receiptów) eksportem za gate'em człowieka. ` : ""}Zaimportowano receiptów: ${toInsert.length}, pominięto już obecnych: ${receipts.length - toInsert.length}; fleet scalony: ${fleetTouched} agentów (bez kluczy API), pluginów: ${pluginsTouched}, framework fw_*: +${fwImported.inserted} wierszy (pominięto istniejących: ${fwImported.skipped}), Network Gate ng_*: +${ngImported.inserted} wierszy (pominięto istniejących: ${ngImported.skipped}), Skill Engine skills/skill_*: +${skImported.inserted} wierszy (pominięto istniejących: ${skImported.skipped}), Pomysły ideas: +${ideasImported.inserted} (pominięto istniejących: ${ideasImported.skipped}), Workspace Loops: +${wsImported.inserted} (pominięto: ${wsImported.skipped}), MCP bez tokenu, kanał powiadomień bez URL-a — sekrety wpisz na tej instancji i zrób testy połączeń. Merkle root ${audit.merkleRoot}.`;
+      const detail = `${audit.detail} ${replacedLocalReceipts > 0 ? `Zastąpiono lokalny łańcuch (${replacedLocalReceipts} receiptów) eksportem za gate'em człowieka. ` : ""}Zaimportowano receiptów: ${toInsert.length}, pominięto już obecnych: ${receipts.length - toInsert.length}; fleet scalony: ${fleetTouched} agentów (bez kluczy API), pluginów: ${pluginsTouched}, framework fw_*: +${fwImported.inserted} wierszy (pominięto istniejących: ${fwImported.skipped}), Network Gate ng_*: +${ngImported.inserted} wierszy (pominięto istniejących: ${ngImported.skipped}), Skill Engine skills/skill_*: +${skImported.inserted} wierszy (pominięto istniejących: ${skImported.skipped}), Pomysły ideas: +${ideasImported.inserted} (pominięto istniejących: ${ideasImported.skipped}), Workspace Loops: +${wsImported.inserted} (pominięto: ${wsImported.skipped}), rozmowy: +${convImported} (pominięto duplikatów: ${convSkipped}), SOUL/MEMORY/View z eksportu (gdy obecne), MCP bez tokenu, kanał powiadomień bez URL-a — sekrety wpisz na tej instancji i zrób testy połączeń. Merkle root ${audit.merkleRoot}.`;
       await recordSelfHostStatus(ctx, "working", detail);
       ctx.invalidateQueries();
       return {
@@ -8686,6 +8770,24 @@ export const Actions = {
     },
   }),
 
+  createConversation: defineAction({
+    description:
+      "Tworzy nowy pusty wątek czatu z aktywnym agentem (pulpit „+ Nowy” / czat „Nowy wątek”, v44). Wiadomości dokłada sendMessage; pusty wątek pokazuje maskotkę i „CLAIM ≠ PROOF. Dawaj temat.”.",
+    request: z.object({ title: z.string().trim().min(1).max(120).optional() }),
+    response: z.object({ conversationId: z.number(), title: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const agent = await agentById(ctx, null);
+      const [row] = await db.insert(schema.conversations).values({
+        title: args.title ?? "Nowy wątek",
+        agentId: agent.id, agentName: agent.name,
+      }).returning();
+      if (!row) throw new Error("Nie udało się utworzyć wątku.");
+      ctx.invalidateQueries();
+      return { conversationId: row.id, title: row.title };
+    },
+  }),
+
   listConversations: defineAction({
     description:
       "Listuje wątki czatu z agentem użytkownika w OSA Proof, najnowsze na górze, z podglądem ostatniej wiadomości.",
@@ -8891,6 +8993,7 @@ export const Actions = {
     request: z.object({}),
     response: z.object({
       used: z.number(), limit: z.number(), remaining: z.number().nullable(),
+      todayMessages: z.number(), todayTokensApprox: z.number(),
       status: z.string(), detail: z.string(), source: z.string(), updatedAt: z.string(),
     }),
     async handler(ctx) {
@@ -8899,8 +9002,17 @@ export const Actions = {
       const limit = global.usage.limitMessages;
       const remaining = limit > 0 ? Math.max(0, limit - used) : null;
       const status = limit <= 0 ? "UNLIMITED" : used >= limit ? "LIMIT" : used >= limit * 0.8 ? "WARNING" : "OK";
+      const allMsgs = await ctx.db<typeof schema>().select().from(schema.messages);
+      const now = new Date();
+      const today = allMsgs.filter((m) =>
+        m.createdAt.getFullYear() === now.getFullYear()
+        && m.createdAt.getMonth() === now.getMonth()
+        && m.createdAt.getDate() === now.getDate());
+      const todayChars = today.reduce((sum, m) => sum + m.content.length + (m.thought?.length ?? 0), 0);
       return {
         used, limit, remaining, status,
+        todayMessages: today.length,
+        todayTokensApprox: todayChars === 0 ? 0 : Math.ceil(todayChars / 4),
         detail: status === "LIMIT"
           ? "Limit osiągnięty — upgrade GATED (zero płatności bez osobnej zgody)"
           : status === "UNLIMITED" ? "Limit wyłączony w ustawieniach globalnych"

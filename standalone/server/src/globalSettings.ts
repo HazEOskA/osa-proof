@@ -90,7 +90,7 @@ export function defaultGlobalSettings(): GlobalSettingsV1 {
     version: 1,
     appearance: {
       themeId: "osa-premium-dark", layoutVariant: "muse-dock", homeMode: "agent",
-      dockItems: ["chat", "feed", "ideas", "tasks", "agent"], dockLabels: true,
+      dockItems: ["chat", "spaces", "ideas", "feed", "tasks", "agent"], dockLabels: true,
       motionIntensity: "normal", motionTransition: "fade",
       motionDock: true, motionLists: true, reduceMotion: false, viewMode: "dev",
     },

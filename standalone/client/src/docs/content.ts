@@ -35,9 +35,9 @@ export const DOCS_META = {
   source: "https://github.com/HazEOskA/osa-proof",
   repo: "HazEOskA/osa-proof",
   repoUrl: "https://github.com/HazEOskA/osa-proof",
-  version: "APK v43 / 1.41",
+  version: "APK v44 / 1.42",
   warning:
-    "To dokumentacja aplikacji mobilnej OSA Proof (APK v43 / 1.41), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
+    "To dokumentacja aplikacji mobilnej OSA Proof (APK v44 / 1.42), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
 } as const;
 
 export interface DocsSearchHit {
@@ -82,7 +82,7 @@ OSA Proof to **warstwa dowodowa dla agentów AI** w telefonie. Agent może gada�
 ## Najważniejsze w skrócie
 
 - **Backend w środku APK** — SQLite/WASM + IndexedDB działają lokalnie w apce, „na klik”. Nie stawiasz osobnego serwera na własnych plecach.
-- **285 akcji** embedded (176/176 nazw przestrzeni) w stanie v43 / 1.41 (pakiet \`dev.osatechgpt.osaproof\`).
+- **286 akcji** embedded (176/176 nazw przestrzeni) w stanie v44 / 1.42 (pakiet \`dev.osatechgpt.osaproof\`).
 - **Trzy tryby główne**: 1 Agent, 2 Code Dev, 3 AI Czat — plus układy ekranu A/B/C/D i 11 motywów premium.
 - **Podpinki na klik**: GitHub, Google, MCP, Docker Sandbox i inne — agent pyta kartą Gate 0, zanim cokolwiek podepnie.
 - **Hub testowy z czerwonym światłem**: audyt 68 funkcji mówi wprost, co działa (45 WORKING), a co nie (9 GATED, 3 BLOCKED, 11 UNKNOWN).
@@ -138,7 +138,7 @@ Ekran główny przełączasz szybkim przełącznikiem 1/2/3 u góry albo w Ustaw
 |---|---|---|
 | 1 Agent | Karta OSA i lista modułów | Codzienna praca z agentem i modułami |
 | 2 Code Dev | CodeSpace | Kod, sandbox, worker |
-| 3 AI Czat | Czat „Coffee and OSA time?” | Rozmowa z agentem |
+| 3 AI Czat | Czat główny jak przestrzeń („Message OSA…”) | Rozmowa z agentem |
 
 ## Układy ekranu A/B/C/D
 
@@ -217,7 +217,7 @@ Status: WORKING wg testów modułów. Bramka działa lokalnie w apce, także off
     status: "WORKING",
     body: `## Co to jest
 
-Czat z agentem OSA z **Human Gate**: agent odpowiada, proponuje akcje i wykonuje je dopiero po Twojej zgodzie. Composer „Ask Osman”, fleet agentów, draft z docka. Answer Harness pokazuje prawdziwy przebieg pracy (trace) i bogate bloki odpowiedzi zamiast samego tekstu.
+Czat z agentem OSA z **Human Gate**: agent odpowiada, proponuje akcje i wykonuje je dopiero po Twojej zgodzie. Composer „Message OSA…”, fleet agentów, limit dziś, główny + poboczne wątki z pinezką. Answer Harness pokazuje prawdziwy przebieg pracy (trace) i bogate bloki odpowiedzi zamiast samego tekstu.
 
 ## Tryb offline
 
@@ -547,13 +547,13 @@ NeurOSA to **wspólna pamięć agentów** ekosystemu OSA, dostępna przez MCP: r
   {
     id: "reference-akcje",
     group: "Status",
-    title: "Reference: 285 akcji i statusy",
+    title: "Reference: 286 akcji i statusy",
     status: "REFERENCE",
-    body: `## Liczby stanu v43 / 1.41
+    body: `## Liczby stanu v44 / 1.42
 
 | Pozycja | Wartość |
 |---|---|
-| Wersja APK | v43 / 1.41 (versionCode 43) |
+| Wersja APK | v44 / 1.42 (versionCode 44) |
 | Pakiet | \`dev.osatechgpt.osaproof\` |
 | Akcje embedded | 285 (176/176 nazw przestrzeni) |
 | Skill Engine | S01–S25 komplet |

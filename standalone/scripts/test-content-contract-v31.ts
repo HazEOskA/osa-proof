@@ -72,7 +72,7 @@ await check("domyślny kontrakt: ON, limit 3, prompt feedu 1:1, dock jak Muse", 
   assert(cc.feedPrompt.startsWith("Feed dla Bartosza Osy, po polsku"), "prompt start");
   assert(cc.feedPrompt.includes("CLAIM ≠ PROOF"), "prompt CLAIM");
   assert(cc.feedPrompt.endsWith("Monetyzacja promocje reflinki darmowe narzedzia itd"), "prompt koniec");
-  assert(JSON.stringify(gs.settings.appearance.dockItems) === JSON.stringify(["chat","feed","ideas","tasks","agent"]), "dock czat/aktualności/pomysły/zadania/agent");
+  assert(JSON.stringify(gs.settings.appearance.dockItems) === JSON.stringify(["chat","spaces","ideas","feed","tasks","agent"]), "dock 6: czat/przestrzenie/pomysły/aktualności/zadania/agent (v44)");
 });
 
 await check("brak zdarzeń = cisza, zero fikcyjnego contentu", async () => {

@@ -46,15 +46,15 @@ export const PREMIUM_THEMES: { id: Settings["themeId"]; name: string; light?: bo
 
 export const LAYOUT_VARIANTS: { id: Settings["layoutVariant"]; name: string; sub: string }[] = [
   { id: "claude", name: "A · Claude", sub: "Ekran czatu jak Claude: 4 ikony, aktywna piguła 72×44, Code z niebieską kropką" },
-  { id: "muse-dock", name: "B · Muse dock", sub: "Ekran czatu z pigułą composera + 5 ikon: Czat / Przestrzenie / Pomysły / Zadania / Agent" },
+  { id: "muse-dock", name: "B · Muse dock · domyślny", sub: "Dock 6 ikon: Czat / Przestrzenie / Pomysły / Aktualności / Zadania / Agent, badge z prawdziwych liczników" },
   { id: "osa-premium", name: "C · OSA Premium", sub: "Układ v20: dock z etykietami i lista wątków na starcie czatu" },
-  { id: "android-pulpit", name: "D · Android Pulpit · domyślny", sub: "Ekran główny jak launcher Androida: tapeta z maskotką, widget statusu, siatka ikon modułów, foldery, piguła Ask Osman i dock 5 ikon" },
+  { id: "android-pulpit", name: "D · Android Pulpit", sub: "Launcher w stylu Androida jako moduł Pulpit D (nie domyślny ekran): widget statusu, siatka ikon, foldery" },
 ];
 
 export const HOME_MODES: { id: Settings["homeMode"]; name: string; sub: string }[] = [
-  { id: "agent", name: "1 · Agent · domyślny", sub: "Karta OSA z maskotką, Profil agenta / Zmień maskotkę, lista Czat / Fleet / Zakon / Karczma / CLI Agent / Network Gate / Skills ze statusami" },
+  { id: "agent", name: "1 · Agent · domyślny", sub: "Pulpit główny: maskotka 168px, czat główny z dymkami, SOUL/MEMORY, siatka 32 modułów" },
   { id: "code-dev", name: "2 · Code Dev", sub: "CodeSpace / Mini IDE jako ekran główny: worker, pliki, terminal, git diff, zadania i PR" },
-  { id: "ai-chat", name: "3 · AI Czat", sub: "Ekran czatu „Coffee and OSA time?” z composerem Ask Osman" },
+  { id: "ai-chat", name: "3 · AI Czat", sub: "Czat główny jak w przestrzeni: przypięty wątek, composer Message OSA…" },
 ];
 
 export const DOCK_MODULES: { id: Settings["dockItems"][number]; name: string }[] = [
@@ -67,7 +67,7 @@ export const DOCK_MODULES: { id: Settings["dockItems"][number]; name: string }[]
   { id: "map", name: "Mapa" },
   { id: "settings", name: "Ustawienia" },
 ];
-export const DOCK_DEFAULT: Settings["dockItems"] = ["chat", "feed", "ideas", "tasks", "agent"];
+export const DOCK_DEFAULT: Settings["dockItems"] = ["chat", "spaces", "ideas", "feed", "tasks", "agent"];
 
 export function fontStack(id: Settings["font"]): string {
   return FONTS.find((f) => f.id === id)?.stack ?? FONTS[0]!.stack;

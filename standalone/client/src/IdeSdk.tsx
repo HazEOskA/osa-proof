@@ -148,8 +148,8 @@ export function IdeSdkScreen({ onBack }: { onBack: () => void }) {
   });
 
   const tabs = useMemo(() => ([
-    { id: "sdk" as const, label: "SDK", icon: <Code size={16} /> },
-    { id: "ide" as const, label: "IDE", icon: <FileText size={16} /> },
+    { id: "sdk" as const, label: "SDK S1", icon: <Code size={16} /> },
+    { id: "ide" as const, label: "IDE I1", icon: <FileText size={16} /> },
     { id: "cli" as const, label: "CLI", icon: <Terminal size={16} /> },
   ]), []);
 
@@ -164,8 +164,18 @@ export function IdeSdkScreen({ onBack }: { onBack: () => void }) {
         <div>
           <h1 className="text-2xl font-extrabold">OSA IDE + SDK</h1>
           <p className="text-[13px] font-semibold text-[var(--dim)]">
-            SDK core v0.1.0 · IDE plików Context · CLI osa — dowód w łańcuchu, CLAIM ≠ PROOF
+            Jedna powierzchnia API, trzy twarze: SDK S1, IDE I1 i CLI osa —
+            dowód w łańcuchu, CLAIM ≠ PROOF
           </p>
+          {state.data && (
+            <p className="pt-1 text-[12px] font-bold text-[var(--dim)]">
+              Łańcuch: {state.data.chain.count} receiptów · head{" "}
+              {state.data.chain.headHash.slice(0, 12)}… · klucz {state.data.keyFingerprint}
+              {state.data.lastE2e
+                ? ` · ostatni E2E ${state.data.lastE2e.verdict} (werdykt receipt #${state.data.lastE2e.verdictReceiptId})`
+                : " · brak werdyktu E2E w tej bazie"}
+            </p>
+          )}
         </div>
       </div>
       {msg && <Card><p className="text-sm font-bold">{msg}</p></Card>}
@@ -180,7 +190,7 @@ export function IdeSdkScreen({ onBack }: { onBack: () => void }) {
       {tab === "sdk" && (
         <>
           <Card>
-            <h2 className="text-lg font-extrabold">Fale SDK / IDE / CLI</h2>
+            <h2 className="text-lg font-extrabold">Fale SDK S1 / IDE I1 / CLI</h2>
             <p className="pt-1 text-[13px] font-semibold text-[var(--dim)]">
               WORKING tylko po dowodzie w łańcuchu tej bazy
               {state.data ? ` · receiptów: ${state.data.chain.count} · klucz ${state.data.keyFingerprint}` : ""}
@@ -198,6 +208,11 @@ export function IdeSdkScreen({ onBack }: { onBack: () => void }) {
                   <p className="pt-1 text-[13px] font-semibold text-[var(--dim)]">{w.reason}</p>
                   <p className="text-[11px] font-semibold text-[var(--dim)]">
                     Źródło: {w.source} · {new Date(w.checkedAt).toLocaleString("pl-PL")}
+                    {" · receipt: "}
+                    {(() => {
+                      const m = w.reason.match(/receipt #(\d+)/);
+                      return m ? `#${m[1]}` : "brak w tej bazie";
+                    })()}
                   </p>
                 </div>
               ))}

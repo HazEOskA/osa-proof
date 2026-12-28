@@ -292,7 +292,7 @@ async function buildState(ctx: Ctx, deps: IdeSdkDeps) {
     {
       id: "S2", label: "S2 · klient HTTP + Gate (propose→bramka człowieka→commit, anchor, E2E przeciw standalone + 401 bez tokenu)",
       status: "GATED",
-      reason: "Klient HTTP SDK nie istnieje w v43: propose→bramka człowieka→commit, anchor z kodu klienta i E2E przeciw standalone (w tym 401 bez tokenu) wymagają osobnego dowodu; SDK core v0.1.0 jest offline verify.",
+      reason: "Klient HTTP SDK nie istnieje w v44: propose→bramka człowieka→commit, anchor z kodu klienta i E2E przeciw standalone (w tym 401 bez tokenu) wymagają osobnego dowodu; SDK core v0.1.0 jest offline verify.",
       source: "zakres v43 (autoryzacja 28.12.2026)", checkedAt: now,
     },
     {
@@ -312,13 +312,13 @@ async function buildState(ctx: Ctx, deps: IdeSdkDeps) {
     {
       id: "I2", label: "I2 · terminal + git za bramką (komendy bramkami Docker Sandbox, merge tylko człowiek)",
       status: "GATED",
-      reason: "Terminal/git z IDE nie istnieje w v43; komendy idą istniejącymi bramkami Docker Sandbox za Gate 0, a merge robi tylko człowiek.",
+      reason: "Terminal/git z IDE nie istnieje w v44; komendy idą istniejącymi bramkami Docker Sandbox za Gate 0, a merge robi tylko człowiek.",
       source: "zakres v43 (autoryzacja 28.12.2026)", checkedAt: now,
     },
     {
       id: "I3", label: "I3 · panel agenta (czat/Code/Network Gate/koszty/kill switch, dowód prompt→receipt)",
       status: "GATED",
-      reason: "Panel agenta IDE nie istnieje w v43; wymaga dowodu prompt→receipt na czat/Code/Network Gate z kosztami i kill switchem.",
+      reason: "Panel agenta IDE nie istnieje w v44; wymaga dowodu prompt→receipt na czat/Code/Network Gate z kosztami i kill switchem.",
       source: "zakres v43 (autoryzacja 28.12.2026)", checkedAt: now,
     },
     {

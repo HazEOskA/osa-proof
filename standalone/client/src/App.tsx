@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { App as CapacitorApp } from "@capacitor/app";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, setFailureNoticeText } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -83,7 +84,6 @@ import { ContractRegistryScreen } from "./ContractRegistry";
 import { MissionReplayScreen } from "./MissionReplay";
 import { N8, N8_SHORT } from "./n8";
 import { Guardian } from "./guardian/Guardian";
-import { GuardianOnboarding } from "./guardian/Onboarding";
 import { GUARDIAN_TILES } from "./guardian/prefs";
 import muralGuardian from "./assets/order/mural-guardian.webp";
 import { OrderSection } from "./order/OrderSection";
@@ -104,6 +104,8 @@ import { SandboxScreen } from "./SandboxView";
 import { TestHubScreen } from "./testhub/TestHub";
 import { ContentAddonsScreen } from "./ContentAddons";
 import { IdeSdkScreen } from "./IdeSdk";
+import { AgentHubScreen } from "./AgentHub";
+import { ImportStatePanel } from "./ImportState";
 import { hubCounts } from "./testhub/registry";
 import { nativeState } from "./widgets/bridge";
 import { applyActiveFwTheme } from "./framework/themes";
@@ -354,7 +356,7 @@ const GATE_ROWS: { name: string; status: Status; proof: string }[] = [
   { name: "Network Gate (koordynacja agentów)", status: "WORKING", proof: "Pulpit D ikona Network Gate / hub Agent → Network Gate: agenci ze sygnalizacją GO/WAIT/STOP, budżety tokenów/kosztów per agent i globalny (0 = bez limitu), kill switch (globalny STOP blokuje commity), propose bez bramki nie commituje, zatwierdzenie bramki człowieka commituje i pieczętuje receipt Ed25519 w łańcuchu OSA Proof, odrzucenie bez receiptu, audit log propose/approve/reject/commit/kill/budget-block. Koncepcja inspirowana Network-AI (MIT, Jovan Marinovic), implementacja własna OSA bez kodu upstream; test scripts/test-network-gate.ts" },
   { name: "Pomysły", status: "WORKING", proof: "dock Pomysły / hub Agent → Pomysły: własne pomysły (tytuł/opis) trwałe w embedded SQLite (tabela ideas, migracja 0014), statusy nowy/w toku/odrzucony/zrobiony, zmiana statusu/edycja/usunięcie za Gate 0 confirm, import z lokalnej kolejki propozycji (ng_proposals pending + fw_queue queued, dedup sourceRef) tylko z prawdziwych danych — brak propozycji = GATED z powodem, findings Researcherów nie są wymyślane; eksport/import z konfiguracją (sekcja ideasFeed)" },
   { name: "Aktualności (Feed)", status: "WORKING", proof: "dock Aktualności (konfigurowalny) / profil agenta / Pomysły: wpisy wyłącznie z prawdziwych zdarzeń embedded (receipti, anchory, rejestr kontraktu, PR-y/runy z cache GitHub, dostawy pluginów, weryfikacje, powiadomienia, pomysły, system), źródło+czas per wpis, filtry kategorii z licznikami, klik = szczegóły i przejście do receiptu/pomysłu/linku, status źródeł z powodem UNKNOWN, pusta baza = uczciwy pusty stan, badge tylko prawdziwe nieprzeczytane od feed_last_seen_at" },
-  { name: "OSA IDE + SDK (v43)", status: "WORKING", proof: "pulpit/hub Agent/Ustawienia Dev → OSA IDE + SDK: 8 akcji idesdkstate/runsdke2e/sdkseal/sdkverifyreceipt/sdkverifyexport/sdkexportreceipt/sdkpackage/osacli na proof-core, E2E seal/verify/eksport-bez-bazy/tamper FAIL/wektor z werdyktem receiptem, pakiet osa-proof-sdk core v0.1.0 zero zależności, IDE Context z diffem za Gate 0, CLI osa; eksport osa-proof-receipt.v0, fale 1:1: S1 SDK core/I1 edytor Context/CLI WORKING tylko po dowodzie w łańcuchu tej bazy, S2 klient HTTP+Gate/S3 publikacja npm/I2 terminal+git/I3 panel agenta GATED; 285 akcji, 176/176 nazw przestrzeni; test scripts/test-ide-sdk-v43.ts + test-parity-v43.ts" },
+  { name: "OSA IDE + SDK (v44)", status: "WORKING", proof: "pulpit (siatka IDE+SDK 1 klik)/hub Agent/Ustawienia Dev → OSA IDE + SDK: 8 akcji idesdkstate/runsdke2e/sdkseal/sdkverifyreceipt/sdkverifyexport/sdkexportreceipt/sdkpackage/osacli na proof-core, E2E seal/verify/eksport-bez-bazy/tamper FAIL/wektor z werdyktem receiptem, pakiet osa-proof-sdk core v0.1.0 zero zależności, IDE Context z diffem za Gate 0, CLI osa; eksport osa-proof-receipt.v0, fale 1:1: S1 SDK core/I1 edytor Context/CLI WORKING tylko po dowodzie w łańcuchu tej bazy, S2 klient HTTP+Gate/S3 publikacja npm/I2 terminal+git/I3 panel agenta GATED; 286 akcji, 176/176 nazw przestrzeni; test scripts/test-ide-sdk-v43.ts + test-parity-v43.ts + test-1do1-v44.ts" },
   { name: "Secret-scan CI na każdym PR", status: "NOT WORKING", proof: "opcjonalny gitleaks workflow do dodania ręcznie przez Osę w repo; claim w SECURITY.md już prawdziwy: automated secret scanning nie jest włączony dla każdego PR, przeglądaj diff przed merge" },
 ];
 
@@ -371,8 +373,33 @@ const LAYERS: { name: string; role: string; status: Status }[] = [
 
 export function App() {
   const queryClient = useQueryClient();
-  const [view, setView] = useState<View>(() =>
+  const [view, setViewRaw] = useState<View>(() =>
     typeof window !== "undefined" && window.location.hash.startsWith("#docs/") ? "docs" : "home",
+  );
+  // Back stack v44 (P0): powrót do poprzedniego ekranu, nie do
+  // launchera/Settings niezależnie od wejścia. Nawigacja do ekranu
+  // już obecnego w stosie przycina stos (dock/cykle bez pętli).
+  const viewRef = useRef<View>(view);
+  const historyRef = useRef<View[]>([]);
+  const setView = (v: View) => {
+    const cur = viewRef.current;
+    if (v === cur) return;
+    const h = historyRef.current;
+    const idx = h.lastIndexOf(v);
+    if (idx >= 0) h.length = idx;
+    else { h.push(cur); if (h.length > 50) h.shift(); }
+    viewRef.current = v;
+    setViewRaw(v);
+  };
+  const goBack = () => {
+    const prev = historyRef.current.pop() ?? "home";
+    viewRef.current = prev;
+    setViewRaw(prev);
+  };
+  // Cel czatu: klik czatu głównego/docka otwiera przypięty wątek,
+  // lista tylko na jawne żądanie (moduł Czaty).
+  const [chatTarget, setChatTarget] = useState<{ id: number | null; list: boolean; nonce: number }>(
+    { id: null, list: false, nonce: 0 },
   );
   const [mascotReturn, setMascotReturn] = useState<View>("settings");
   const [profileAgentId, setProfileAgentId] = useState<number | null>(null);
@@ -399,6 +426,14 @@ export function App() {
     window.scrollTo({ top: 0 });
   }, [view]);
   useEffect(() => {
+    const listener = CapacitorApp.addListener("backButton", () => {
+      if (historyRef.current.length > 0) goBack();
+      else void CapacitorApp.exitApp().catch(() => {});
+    });
+    return () => { void listener.then((l) => l.remove()).catch(() => {}); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const fn = (e: MediaQueryListEvent) => setSystemDark(e.matches);
     mq.addEventListener("change", fn);
@@ -412,6 +447,25 @@ export function App() {
     staleTime: 30_000,
   });
   const convs = useQuery({ queryKey: ["conversations"], queryFn: () => api.listConversations({}) });
+  const desktopQ = useQuery({ queryKey: ["mainDesktop"], queryFn: () => api.getMainDesktop({}) });
+  const openChat = (id: number | null) => {
+    setChatTarget((t) => ({ id, list: false, nonce: t.nonce + 1 }));
+    setView("chat");
+  };
+  const openChatList = () => {
+    setChatTarget((t) => ({ id: null, list: true, nonce: t.nonce + 1 }));
+    setView("chat");
+  };
+  const openMainChat = () => openChat(
+    desktopQ.data?.mainConversationId ?? convs.data?.conversations[0]?.id ?? null,
+  );
+  const goModule = (v: string) => {
+    if (v === "chat") return openChatList();
+    if (v === "soon-parity")
+      return goSoon("Parity v41", "GATED",
+        "Parytet nazw akcji przestrzeni jest w rejestrze embedded (176/176 nazw, dowód: test-parity-v43 + parityaudit), ale osobny ekran Parity w APK jest GATED — nie udajemy modułu, którego nie ma. Moduły z parytetu otwierasz z siatki pulpitu i huba Agent.");
+    setView(v as View);
+  };
   const runtime = useQuery({
     queryKey: ["runtime"],
     queryFn: () => api.runtimeStatus({}),
@@ -633,8 +687,8 @@ export function App() {
   const layoutVariant = data?.settings.layoutVariant ?? "muse-dock";
   const homeMode = data?.settings.homeMode ?? "agent";
   const dockAll = [
-    { id: "chat", label: "Czat", views: ["chat"], go: () => setView("chat") },
-    { id: "spaces", label: "Przestrzenie", views: ["hub", "pulpit"], go: () => setView(layoutVariant === "android-pulpit" ? "pulpit" : "hub") },
+    { id: "chat", label: "Czat", views: ["chat"], go: () => openMainChat() },
+    { id: "spaces", label: "Przestrzenie", views: ["home", "hub", "pulpit"], go: () => setView("home") },
     { id: "ideas", label: "Pomysły", views: ["ideas"], go: () => setView("ideas") },
     { id: "feed", label: "Aktualności", views: ["feed"], go: () => setView("feed") },
     { id: "tasks", label: "Zadania", views: ["code"], go: () => setView("code") },
@@ -648,9 +702,9 @@ export function App() {
     { id: "map", label: "Mapa", views: ["docs"], go: () => setView("docs") },
     { id: "settings", label: "Ustawienia", views: ["settings", "lookfeel", "chatSettings", "mascot", "globalsettings"], go: () => setView("settings") },
   ] as const;
-  const dockIds = data?.settings.dockItems ?? ["chat", "feed", "ideas", "tasks", "agent"];
+  const dockIds = data?.settings.dockItems ?? ["chat", "spaces", "ideas", "feed", "tasks", "agent"];
   const dockItems = dockIds.map((id) => dockAll.find((d) => d.id === id)!).filter(Boolean);
-  const dockLabels = data?.settings.dockLabels ?? true;
+  const dockLabels = desktopQ.data?.viewMode === "tutorial" ? true : (data?.settings.dockLabels ?? true);
   const category: string =
     view === "home"
       ? homeMode === "ai-chat" ? "chat" : homeMode === "code-dev" ? "code" : "agent"
@@ -760,7 +814,7 @@ export function App() {
       }
     >
       <div
-        className="mx-auto grid w-full max-w-xl px-2 pt-1.5 pb-2"
+        className="mx-auto grid w-full max-w-xl px-1 pt-1.5 pb-2"
         style={{ gridTemplateColumns: `repeat(${dockItems.length}, minmax(0, 1fr))` }}
       >
         {dockItems.map((item) => {
@@ -773,7 +827,7 @@ export function App() {
               aria-label={`Dock: ${item.label}`}
               aria-current={active ? "page" : undefined}
               onClick={item.go}
-              className="osa-dock-btn relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1.5"
+              className="osa-dock-btn relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-0 py-1.5"
               style={
                 layoutVariant === "osa-premium"
                   ? active
@@ -821,7 +875,7 @@ export function App() {
               </span>
               {dockLabels && (
                 <span
-                  className="max-w-full truncate text-[11px] leading-none font-extrabold tracking-wide"
+                  className="max-w-full truncate text-[10px] leading-none font-bold tracking-tighter"
                   style={{ color: active ? "var(--text)" : "var(--dim)" }}
                 >
                   {item.label}
@@ -842,8 +896,6 @@ export function App() {
     >
       <SafeAreaTopScrim backgroundColor={view === "cli" ? "#000" : "var(--bg)"} />
       <main data-guardian-target="main" className={`relative mx-auto w-full px-4 pb-36 ${wide ? "max-w-6xl" : "max-w-xl"}`}>{children}</main>
-      <Guardian view={view} onNavigate={(v) => setView(v as View)} chainIntegrity={data?.chain.integrity} />
-      <GuardianOnboarding onNavigate={(v) => setView(v as View)} />
       {bottomNav}
       {notice && (
         <div
@@ -951,23 +1003,23 @@ export function App() {
 
   if (view === "chat" || (view === "home" && homeMode === "ai-chat")) {
     return (
-      <>
       <ChatScreen
+        key={view === "home" ? "home-ai-chat" : `chat-${chatTarget.nonce}`}
         agentName={settings.agentName}
         fleet={data.fleet}
         settings={settings}
         dark={theme.dark}
         textZoom={textZoom}
-        onExit={() => setView("home")}
+        onExit={goBack}
         onAgent={() => setView("agent")}
         onOpenReceipt={(id) => openReceipt(id)}
         bottomNav={bottomNav}
         homeModeSwitch={view === "home" ? homeModeSwitch : undefined}
-        forceCoffee={view === "home" && homeMode === "ai-chat"}
+        initialConversationId={view === "home"
+          ? (desktopQ.data?.mainConversationId ?? convs.data?.conversations[0]?.id ?? null)
+          : chatTarget.id}
+        openList={view === "chat" && chatTarget.list}
       />
-      <Guardian view={view} onNavigate={(v) => setView(v as View)} chainIntegrity={data.chain.integrity} />
-      <GuardianOnboarding onNavigate={(v) => setView(v as View)} />
-      </>
     );
   }
 
@@ -981,7 +1033,7 @@ export function App() {
           agentName={settings.agentName}
           go={(v) => setView(v as View)}
           notice={setNotice}
-          onBack={() => setView("code")}
+          onBack={goBack}
           sealDraft={(draft) => {
             setForm({ title: draft.title, intent: draft.intent, payloadText: draft.payloadText, gate: false });
             setFormError("");
@@ -1003,7 +1055,7 @@ export function App() {
         runtime={runtime.data}
         conversations={convs.data?.conversations.length ?? 0}
         go={(v) => setView(v)}
-        onBack={() => setView("home")}
+        onBack={goBack}
       />,
       true,
     );
@@ -1151,15 +1203,15 @@ export function App() {
 
           <button
             type="button"
-            aria-label="Ask Osman — otwórz czat"
-            onClick={() => setView("chat")}
+            aria-label="Napisz do OSA — otwórz czat główny"
+            onClick={openMainChat}
             className="mt-10 flex w-full items-center gap-3 rounded-full py-2 pr-2 pl-4 text-left shadow-xl"
             style={{ background: "#262626", border: "1px solid #333333" }}
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full" style={{ background: "#48484A" }}>
               <Plus size={19} color="#fff" strokeWidth={1.6} />
             </span>
-            <span className="flex-1 text-[16px] text-[#AEAEB2]">Ask Osman</span>
+            <span className="flex-1 text-[16px] text-[#AEAEB2]">Napisz do OSA…</span>
             <Mic size={20} color="#D1D1D6" strokeWidth={1.6} />
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white">
               <svg width="21" height="21" viewBox="0 0 24 24" fill="#000" aria-hidden>
@@ -1179,7 +1231,8 @@ export function App() {
   if (view === "home" && homeMode === "agent") {
     return shell(
       <MainDesktopScreen agentName={settings.agentName}
-        go={(v) => setView(v as View)} onOpenChat={() => setView("chat")} />,
+        go={goModule} onOpenChat={openChat}
+        mascotState={mascotState} mascotActivity={mascotActivity.label} />,
     );
   }
   if (view === "hub") {
@@ -1302,7 +1355,7 @@ export function App() {
                   : `${connectionShortLabel(settings.agentConnection)} · ${agentStatusLabel(settings.agentStatus)}; odpowiedź zapieczętujesz jako receipt`
               }
               chip={agentStatusLabel(settings.agentStatus)}
-              onClick={() => setView("chat")}
+              onClick={openMainChat}
             />
             <Row
               icon={<Users size={24} />}
@@ -1392,7 +1445,7 @@ export function App() {
             />
             <Row
               icon={<Code size={24} />}
-              label="OSA IDE + SDK · v43"
+              label="OSA IDE + SDK · v44"
               value="S1/I1/CLI"
               sub="SDK core v0.1.0 (E2E 5 kroków, pakiet do pobrania), IDE plików Context z diffem, CLI osa — WORKING tylko po dowodzie w łańcuchu, S2/S3/I2/I3 GATED"
               chip="WORKING"
@@ -1571,168 +1624,21 @@ export function App() {
   }
 
   if (view === "agent") {
+    // Hub Agent jak przestrzeń (v44 P1): karta agenta + moduły Agent;
+    // stary ekran ustawieniowy EN usunięty z tej roli.
     return shell(
-      <>
-        <BackHeader
-          onBack={() => setView("home")}
-          right={
-            <CircleBtn label="Zapieczętuj nowy receipt" onClick={() => setView("create")}>
-              <Plus size={24} />
-            </CircleBtn>
-          }
-        />
-        <div className="flex flex-col items-center pt-10 pb-8">
-          <Mascot
-            size={252}
-            state={mascotState}
-            activity={mascotActivity.label}
-            lines={mascotLines}
-            interactive
-            label={`Maskotka agenta ${settings.agentName} przy komputerze`}
-          />
-          <button type="button" aria-label="Profil agenta" onClick={() => { setProfileAgentId(data.fleet.activeAgentId); setView("agentprofile"); }} className="pt-4 text-3xl font-extrabold tracking-wide">{settings.agentName}</button>
-          <p className="pt-1 font-bold text-[var(--dim)]">
-            Twój agent w OSA Proof · {connectionShortLabel(settings.agentConnection)} ·{" "}
-            {agentStatusLabel(settings.agentStatus)}
-          </p>
-        </div>
-        <Card>
-          <Row
-            icon={<Hash size={24} />}
-            label="Name"
-            value={settings.agentName}
-            sub="nazwij agenta, jak chcesz — Settings → Agent"
-            onClick={() => setView("agentSettings")}
-          />
-          <Row
-            icon={<Sparkles size={24} />}
-            label="Maskotka"
-            sub="startowa Osy albo własna ze zdjęcia / AI — Twoja historia"
-            wrapSub
-            onClick={() => openMascot("agent")}
-          />
-          <Row
-            icon={<Plug size={24} />}
-            label="Połączenie agenta"
-            value={connectionShortLabel(settings.agentConnection)}
-            sub={settings.agentStatusDetail || "brak testu — status NIEZWERYFIKOWANY"}
-            chip={agentStatusLabel(settings.agentStatus)}
-            wrapSub
-            onClick={() => setView("agentSettings")}
-          />
-          <Row
-            icon={<Cpu size={24} />}
-            label="Runtime"
-            value="proof-core"
-            sub="canonical JSON · SHA-256 · Ed25519"
-            onClick={() => setView("runtime")}
-          />
-          <Row
-            icon={<KeyRound size={24} />}
-            label="Klucz podpisujący"
-            value={data.keyFingerprint}
-            sub="prywatny tylko server-side, tu fingerprint publicznego"
-          />
-          <Row
-            icon={<Layers size={24} />}
-            label="Warstwy"
-            value="5"
-            onClick={() => setView("layers")}
-            last
-          />
-        </Card>
-        <SectionLabel>Integrations</SectionLabel>
-        <Card>
-          <Row
-            icon={<Puzzle size={24} />}
-            label="Biblioteka integracji"
-            value="pluginy · skille · MCP"
-            sub="katalog z szukajką i statusami WORKING/GATED/UNKNOWN/SOON, DeepSeek harness, 3 ustawienia globalne, Desktop Commander GATED READ_ONLY"
-            chip="WORKING"
-            wrapSub
-            onClick={() => setView("integrations")}
-          />
-          <Row
-            icon={<Network size={24} />}
-            label="Połączenie własnego agenta"
-            value={connectionShortLabel(settings.agentConnection)}
-            sub="wbudowany model / własny endpoint / webhook — podepnij swojego"
-            chip={agentStatusLabel(settings.agentStatus)}
-            onClick={() => setView("agentSettings")}
-          />
-          <Row
-            icon={<GitBranch size={24} />}
-            label="GitHub · HazEOskA/osa-proof"
-            value={repo.data?.ok ? `main ${repo.data.mainSha?.slice(0, 7) ?? "?"}` : "UNKNOWN"}
-            sub={repo.data?.ok ? `${repo.data.pulls.length} otwartych PR, odczyt na żywo` : "GitHub API nie odpowiada"}
-            chip={repo.data?.ok ? "WORKING" : "NOT WORKING"}
-            onClick={() => setView("repo")}
-          />
-          <Row
-            icon={<Users size={24} />}
-            label="Fleet · model-mesh"
-            value={`${data.fleet.agents.length} agentów`}
-            sub={`aktywny ${settings.agentName}; wątki i receipti z agentem-autorem`}
-            chip={agentStatusLabel(settings.agentStatus)}
-            onClick={() => setView("fleet")}
-          />
-          <Row
-            icon={<Puzzle size={24} />}
-            label="Plugins"
-            value={`${data.plugins.enabledCount}/${data.plugins.items.length} wł.`}
-            sub={`manifest webhookowy, log dostaw ${data.plugins.okDeliveries}/${data.plugins.totalDeliveries}`}
-            chip={agentStatusLabel(data.plugins.status)}
-            onClick={() => setView("plugins")}
-          />
-          <Row
-            icon={<Plug size={24} />}
-            label="MCP (NeurOSA)"
-            value={data.mcp.status === "working" ? `${data.mcp.tools.length} narzędzi` : undefined}
-            sub={
-              data.mcp.status === "unconnected"
-                ? `NIEPODPIĘTY — wpisz URL serwera MCP · N8 HISTORY w repo (${N8.commitShort})`
-                : data.mcp.status === "working"
-                  ? `${data.mcp.serverName || "Serwer MCP"} odpowiada, tools/call gate'em · N8 ${N8.commitShort}`
-                  : `zrób Test połączenia initialize + tools/list · N8 HISTORY w repo (${N8.commitShort})`
-            }
-            chip={mcpStatusLabel(data.mcp.status)}
-            onClick={() => setView("mcp")}
-            last
-          />
-        </Card>
-        <SectionLabel>Work</SectionLabel>
-        <Card>
-          <Row
-            icon={<MessageSquare size={24} />}
-            label={`Czat z ${settings.agentName}`}
-            value={lastConv ? `${convs.data?.conversations.length ?? 0} wątków` : "nowy"}
-            sub={`widzi stan łańcucha z pełnymi hashami; połączenie: ${agentStatusLabel(settings.agentStatus)}`}
-            onClick={() => setView("chat")}
-          />
-          <Row
-            icon={<Folder size={24} />}
-            label="Receipti"
-            value={String(chain.count)}
-            onClick={() => setView("receipts")}
-          />
-          <Row
-            icon={<Anchor size={24} />}
-            label="Anchory Devnet"
-            value={`${data.anchoredAnchors} on-chain · ${data.queuedAnchors} w kolejce`}
-            chip={anchorChip}
-            onClick={() => setView("anchors")}
-          />
-          <Row
-            icon={<Terminal size={24} />}
-            label="CLI Agent · OSATECH"
-            value="v0.3.0"
-            sub="Providers · Memory & Learning · OSA CLI terminal graffiti"
-            chip="WORKING"
-            onClick={() => setView("cli")}
-            last
-          />
-        </Card>
-      </>,
+      <AgentHubScreen
+        agentName={settings.agentName}
+        mascotState={mascotState}
+        mascotActivity={mascotActivity.label}
+        mascotLines={mascotLines}
+        lastReceipt={last ? { id: last.id, title: last.title, receiptHash: last.receiptHash } : null}
+        chainCount={chain.count}
+        viewMode={desktopQ.data?.viewMode ?? "dev"}
+        go={goModule}
+        onOpenChat={openMainChat}
+        onBack={goBack}
+      />,
     );
   }
 
@@ -1745,7 +1651,7 @@ export function App() {
           : "After 15 min";
     return shell(
       <>
-        <BackHeader title="Settings" onBack={() => setView("home")} />
+        <BackHeader title="Settings" onBack={goBack} />
         <Card>
           <Row
             icon={<Palette size={24} />}
@@ -1935,7 +1841,7 @@ export function App() {
               icon={<MessageSquare size={24} />}
               label={`Czat z ${settings.agentName}`}
               value={lastConv ? "teraz" : "nowy"}
-              onClick={() => setView("chat")}
+              onClick={openMainChat}
             />
             <Row
               icon={<MessageSquare size={24} />}
@@ -1981,7 +1887,7 @@ export function App() {
             <Row
               icon={<Code size={24} />}
               label="OSA IDE + SDK · Dev"
-              value="v43"
+              value="v44"
               sub="SDK E2E/pakiet, IDE Context, CLI osa — fale z dowodu w łańcuchu"
               chip="WORKING"
               wrapSub
@@ -1995,6 +1901,10 @@ export function App() {
               last
             />
           </Card>
+        </div>
+
+        <div className="pt-5">
+          <ImportStatePanel />
         </div>
 
         <div className="pt-5">
@@ -2026,7 +1936,7 @@ export function App() {
     return shell(
       <AgentSettingsScreen
         settings={settings}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onSave={async (patch) => {
           await saveSettings.mutateAsync(patch);
         }}
@@ -2039,7 +1949,7 @@ export function App() {
 
   if (view === "fleet") {
     return shell(
-      <FleetScreen fleet={data.fleet} onBack={() => setView("settings")} onOpenChat={() => setView("chat")} onProfile={(id) => { setProfileAgentId(id); setView("agentprofile"); }} />,
+      <FleetScreen fleet={data.fleet} onBack={goBack} onOpenChat={openMainChat} onProfile={(id) => { setProfileAgentId(id); setView("agentprofile"); }} />,
     );
   }
 
@@ -2058,7 +1968,7 @@ export function App() {
         runtime={runtime.data}
         conversations={convs.data?.conversations.length ?? 0}
         go={(v) => setView(v as View)}
-        onBack={() => setView("home")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
         notice={setNotice}
         sealDraft={(draft) => {
@@ -2077,7 +1987,7 @@ export function App() {
       <McpScreen
         mcp={data.mcp}
         activeAgentName={settings.agentName}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
       />,
     );
@@ -2086,7 +1996,7 @@ export function App() {
   if (view === "replay") {
     return shell(
       <MissionReplayScreen
-        onBack={() => setView("home")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
         go={(v) => setView(v as View)}
       />,
@@ -2095,46 +2005,46 @@ export function App() {
   }
 
   if (view === "contract") {
-    return shell(<ContractRegistryScreen onBack={() => setView("home")} />);
+    return shell(<ContractRegistryScreen onBack={goBack} />);
   }
 
   if (view === "plugins") {
-    return shell(<PluginsScreen plugins={data.plugins} onBack={() => setView("settings")} />);
+    return shell(<PluginsScreen plugins={data.plugins} onBack={goBack} />);
   }
 
   if (view === "integrations") {
     return shell(
       <IntegrationsScreen
-        onBack={() => setView("settings")}
+        onBack={goBack}
         go={(v) => setView(v as View)}
       />,
     );
   }
 
   if (view === "providers") {
-    return shell(<ProviderHubScreen onBack={() => setView("settings")} />);
+    return shell(<ProviderHubScreen onBack={goBack} />);
   }
 
   if (view === "notifications") {
     return shell(
       <NotificationsScreen
         notifications={data.notifications}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
-        onOpenChat={() => setView("chat")}
+        onOpenChat={openMainChat}
       />,
     );
   }
 
   if (view === "selfhosted") {
-    return shell(<SelfHostedScreen selfHost={data.selfHost} onBack={() => setView("settings")} />);
+    return shell(<SelfHostedScreen selfHost={data.selfHost} onBack={goBack} />);
   }
 
   if (view === "lookfeel") {
     return shell(
       <LookFeelScreen
         settings={settings}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onChange={(patch) => saveSettings.mutate(patch)}
       />,
     );
@@ -2144,7 +2054,7 @@ export function App() {
     return shell(
       <MascotStudioScreen
         agentName={settings.agentName}
-        onBack={() => setView(mascotReturn)}
+        onBack={goBack}
         onNotice={setNotice}
       />,
     );
@@ -2154,7 +2064,7 @@ export function App() {
     return shell(
       <ChatSettingsScreen
         settings={settings}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onChange={(patch) => saveSettings.mutate(patch)}
       />,
     );
@@ -2167,7 +2077,7 @@ export function App() {
         repo={repo.data}
         runtime={runtime.data}
         wallet={wallet.data}
-        onBack={() => setView("home")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
         onNavigate={(t) => setView(t)}
         onSealDraft={(draft) => {
@@ -2186,7 +2096,7 @@ export function App() {
       <>
         <BackHeader
           title="Receipti"
-          onBack={() => setView("home")}
+          onBack={goBack}
           right={
             <CircleBtn label="Zapieczętuj nowy receipt" onClick={() => setView("create")}>
               <Plus size={24} />
@@ -2274,7 +2184,7 @@ export function App() {
     );
     return shell(
       <>
-        <BackHeader title={`Receipt #${r.id}`} onBack={() => setView("receipts")} />
+        <BackHeader title={`Receipt #${r.id}`} onBack={goBack} />
         <Card>
           <div className="px-5 py-4" style={{ borderBottom: "1px solid var(--border)" }}>
             <p className="text-xl font-extrabold">{r.title}</p>
@@ -2445,7 +2355,7 @@ export function App() {
     const inputStyle = { background: "var(--surface)", border: "1px solid var(--border)" };
     return shell(
       <>
-        <BackHeader title="Nowy receipt" onBack={() => setView("home")} />
+        <BackHeader title="Nowy receipt" onBack={goBack} />
         <p className="px-2 pb-5 font-semibold text-[var(--dim)]">
           Intent → gate człowieka → payload → hash → podpis Ed25519 → Merkle root. Fail-closed: bez gate nie ma
           pieczęci.
@@ -2540,7 +2450,7 @@ export function App() {
   if (view === "verify") {
     return shell(
       <>
-        <BackHeader title="Weryfikacja" onBack={() => setView("home")} />
+        <BackHeader title="Weryfikacja" onBack={goBack} />
         <p className="px-2 pb-5 font-semibold text-[var(--dim)]">
           Verifier sprawdza bez payloadu z bazy: przelicza hashe i podpis. Wybierz receipt z łańcucha albo wklej
           eksport JSON.
@@ -2656,7 +2566,7 @@ export function App() {
       <>
         <BackHeader
           title="Anchory"
-          onBack={() => setView("home")}
+          onBack={goBack}
           right={
             <CircleBtn
               label="Odśwież saldo portfela"
@@ -2837,7 +2747,7 @@ export function App() {
       <>
         <BackHeader
           title="Repo"
-          onBack={() => setView("home")}
+          onBack={goBack}
           right={
             <CircleBtn
               label="Odśwież status repo z GitHub API"
@@ -3052,7 +2962,7 @@ export function App() {
       <>
         <BackHeader
           title="Runtime"
-          onBack={() => setView("home")}
+          onBack={goBack}
           right={
             <CircleBtn
               label="Odśwież status Devnetu"
@@ -3137,7 +3047,7 @@ export function App() {
   if (view === "gate") {
     return shell(
       <>
-        <BackHeader title="Bramka funkcji" onBack={() => setView("home")} />
+        <BackHeader title="Bramka funkcji" onBack={goBack} />
         <p className="px-2 pb-5 font-semibold text-[var(--dim)]">
           Audyt READ_ONLY jak z łatki: funkcja → dowód → status. Bez dowodu nie ma działającego UI, jest jasne
           oznaczenie z przyczyną.
@@ -3252,7 +3162,7 @@ export function App() {
   if (view === "layers") {
     return shell(
       <>
-        <BackHeader title="Warstwy kanonu" onBack={() => setView("agent")} />
+        <BackHeader title="Warstwy kanonu" onBack={goBack} />
         <p className="px-2 pb-5 font-semibold text-[var(--dim)]">
           Mapa z PR #74: HazEOskA/osa-proof to kanoniczne monorepo. Satelity (Truman, crypto, content, Company OS)
           zostają poza kanonem i gadają przez API.
@@ -3357,7 +3267,7 @@ export function App() {
         agentName={settings.agentName}
         go={(v) => setView(v as View)}
         notice={setNotice}
-        onBack={() => setView("code")}
+        onBack={goBack}
         sealDraft={(draft) => {
           setForm({ title: draft.title, intent: draft.intent, payloadText: draft.payloadText, gate: false });
           setFormError("");
@@ -3389,7 +3299,7 @@ export function App() {
               Twój agent naszego systemu: uczy, prowadzi, wykonuje za Human Gate i dowodzi receiptem.
               Czat chmurowy działa po podpięciu agenta — bez niego uczciwe BLOCKED, nie wydmuszka.
             </p>
-            <button type="button" onClick={() => setView("chat")}
+            <button type="button" onClick={openMainChat}
               className="mt-4 rounded-full px-5 py-3 font-extrabold text-white"
               style={{ background: "#e11d2e", minHeight: 48 }}>
               Czat z agentem
@@ -3422,23 +3332,23 @@ export function App() {
   }
 
   if (view === "docs") {
-    return shell(<DocsScreen onBack={() => setView("home")} />, true);
+    return shell(<DocsScreen onBack={goBack} />, true);
   }
 
   if (view === "networkgate") {
-    return shell(<NetworkGateScreen onBack={() => setView("home")} />);
+    return shell(<NetworkGateScreen onBack={goBack} />);
   }
 
   if (view === "skills") {
-    return shell(<SkillsScreen onBack={() => setView("home")} />, true);
+    return shell(<SkillsScreen onBack={goBack} />, true);
   }
 
   if (view === "widgets") {
-    return shell(<WidgetsScreen onBack={() => setView("home")} />, true);
+    return shell(<WidgetsScreen onBack={goBack} />, true);
   }
 
   if (view === "globalsettings") {
-    return shell(<GlobalSettingsScreen onBack={() => setView("home")} />, true);
+    return shell(<GlobalSettingsScreen onBack={goBack} />, true);
   }
 
   if (view === "agentprofile") {
@@ -3446,7 +3356,7 @@ export function App() {
       <AgentProfileScreen
         data={data}
         agentId={profileAgentId}
-        onBack={() => setView("home")}
+        onBack={goBack}
         go={(v) => setView(v as View)}
         openReceipt={(id) => openReceipt(id)}
       />,
@@ -3458,44 +3368,44 @@ export function App() {
     return shell(
       <FrameworkScreen
         settings={settings}
-        onBack={() => setView("home")}
+        onBack={goBack}
         onSettingsChange={(patch) => saveSettings.mutate(patch)}
       />,
     );
   }
 
   if (view === "ideas") {
-    return shell(<IdeasScreen onBack={() => setView("home")} goFeed={() => setView("feed")} />);
+    return shell(<IdeasScreen onBack={goBack} goFeed={() => setView("feed")} />);
   }
 
   if (view === "garage") {
-    return shell(<AgentGarageScreen onBack={() => setView("home")} />);
+    return shell(<AgentGarageScreen onBack={goBack} />);
   }
 
   if (view === "sandbox") {
-    return shell(<SandboxScreen onBack={() => setView("home")} onOpenChat={() => setView("chat")} />);
+    return shell(<SandboxScreen onBack={goBack} onOpenChat={openMainChat} />);
   }
 
   if (view === "content") {
-    return shell(<ContentAddonsScreen onBack={() => setView("home")} />, true);
+    return shell(<ContentAddonsScreen onBack={goBack} />, true);
   }
 
   if (view === "idesdk") {
-    return shell(<IdeSdkScreen onBack={() => setView("home")} />, true);
+    return shell(<IdeSdkScreen onBack={goBack} />, true);
   }
 
   if (view === "testhub") {
-    return shell(<TestHubScreen onBack={() => setView("home")} />, true);
+    return shell(<TestHubScreen onBack={goBack} />, true);
   }
 
   if (view === "connect") {
-    return shell(<ConnectGateScreen onBack={() => setView("home")} onOpenSandbox={() => setView("sandbox")} onOpenChat={() => setView("chat")} />);
+    return shell(<ConnectGateScreen onBack={goBack} onOpenSandbox={() => setView("sandbox")} onOpenChat={openMainChat} />);
   }
 
   if (view === "feed") {
     return shell(
       <FeedScreen
-        onBack={() => setView("home")}
+        onBack={goBack}
         openReceipt={(id) => openReceipt(id)}
         goIdeas={() => setView("ideas")}
       />,
@@ -3505,7 +3415,7 @@ export function App() {
   // soon / not working detail
   return shell(
     <>
-      <BackHeader title={soon.title} onBack={() => setView("home")} />
+      <BackHeader title={soon.title} onBack={goBack} />
       <div className="flex flex-col items-center pt-12 pb-8">
         <Mascot
           size={196}

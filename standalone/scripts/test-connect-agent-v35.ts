@@ -177,7 +177,7 @@ await check("UI: przycisk na każdej karcie + czat Gate 0 + dev-only JSON w źr�
   const app = readFileSync(join(root, "client/src/App.tsx"), "utf8");
   assert((connect.includes("Polecenie dla agenta") || connect.includes("Wpinka:")) && docker.includes("Polecenie dla agenta"), "przycisk karty + Docker");
   assert(helper.includes("navigator.clipboard") && helper.includes("localStorage"), "kopiowanie + pending localStorage");
-  assert(app.includes('onOpenChat={() => setView("chat")}'), "nawigacja do czatu");
+  assert(app.includes("onOpenChat={openMainChat}"), "nawigacja do czatu głównego (v44: wątek, nie lista)");
   assert(chat.includes("Czy zatwierdzasz") || chat.includes("pendingConnect.question"), "pytanie Gate 0 w czacie");
   assert(chat.includes("Zatwierdzam") && chat.includes("Odrzucam"), "przyciski Gate 0");
   assert(chat.includes("connectGateAgentApprove") && chat.includes("connectGateAgentReject"), "akcje Gate 0 w czacie");

@@ -274,3 +274,59 @@ utraty danych/konfiguracji/podpinek).
 - Testy: `bun scripts/test-ide-sdk-v43.ts`,
   `bun scripts/test-parity-v43.ts`, `bun run typecheck`,
   `bun scripts/tester-env.ts`.
+
+## P0+P1 wg audytu 1:1 (APK v44, versionCode 44 / 1.42)
+
+Claim „1:1" dla v43 WYCOFANY (parytet nazw akcji 176/176 ≠ ekrany).
+v44 domyka P0+P1 z audytu `audyt-1do1-przestrzen-vs-apk-v43-2026-12-28.md`;
+P2/P3 (Loops/Skills/Network/Podpinki w układzie przestrzeni, preset
+Release 1, bundlowane fonty) OTWARTE. Werdykt wizualny należy do Osy;
+runtime na Galaxy A56 5G UNKNOWN do jego testu.
+
+- Wejście: ciemny splash OSA (logo/maskotka, tło #0a0a0c) we wszystkich
+  gęstościach zamiast białego Capacitora; Guardian onboarding i
+  pływający overlay zdjęte z domyślnej ścieżki — Guardian jest modułem
+  siatki (embedded), nie nakładką na każdym ekranie.
+- Pulpit główny: nagłówek ⚙ Ustawienia / 🔔 Powiadomienia z badge /
+  View ikona (GraduationCap/Code2), maskotka 168 px ze stanami
+  z prawdziwej roboty + badge + nazwa + linia statusu, sheet
+  Potwierdzenia/Ruchy z decyzjami W SHEECIE (Zatwierdź/Odrzuć/+Wątek,
+  chipy Gate 0/Network/Skill/Podpinka/Pomysł, pusty stan jak
+  przestrzeń; sheet/edytor przez portal do body — fixed w animowanym
+  widoku lądował poza viewportem), SOUL/MEMORY Edytuj + placeholder
+  przestrzeni + edytor 6 wierszy bez natywnego confirm, czat główny
+  (ostatnie 12 dymków + composer „Napisz do OSA…" w miejscu, Pełny
+  czat/Odepnij, klik otwiera przypięty wątek), czaty poboczne max 8
+  z pinezką i „+ Nowy", siatka 5 kolumn × 32 moduły w kolejności
+  audytu (okrągła ikona 52 px + napis 11 px; samouczek: wiersze
+  z podpowiedziami, dev schowane).
+- Dock 6 ikon (Czat/Przestrzenie/Pomysły/Aktualności/Zadania/Agent)
+  + badge z prawdziwych liczników, etykiety w samouczku i czytelne
+  przy 390 px, konfiguracja z ustawień/importu. Domyślny layout
+  muse-dock; android-pulpit („Coffee and OSA time?") tylko jawny
+  wybór / moduł Pulpit D, nie domyślny czat.
+- Import stanu: UI pierwszego startu przy pustej bazie + wejście
+  w ustawieniach (plik eksportu przestrzeni, Gate 0, istniejące
+  exportState/importState; eksport niesie desktop SOUL/MEMORY/View/pin
+  i rozmowy z wiadomościami, import merge z dedupem). QR całego stanu
+  nie przeniesie (parowanie QR = dane połączenia, eksport za duży) —
+  ograniczenie nazwane w UI. Bez importu uczciwy pusty stan.
+- Back stack: powrót do poprzedniego ekranu (historia widoków +
+  natywny przycisk wstecz Androida), nie launcher/Settings.
+- Czat domyślny jak przestrzeń: nagłówek awatar+nazwa+„OSA Proof"/
+  tytuł wątku+status, menu …, pusty wątek maskotka 196 px „CLAIM ≠
+  PROOF. Dawaj temat.", composer „Message OSA…", „Limit dziś: N wiad.
+  · ok. N tok.", lista główny+poboczne z pinezką i nowym wątkiem
+  (nowa akcja `createConversation`, razem 286 akcji).
+- Hub Agent = ekran huba przestrzeni: karta agenta maskotka 172 px
+  + ostatni receipt, 14 modułów Agent (dev siatka 4 kol.), Replay/
+  Kontrakt/Ustawienia globalne 1 klik; stary hub ustawieniowy EN nie
+  jest ekranem Agent (ustawienia agenta z huba/ustawień).
+- IDE+SDK 1 klik z pulpitu, huba Agent i Ustawień Dev; zakładki
+  „SDK S1 / IDE I1 / CLI", podtytuł „Jedna powierzchnia API, trzy
+  twarze…", wiersze fal źródło/czas/receipt, linia łańcucha; E2E
+  bez regresji.
+- Testy: `bun scripts/test-1do1-v44.ts` (20 PASS) + tester-env;
+  screenshoty klienta 390×844 w release `osa-v44-screenshots/`
+  (przestrzeń: referencja opisowa z audytu, bez porównania
+  obraz-obraz).

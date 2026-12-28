@@ -49,8 +49,8 @@ async function throws(fn: () => Promise<unknown>, needle: string) {
 }
 console.log(`actions=${Object.keys(Actions).length}`);
 
-await check("rejestr: 285 akcji, komplet 75 parytetu v43, 176/176 nazw, nadwyżka APK zachowana", async () => {
-  assert(Object.keys(Actions).length === 285, `akcji=${Object.keys(Actions).length}`);
+await check("rejestr: 286 akcji (285 v43 + createConversation v44), komplet 75 parytetu v43, 176/176 nazw, nadwyżka APK zachowana", async () => {
+  assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
   for (const n of PARITY_V43_ACTIONS) assert((Actions as any)[n], `brak ${n}`);
   const audit = await call("parityaudit");
   assert(audit.parityV43Present === 75 && audit.parityV43Total === 75
@@ -214,7 +214,7 @@ await check("profil/Claude/docs: getagentprofile, test GATED bez klucza, registe
   const reg2 = await call("registerclaudeagent", { name: "Claude", gateApproved: true });
   assert(reg2.created === false && reg2.agent.id === reg.agent.id, "register idempotentny");
   const docs = await call("docsframeworkstate");
-  assert(docs.sections.length >= 10 && docs.meta.version.includes("v43"), "docs v43");
+  assert(docs.sections.length >= 10 && docs.meta.version.includes("v44"), "docs v44");
 });
 
 await check("aliasy 1:1 smoke: działają naprawdę na istniejących akcjach", async () => {

@@ -37,8 +37,8 @@ check("U06 floating personalization wired: opacity slider, dock, disable, avatar
   guardian.includes("Przezroczystość pływającego") && guardian.includes("docked") &&
   guardian.includes("floatingEnabled") && guardian.includes("osa-guardian-docked") &&
   guardian.includes("saveGuardianPrefs"));
-check("U07 embedded Guardian panel + onboarding mounted in shell",
-  app.includes("embedded onNavigate") && app.includes("GuardianOnboarding") &&
+check("U07 embedded Guardian panel; onboarding/overlay z drogi (P0 v44)",
+  app.includes("embedded onNavigate") && !app.includes("GuardianOnboarding") &&
   app.includes("Czat z agentem"));
 
 console.log(`\nGuardian UI: ${pass} PASS / ${fail} FAIL`);

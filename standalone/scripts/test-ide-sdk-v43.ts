@@ -51,8 +51,8 @@ async function call(action: string, args: unknown = {}) {
 }
 console.log(`actions=${Object.keys(Actions).length}`);
 
-await check("świeża instalacja: 285 akcji, 8 akcji IDE+SDK, fale 1:1 UNKNOWN/GATED bez dowodu", async () => {
-  assert(Object.keys(Actions).length === 285, `akcji=${Object.keys(Actions).length}`);
+await check("świeża instalacja: 286 akcji, 8 akcji IDE+SDK, fale 1:1 UNKNOWN/GATED bez dowodu", async () => {
+  assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
   const s = await call("idesdkstate");
   assert(s.actions.length === 8 && s.package.version === "0.1.0", "8 akcji + pakiet 0.1.0");
   const byId = Object.fromEntries(s.waves.map((w: any) => [w.id, w]));
@@ -207,17 +207,18 @@ await check("upgrade v42→v43: zasiane dane/konfiguracja/podpinki przetrwają, 
   assert(v.result === "pass", "verify po restarcie PASS (klucz podpisujący przetrwał)");
 });
 
-await check("wersja v43/1.41 w gradle/docs/tester-env, pakiet bez zmian", async () => {
+await check("wersja v44/1.42 w gradle/docs/tester-env, pakiet bez zmian", async () => {
   const gradle = readFileSync(join(ROOT, "android/app/build.gradle"), "utf8");
-  assert(gradle.includes("versionCode 43") && gradle.includes('versionName "1.41"'), "gradle 43/1.41");
+  assert(gradle.includes("versionCode 44") && gradle.includes('versionName "1.42"'), "gradle 44/1.42");
   assert(gradle.includes('applicationId "dev.osatechgpt.osaproof"'), "pakiet bez zmian");
   const docs = readFileSync(join(ROOT, "client/src/docs/content.ts"), "utf8");
-  assert(docs.includes("APK v43 / 1.41") && docs.includes("285 akcji"), "docs v43/285");
+  assert(docs.includes("APK v44 / 1.42") && docs.includes("286 akcji"), "docs v44/286");
   const tester = readFileSync(join(ROOT, "scripts/tester-env.ts"), "utf8");
-  assert(tester.includes("APK v43 / 1.41") && tester.includes("OSA IDE + SDK"), "tester-env probe v43");
+  assert(tester.includes("APK v44 / 1.42") && tester.includes("OSA IDE + SDK"), "tester-env probe v44");
   const app = readFileSync(join(ROOT, "client/src/App.tsx"), "utf8");
-  assert(app.includes('label: "IDE + SDK"') && app.includes("OSA IDE + SDK · v43")
-    && app.includes("OSA IDE + SDK · Dev") && app.includes('name: "OSA IDE + SDK (v43)"'),
+  const desktop = readFileSync(join(ROOT, "client/src/MainDesktop.tsx"), "utf8");
+  assert(desktop.includes('label: "IDE+SDK", view: "idesdk"') && app.includes("OSA IDE + SDK · v44")
+    && app.includes("OSA IDE + SDK · Dev") && app.includes('name: "OSA IDE + SDK (v44)"'),
     "wejścia pulpit/hub/Ustawienia Dev/mapa funkcji");
 });
 

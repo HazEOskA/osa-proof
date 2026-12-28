@@ -76,10 +76,12 @@ const guardian = read("client/src/guardian/Guardian.tsx");
 let receiptId = 0;
 const plan = createGuardianPlan("home", "pl", "guardian-test-key-1");
 
-await check("G01", "layout_static", "NONE", ["Guardian mounted in shell and direct Chat view", "bubble collapsible/draggable"], () => {
-  assert((app.match(/<Guardian/g) ?? []).length >= 2, "Guardian mount count <2");
+await check("G01", "layout_static", "NONE", ["Guardian tylko embedded w module, bez overlay/onboardingu (P0 v44)", "bubble collapsible/draggable"], () => {
+  const mounts = app.match(/<Guardian[^>]*>/g) ?? [];
+  assert(mounts.length === 1 && mounts[0].includes("embedded"), `Guardian mounts=${mounts.join("|")}`);
+  assert(!app.includes("GuardianOnboarding"), "onboarding Guardiana na drodze domyślnej");
   assert(guardian.includes("onPointerMove") && guardian.includes("aria-expanded"), "drag/collapse missing");
-  return "mounts=shell+chat drag=pointer collapse=aria-expanded";
+  return "mounts=embedded-only drag=pointer collapse=aria-expanded";
 }, [{ name: "physical S22 every screen", reason: "requires device test" }]);
 
 await check("G02", "unit", "NONE", ["known views have PL/EN offline context", "unknown view honest fallback"], () => {
