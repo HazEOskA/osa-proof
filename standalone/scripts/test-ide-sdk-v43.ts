@@ -207,18 +207,18 @@ await check("upgrade v42→v43: zasiane dane/konfiguracja/podpinki przetrwają, 
   assert(v.result === "pass", "verify po restarcie PASS (klucz podpisujący przetrwał)");
 });
 
-await check("wersja v44/1.42 w gradle/docs/tester-env, pakiet bez zmian", async () => {
+await check("wersja v45/1.43 w gradle/docs/tester-env, pakiet bez zmian", async () => {
   const gradle = readFileSync(join(ROOT, "android/app/build.gradle"), "utf8");
-  assert(gradle.includes("versionCode 44") && gradle.includes('versionName "1.42"'), "gradle 44/1.42");
+  assert(gradle.includes("versionCode 45") && gradle.includes('versionName "1.43"'), "gradle 45/1.43");
   assert(gradle.includes('applicationId "dev.osatechgpt.osaproof"'), "pakiet bez zmian");
   const docs = readFileSync(join(ROOT, "client/src/docs/content.ts"), "utf8");
-  assert(docs.includes("APK v44 / 1.42") && docs.includes("286 akcji"), "docs v44/286");
+  assert(docs.includes("APK v45 / 1.43") && docs.includes("286 akcji"), "docs v45/286");
   const tester = readFileSync(join(ROOT, "scripts/tester-env.ts"), "utf8");
-  assert(tester.includes("APK v44 / 1.42") && tester.includes("OSA IDE + SDK"), "tester-env probe v44");
+  assert(tester.includes("APK v45 / 1.43") && tester.includes("OSA IDE + SDK"), "tester-env probe v45");
   const app = readFileSync(join(ROOT, "client/src/App.tsx"), "utf8");
   const desktop = readFileSync(join(ROOT, "client/src/MainDesktop.tsx"), "utf8");
-  assert(desktop.includes('label: "IDE+SDK", view: "idesdk"') && app.includes("OSA IDE + SDK · v44")
-    && app.includes("OSA IDE + SDK · Dev") && app.includes('name: "OSA IDE + SDK (v44)"'),
+  assert(desktop.includes('label: "IDE+SDK", view: "idesdk"') && app.includes("OSA IDE + SDK · v45")
+    && app.includes("OSA IDE + SDK · Dev") && app.includes('name: "OSA IDE + SDK (v45)"'),
     "wejścia pulpit/hub/Ustawienia Dev/mapa funkcji");
 });
 

@@ -37,7 +37,7 @@ export const DOCS_META = {
   repoUrl: "https://github.com/HazEOskA/osa-proof",
   version: "APK v45 / 1.43",
   warning:
-    "To dokumentacja aplikacji mobilnej OSA Proof (APK v44 / 1.42), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
+    "To dokumentacja aplikacji mobilnej OSA Proof (APK v45 / 1.43), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
 } as const;
 
 export interface DocsSearchHit {
