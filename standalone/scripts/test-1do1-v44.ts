@@ -152,10 +152,10 @@ await check("back stack: historia, goBack, przycisk wstecz Androida", () => {
 });
 
 // ---------- P1 statyka ----------
-await check("czat domyślny jak przestrzeń: nagłówek, pusty wątek 196, Message OSA…, Limit dziś, bez Coffee/Ask Osman", () => {
+await check("czat domyślny jak przestrzeń: nagłówek, pusty wątek 140, Message OSA…, Limit dziś, bez Coffee/Ask Osman", () => {
   assert(chat.includes('placeholder="Message OSA…"'), "composer Message OSA…");
   assert(chat.includes("Limit dziś:") && chat.includes("wiad. · ok.") && chat.includes("tok."), "limit dziś");
-  assert(chat.includes("size={196}") && chat.includes("CLAIM ≠ PROOF. Dawaj temat."), "pusty wątek");
+  assert(chat.includes("size={140}") && chat.includes("CLAIM ≠ PROOF. Dawaj temat."), "pusty wątek");
   assert(chat.includes("OSA Proof") && chat.includes("thread.data?.title"), "nagłówek OSA Proof/tytuł");
   assert(chat.includes("MoreHorizontal"), "menu …");
   assert(chat.includes("pinMainConversation") && chat.includes("Lista czatów"), "lista + pin");
@@ -184,9 +184,9 @@ await check("IDE+SDK 1 klik z pulpitu/huba/ustawień Dev; zakładki SDK S1/IDE I
     "Łańcuch:", "Źródło:", "receipt:"])
     assert(ide.includes(t), `IDE+SDK: brak ${t}`);
 });
-await check("wersja 44/1.42, pakiet bez zmian, 286 akcji", () => {
+await check("wersja 45/1.43, pakiet bez zmian, 286 akcji", () => {
   const gradle = read("android/app/build.gradle");
-  assert(gradle.includes("versionCode 44") && gradle.includes('versionName "1.42"'), "44/1.42");
+  assert(gradle.includes("versionCode 45") && gradle.includes('versionName "1.43"'), "45/1.43");
   assert(gradle.includes('applicationId "dev.osatechgpt.osaproof"'), "pakiet");
   assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
 });

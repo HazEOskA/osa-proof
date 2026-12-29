@@ -214,7 +214,7 @@ await check("profil/Claude/docs: getagentprofile, test GATED bez klucza, registe
   const reg2 = await call("registerclaudeagent", { name: "Claude", gateApproved: true });
   assert(reg2.created === false && reg2.agent.id === reg.agent.id, "register idempotentny");
   const docs = await call("docsframeworkstate");
-  assert(docs.sections.length >= 10 && docs.meta.version.includes("v44"), "docs v44");
+  assert(docs.sections.length >= 10 && docs.meta.version.includes("v45"), "docs v45");
 });
 
 await check("aliasy 1:1 smoke: działają naprawdę na istniejących akcjach", async () => {

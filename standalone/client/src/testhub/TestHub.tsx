@@ -47,7 +47,7 @@ async function runProbe(row: HubRow): Promise<RowResult> {
     // Brak bezpiecznej sondy read-only: wynik = status z dowodu
     // suite'a/ręcznego sprawdzenia, bez udawania PASS z apki.
     if (row.status === "WORKING")
-      return done("PASS", `dowód suite'a: ${row.source} (brak sondy read-only w apce)`);
+      return done("UNKNOWN", `brak sondy w apce — dowód tylko z suite'a: ${row.source}`);
     return done(row.status, row.gap ?? row.source);
   }
   try {
@@ -55,7 +55,12 @@ async function runProbe(row: HubRow): Promise<RowResult> {
     if (!fn) return done("FAIL", `brak akcji embedded ${row.probeAction}`);
     const res = await fn({});
     const ev = evidenceOf(res);
-    if (row.status === "WORKING") return done("PASS", `${row.probeAction} → ${ev}`);
+    if (row.status === "WORKING") {
+      const shapeOk = res != null && typeof res === "object" && Object.keys(res as object).length > 0;
+      return shapeOk
+        ? done("PASS", `${row.probeAction} → ${ev}`)
+        : done("FAIL", `${row.probeAction} zwróciła pustą odpowiedź — brak dowodu`);
+    }
     // Wiersz GATED/BLOCKED/UNKNOWN: sonda potwierdza stan, nie
     // zamienia go w PASS. POŁĄCZONE/WORKING tylko z prawdziwego
     // sygnału w odpowiedzi.
@@ -103,7 +108,7 @@ export function TestHubScreen({ onBack }: { onBack: () => void }) {
         >
           <ArrowLeft size={22} />
         </button>
-        <h1 className="flex-1 text-2xl font-extrabold">Hub testowy v36</h1>
+        <h1 className="flex-1 text-2xl font-extrabold">Hub testowy</h1>
         <FlaskConical size={24} />
       </div>
 

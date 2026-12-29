@@ -1418,7 +1418,7 @@ export function ChatScreen({
                 <div className="pt-6">
                   <div className="flex flex-col items-center text-center">
                     <Mascot
-                      size={196}
+                      size={140}
                       state="idle"
                       interactive
                       label={`Maskotka agenta ${agentName} przy komputerze`}
@@ -1538,7 +1538,7 @@ export function ChatScreen({
               />
             )}
             {attachPanel}
-            {usageBanner}
+            {messages.length > 0 && usageBanner}
             {composer}
           </>
         )}

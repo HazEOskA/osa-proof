@@ -87,7 +87,7 @@ export function ImportStatePanel({ compact = false }: { compact?: boolean }) {
       {fileName && <p className="pt-2 text-xs font-bold" style={{ color: "var(--dim)" }}>
         Plik: {fileName} · {json.length} znaków
       </p>}
-      <textarea value={json} onChange={(e) => setJson(e.target.value)} rows={compact ? 3 : 5}
+      <textarea value={json} onChange={(e) => setJson(e.target.value)} rows={compact ? 2 : 5}
         aria-label="Treść eksportu JSON (wklejka zamiast pliku)"
         placeholder="…albo wklej tu treść eksportu JSON"
         className="mono mt-3 w-full rounded-2xl p-3 text-xs"

@@ -38,7 +38,7 @@ check("search pusty = brak wyników", searchDocs("  ").length === 0);
 
 // Meta mobilne
 check("DOCS_META.format mobilny", DOCS_META.format === "osa.mobile_docs.v1", DOCS_META.format);
-check("DOCS_META.version v44", DOCS_META.version.includes("v44"), DOCS_META.version);
+check("DOCS_META.version v45", DOCS_META.version.includes("v45"), DOCS_META.version);
 check("DOCS_META.source bez desktopowego vercela", !DOCS_META.source.includes("osa-proof-three"));
 check("DOCS_META.repo", DOCS_META.repo === "HazEOskA/osa-proof");
 check("DOCS_META.warning po polsku ze statusami",
@@ -47,7 +47,7 @@ check("DOCS_META.warning po polsku ze statusami",
 
 const all = DOCS_SECTIONS.map((s) => s.body).join("\n");
 for (const token of ["WORKING", "GATED", "BLOCKED", "UNKNOWN", "v37", "286 akcji",
-  "45 WORKING", "czerwone światło", "Gate 0", "Komenda 0", "Ed25519", "Solana Devnet"]) {
+  "50 WORKING", "czerwone światło", "Gate 0", "Komenda 0", "Ed25519", "Solana Devnet"]) {
   check(`treść zawiera ${token}`,
     all.includes(token) || DOCS_SECTIONS.some((s) => s.status === token));
 }

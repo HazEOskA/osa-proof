@@ -106,6 +106,8 @@ import { ContentAddonsScreen } from "./ContentAddons";
 import { IdeSdkScreen } from "./IdeSdk";
 import { AgentHubScreen } from "./AgentHub";
 import { ImportStatePanel } from "./ImportState";
+import { HomeV45 } from "./HomeV45";
+import { SettingsHub } from "./SettingsHub";
 import { hubCounts } from "./testhub/registry";
 import { nativeState } from "./widgets/bridge";
 import { applyActiveFwTheme } from "./framework/themes";
@@ -169,6 +171,8 @@ type View =
   | "testhub"
   | "content"
   | "idesdk"
+  | "settingsClassic"
+  | "parity"
   | "soon";
 
 const PR74_URL = "https://github.com/HazEOskA/osa-proof/pull/74";
@@ -371,6 +375,41 @@ const LAYERS: { name: string; role: string; status: Status }[] = [
   { name: "workflow / skills", role: "dopiero po secret scanie i rotacji kluczy", status: "SOON" },
 ];
 
+function ParityScreen({ onBack }: { onBack: () => void }) {
+  const q = useQuery({ queryKey: ["parityaudit"], queryFn: () => api.parityaudit({}) });
+  return (
+    <>
+      <BackHeader title="Parity" onBack={onBack} />
+      {q.isPending && <p className="font-bold text-[var(--dim)]">Liczę parytet z żywego rejestru akcji…</p>}
+      {q.error && <p className="font-bold">Audyt parytetu FAIL: {String(q.error)}</p>}
+      {q.data && (
+        <div className="space-y-3">
+          <div className="rounded-3xl p-5" style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
+            <p className="text-[34px] leading-none font-black">{q.data.spaceNamesPresent}/{q.data.spaceNamesTotal}</p>
+            <p className="pt-1 font-semibold text-[var(--dim)]">
+              nazw akcji przestrzeni w APK · {q.data.embeddedActions} akcji embedded · źródło: {q.data.source}
+            </p>
+            <p className="pt-2 text-sm font-semibold text-[var(--dim)]">{q.data.detail}</p>
+          </div>
+          {q.data.checks.map((c) => (
+            <div key={c.name} className="flex gap-3 rounded-3xl p-4"
+              style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
+              <span className="font-black" style={{ color: c.ok ? "var(--working)" : "var(--broken)" }}>
+                {c.ok ? "PASS" : "FAIL"}
+              </span>
+              <span><span className="block font-extrabold">{c.name}</span>
+              <span className="block text-sm font-semibold text-[var(--dim)]">{c.detail}</span></span>
+            </div>
+          ))}
+          {q.data.missing.length > 0 && (
+            <p className="font-bold">Brakujące akcje: {q.data.missing.join(", ")}</p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function App() {
   const queryClient = useQueryClient();
   const [view, setViewRaw] = useState<View>(() =>
@@ -461,9 +500,7 @@ export function App() {
   );
   const goModule = (v: string) => {
     if (v === "chat") return openChatList();
-    if (v === "soon-parity")
-      return goSoon("Parity v41", "GATED",
-        "Parytet nazw akcji przestrzeni jest w rejestrze embedded (176/176 nazw, dowód: test-parity-v43 + parityaudit), ale osobny ekran Parity w APK jest GATED — nie udajemy modułu, którego nie ma. Moduły z parytetu otwierasz z siatki pulpitu i huba Agent.");
+    if (v === "soon-parity") return setView("parity");
     setView(v as View);
   };
   const runtime = useQuery({
@@ -688,7 +725,7 @@ export function App() {
   const homeMode = data?.settings.homeMode ?? "agent";
   const dockAll = [
     { id: "chat", label: "Czat", views: ["chat"], go: () => openMainChat() },
-    { id: "spaces", label: "Przestrzenie", views: ["home", "hub", "pulpit"], go: () => setView("home") },
+    { id: "spaces", label: "Przestrzenie", views: ["hub", "pulpit"], go: () => setView("hub") },
     { id: "ideas", label: "Pomysły", views: ["ideas"], go: () => setView("ideas") },
     { id: "feed", label: "Aktualności", views: ["feed"], go: () => setView("feed") },
     { id: "tasks", label: "Zadania", views: ["code"], go: () => setView("code") },
@@ -707,7 +744,7 @@ export function App() {
   const dockLabels = desktopQ.data?.viewMode === "tutorial" ? true : (data?.settings.dockLabels ?? true);
   const category: string =
     view === "home"
-      ? homeMode === "ai-chat" ? "chat" : homeMode === "code-dev" ? "code" : "agent"
+      ? homeMode === "ai-chat" ? "chat" : homeMode === "code-dev" ? "code" : "chat"
       : dockAll.find((d) => (d.views as readonly string[]).includes(view))?.id ?? "spaces";
   const switchHomeMode = (mode: "agent" | "code-dev" | "ai-chat") => {
     saveSettings.mutate({ homeMode: mode });
@@ -1048,6 +1085,8 @@ export function App() {
 
   if (view === "cli") {
     return shell(
+      <>
+      <BackHeader title="CLI Agent" onBack={goBack} />
       <CliAgentScreen
         data={data}
         repo={repo.data}
@@ -1056,7 +1095,8 @@ export function App() {
         conversations={convs.data?.conversations.length ?? 0}
         go={(v) => setView(v)}
         onBack={goBack}
-      />,
+      />
+      </>,
       true,
     );
   }
@@ -1114,6 +1154,7 @@ export function App() {
         style={{ fontFamily: "system-ui, Roboto, sans-serif", background: "#191919" }}
       >
         <div className="relative z-10">
+          <BackHeader title="Pulpit D" onBack={goBack} />
           <div
             className="mt-2 rounded-[28px] p-5 text-white"
             style={{ background: "#262626", border: "1px solid #333333" }}
@@ -1230,14 +1271,34 @@ export function App() {
 
   if (view === "home" && homeMode === "agent") {
     return shell(
-      <MainDesktopScreen agentName={settings.agentName}
-        go={goModule} onOpenChat={openChat}
-        mascotState={mascotState} mascotActivity={mascotActivity.label} />,
+      <HomeV45 agentName={settings.agentName}
+        conversations={convs.data?.conversations ?? []}
+        mainConversationId={desktopQ.data?.mainConversationId ?? null}
+        chainCount={chain.count} integrity={chain.integrity}
+        unread={data.notifications.unread}
+        confirmations={desktopQ.data?.confirmations.length ?? 0}
+        mascotState={mascotState}
+        go={goModule} openChat={openChat} openChatList={openChatList} />,
     );
+  }
+  if (view === "settings") {
+    return shell(
+      <>
+        <BackHeader title="Ustawienia" onBack={goBack} />
+        <p className="-mt-2 px-1 pb-1 text-[14px] font-semibold text-[var(--dim)]">
+          Cała magia w jednym miejscu, ukategoryzowana. Ekran główny zostaje basic.
+        </p>
+        <SettingsHub go={goModule} />
+      </>,
+    );
+  }
+  if (view === "parity") {
+    return shell(<ParityScreen onBack={goBack} />);
   }
   if (view === "hub") {
     return shell(
       <>
+        <BackHeader title="Przestrzenie" onBack={goBack} />
         {settings.backgroundArtwork && <div className="bg-art pointer-events-none fixed inset-x-0 bottom-0 h-72" aria-hidden />}
         <div className="relative flex items-center justify-between pt-2">
           <CircleBtn label="Ustawienia" onClick={() => setView("settings")}>
@@ -1642,7 +1703,7 @@ export function App() {
     );
   }
 
-  if (view === "settings") {
+  if (view === "settingsClassic") {
     const securityLabel =
       settings.security === "immediately"
         ? "Immediately"
@@ -1954,7 +2015,7 @@ export function App() {
   }
 
   if (view === "order") {
-    return shell(<OrderSection onNavigate={(v) => setView(v as View)} />);
+    return shell(<><BackHeader title="Zakon" onBack={goBack} /><OrderSection onNavigate={(v) => setView(v as View)} /></>);
   }
 
   if (view === "tavern") {
@@ -3234,6 +3295,7 @@ export function App() {
     // pasku (Czat/CLI Agent/Code/Guardian) bez zmian.
     return shell(
       <>
+      <BackHeader title="Code" onBack={goBack} />
       <div className="pb-3">
         <CodeSpaceEntryButton onOpen={() => setView("codespace")} />
       </div>
@@ -3291,6 +3353,7 @@ export function App() {
     };
     return shell(
       <>
+        <BackHeader title="Guardian" onBack={goBack} />
         <div className="relative overflow-hidden rounded-3xl" style={{ border: "1px solid var(--border)" }}>
           <img src={muralGuardian} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" style={{ opacity: 0.32 }} />
           <div className="relative px-5 py-5" style={{ background: "linear-gradient(180deg, rgba(5,5,20,.55), rgba(5,5,20,.92))" }}>

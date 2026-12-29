@@ -35,7 +35,7 @@ export const DOCS_META = {
   source: "https://github.com/HazEOskA/osa-proof",
   repo: "HazEOskA/osa-proof",
   repoUrl: "https://github.com/HazEOskA/osa-proof",
-  version: "APK v44 / 1.42",
+  version: "APK v45 / 1.43",
   warning:
     "To dokumentacja aplikacji mobilnej OSA Proof (APK v44 / 1.42), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
 } as const;
@@ -82,10 +82,10 @@ OSA Proof to **warstwa dowodowa dla agentów AI** w telefonie. Agent może gada�
 ## Najważniejsze w skrócie
 
 - **Backend w środku APK** — SQLite/WASM + IndexedDB działają lokalnie w apce, „na klik”. Nie stawiasz osobnego serwera na własnych plecach.
-- **286 akcji** embedded (176/176 nazw przestrzeni) w stanie v44 / 1.42 (pakiet \`dev.osatechgpt.osaproof\`).
+- **286 akcji** embedded (176/176 nazw przestrzeni) w stanie v45 / 1.43 (pakiet \`dev.osatechgpt.osaproof\`).
 - **Trzy tryby główne**: 1 Agent, 2 Code Dev, 3 AI Czat — plus układy ekranu A/B/C/D i 11 motywów premium.
 - **Podpinki na klik**: GitHub, Google, MCP, Docker Sandbox i inne — agent pyta kartą Gate 0, zanim cokolwiek podepnie.
-- **Hub testowy z czerwonym światłem**: audyt 68 funkcji mówi wprost, co działa (45 WORKING), a co nie (9 GATED, 3 BLOCKED, 11 UNKNOWN).
+- **Hub testowy z czerwonym światłem**: audyt 73 funkcji mówi wprost, co działa (50 WORKING), a co nie (9 GATED, 3 BLOCKED, 11 UNKNOWN).
 
 > Ta dokumentacja opisuje aplikację mobilną i działa offline. Statusy przy sekcjach są uczciwe: GATED i BLOCKED nie udają WORKING, a UNKNOWN znaczy brak dowodu z urządzenia.
 
@@ -103,11 +103,11 @@ OSA Proof to **warstwa dowodowa dla agentów AI** w telefonie. Agent może gada�
     status: "WORKING",
     body: `## Instalacja
 
-1. Pobierz APK z folderu „Osa apk” na Dysku Google (najnowsza wersja: **v37 / 1.35**, nowe logo OSA).
+1. Pobierz APK z folderu „Osa apk” na Dysku Google (najnowsza wersja: **v45 / 1.43**, czysty ekran czatu + drawer + ustawienia w jednym miejscu).
 2. Zainstaluj jako **aktualizację poprzedniej wersji, bez odinstalowania** — dane, konfiguracja, dock i łańcuch receiptów zostają na miejscu. Migracje bazy dokładają tabele, nie kasują stanu.
 3. Po pierwszym uruchomieniu apka działa lokalnie: backend jest w środku APK, więc Proof, receipti i większość modułów nie potrzebują sieci ani osobnego serwera.
 
-> Runtime i wygląd v37 na fizycznym telefonie właściciela (S22) mają status UNKNOWN do jego testu instalacji. Build, podpis apksigner (v1/v2/v3) i testy lokalne przeszły — to dowód buildu, nie dowód z urządzenia.
+> Runtime i wygląd v45 na fizycznym telefonie właściciela (Galaxy A56) mają status UNKNOWN do jego testu instalacji. Build, podpis apksigner (v1/v2/v3) i testy lokalne przeszły — to dowód buildu, nie dowód z urządzenia.
 
 ## Pierwszy receipt w 3 krokach
 
@@ -508,7 +508,7 @@ Wersja v37 / 1.35 zmieniła wyłącznie logo aplikacji (wyjątek od czerwonego �
 
 Hub testowy mówi wprost: **co wprowadzaliśmy od v1 do v41 i co faktycznie działa** wg dowodu — testu lokalnego, sondy w apce albo urządzenia. GATED nie udaje PASS, UNKNOWN nie udaje WORKING.
 
-## Audyt 68 funkcji (v41, 26.12.2026; audyt bazowy v36: 60 funkcji 37/8/4/11)
+## Audyt 68 funkcji — historyczny (v41, 26.12.2026; audyt bazowy v36: 60 funkcji 37/8/4/11)
 
 | Status | Ile | Znaczenie |
 |---|---|---|
@@ -555,11 +555,11 @@ NeurOSA to **wspólna pamięć agentów** ekosystemu OSA, dostępna przez MCP: r
 |---|---|
 | Wersja APK | v44 / 1.42 (versionCode 44) |
 | Pakiet | \`dev.osatechgpt.osaproof\` |
-| Akcje embedded | 285 (176/176 nazw przestrzeni) |
+| Akcje embedded | 286 (176/176 nazw przestrzeni) |
 | Skill Engine | S01–S25 komplet |
 | Widgety | 10 + szablon Dolina Krzemowa |
 | Motywy / układy | 11 motywów, układy A/B/C/D, tryby 1/2/3 |
-| Audyt hubu | 68 funkcji: 45 WORKING / 9 GATED / 3 BLOCKED / 11 UNKNOWN |
+| Audyt hubu | 73 funkcje: 50 WORKING / 9 GATED / 3 BLOCKED / 11 UNKNOWN |
 | Suite'y testowe | tester-env v39: wszystkie suite'y + smoke + probe bundla (raport JSON+MD) |
 
 ## Słownik statusów
