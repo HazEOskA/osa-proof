@@ -147,6 +147,12 @@ const docs = path.join(root, "apps", "web", "docs");
 if (!fs.existsSync(path.join(docs, "index.html"))) throw new Error("apps/web/docs/index.html missing");
 fs.cpSync(docs, path.join(output, "docs"), { recursive: true });
 
+// Publish the standalone agentic frontend at /studio next to the dashboard.
+const studio = path.join(root, "apps", "studio");
+if (fs.existsSync(path.join(studio, "index.html"))) {
+  fs.cpSync(studio, path.join(output, "studio"), { recursive: true });
+}
+
 console.log("OSA dashboard built:", output);
 }
 

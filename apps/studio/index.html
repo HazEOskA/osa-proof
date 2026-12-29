@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OSA Studio — Agentic Workspace, IDE, CLI & Memory</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23eceef2' stroke-width='1.8'%3E%3Crect width='20' height='20' rx='5' fill='%230b0c0e' stroke='none'/%3E%3Cpolygon points='10,3 16,6.5 16,13.5 10,17 4,13.5 4,6.5'/%3E%3Ccircle cx='10' cy='10' r='2' fill='%23eceef2' stroke='none'/%3E%3C/svg%3E" />
+  <meta name="description" content="Precision agentic chat workspace for OSA Proof with integrated codebase explorer, code editor, diff review, interactive CLI terminal, persistent memory studio, and runtime options." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Command Bar -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <button id="btn-toggle-sidebar" class="icon-btn" title="Przełącz panel boczny (⌘B)" aria-label="Przełącz panel boczny">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="6" y1="2.5" x2="6" y2="13.5"/></svg>
+        </button>
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <polygon points="10,2.2 17,6.2 17,13.8 10,17.8 3,13.8 3,6.2"/>
+              <circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+          <span class="brand-name">OSA Studio</span>
+          <span class="crumb-sep">/</span>
+          <span class="workspace-crumb">
+            <span class="repo-name">osa-proof</span>
+            <span class="branch-tag">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="6" r="1.5"/><path d="M4.5 5.5v5M11.5 7.5c0 2.5-3.5 2.2-5.5 3.8"/></svg>
+              main
+            </span>
+          </span>
+        </div>
+      </div>
+
+      <nav class="topbar-center" aria-label="Główna nawigacja">
+        <div class="mode-switch" role="tablist">
+          <button class="mode-tab is-active" role="tab" data-view="chat" id="nav-view-chat">Czat</button>
+          <button class="mode-tab" role="tab" data-view="memory" id="nav-view-memory">Memory</button>
+          <button class="mode-tab" role="tab" data-view="options" id="nav-view-options">Opcje</button>
+        </div>
+        <button id="btn-palette" class="palette-trigger" aria-label="Otwórz paletę poleceń">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L13.5 13.5"/></svg>
+          <span>Szukaj plików, poleceń, pamięci…</span>
+          <kbd>⌘K</kbd>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <button id="btn-api-status" class="status-chip" title="Status połączenia z backendem OSA Proof">
+          <span class="status-dot is-local"></span>
+          <span id="api-status-label">Offline · Snapshot</span>
+        </button>
+        <button id="btn-toggle-terminal" class="icon-btn" title="Terminal CLI (⌘J)" aria-label="Przełącz terminal">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M5 6.5L7.5 8.5L5 10.5M8.5 10.5H11"/></svg>
+        </button>
+        <button id="btn-toggle-workbench" class="icon-btn is-active" title="Panel IDE (⌘\)" aria-label="Przełącz panel IDE">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="10" y1="2.5" x2="10" y2="13.5"/></svg>
+        </button>
+        <button id="btn-theme-cycle" class="icon-btn" title="Zmień motyw (Obsidian / Graphite / Paper)" aria-label="Zmień motyw">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.2M8 12.8V14M2 8h1.2M12.8 8H14M3.8 3.8l.85.85M11.35 11.35l.85.85M12.2 3.8l-.85.85M4.65 11.35l-.85.85"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="workspace-body" id="workspace-body">
+      <!-- Left Sidebar: Threads & Codebase -->
+      <aside class="sidebar" id="sidebar" aria-label="Wątki i codebase">
+        <div class="sidebar-top">
+          <button id="btn-new-chat" class="btn-new-thread">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+            <span>Nowy wątek</span>
+            <kbd>⌘N</kbd>
+          </button>
+          <div class="segmented" role="tablist" aria-label="Tryb panelu bocznego">
+            <button class="seg-btn is-active" id="tab-threads" role="tab" data-sidebar="threads">Wątki</button>
+            <button class="seg-btn" id="tab-codebase" role="tab" data-sidebar="codebase">Codebase</button>
+          </div>
+        </div>
+
+        <div class="sidebar-search">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L13 13"/></svg>
+          <input id="sidebar-filter" type="text" placeholder="Filtruj wątki…" autocomplete="off" />
+        </div>
+
+        <!-- Threads Panel -->
+        <div class="sidebar-scroll" id="panel-threads"></div>
+
+        <!-- Codebase Tree Panel -->
+        <div class="sidebar-scroll is-hidden" id="panel-codebase">
+          <div class="codebase-meta">
+            <span>Pliki repozytorium</span>
+            <span id="codebase-count" class="mono-dim">0</span>
+          </div>
+          <div id="file-tree" class="file-tree" role="tree"></div>
+        </div>
+
+        <footer class="sidebar-footer">
+          <button class="sidebar-foot-btn" id="foot-memory">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.2c-2.5 0-4.5 1.8-4.5 4.2 0 1.4.7 2.6 1.8 3.4l.2 2.2h5l.2-2.2c1.1-.8 1.8-2 1.8-3.4 0-2.4-2-4.2-4.5-4.2z"/><line x1="6" y1="13.8" x2="10" y2="13.8"/></svg>
+            <span>Memory</span>
+            <span id="foot-memory-count" class="foot-count">0</span>
+          </button>
+          <button class="sidebar-foot-btn" id="foot-options">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 2v1.3M8 12.7V14M2 8h1.3M12.7 8H14M3.75 3.75l.9.9M11.35 11.35l.9.9M12.25 3.75l-.9.9M4.65 11.35l-.9.9"/></svg>
+            <span>Opcje</span>
+            <kbd>⌘,</kbd>
+          </button>
+        </footer>
+      </aside>
+
+      <!-- Center + Right + Bottom Main Column -->
+      <main class="main-region" id="main-region">
+        <!-- VIEW: CHAT + WORKBENCH -->
+        <div class="chat-workbench-split" id="view-chat">
+          <!-- Center Agentic Chat Stage -->
+          <section class="chat-stage" aria-label="Czat agentowy">
+            <div class="chat-header">
+              <div class="chat-title-group">
+                <h1 id="active-thread-title" class="chat-title">Nowy wątek</h1>
+                <span id="active-thread-meta" class="chat-meta">Agent · Claude Sonnet 4.5</span>
+              </div>
+              <div class="chat-header-actions">
+                <button class="subtle-btn" id="btn-thread-memory" title="Wstrzyknięte wspomnienia">
+                  <span class="dot-mem"></span>
+                  <span id="thread-mem-label">0 w pamięci</span>
+                </button>
+                <button class="subtle-btn" id="btn-export-thread" title="Eksportuj wątek do Markdown">Eksport</button>
+              </div>
+            </div>
+
+            <div class="chat-scroll" id="chat-scroll">
+              <div class="chat-container" id="chat-messages"></div>
+            </div>
+
+            <!-- Composer Area -->
+            <div class="composer-dock">
+              <div class="composer-inner">
+                <!-- Autocomplete popup for / and @ -->
+                <div id="composer-popup" class="composer-popup is-hidden" role="listbox"></div>
+
+                <div class="composer-box" id="composer-box">
+                  <div class="context-chips" id="context-chips"></div>
+                  <textarea
+                    id="composer-input"
+                    rows="1"
+                    placeholder="Napisz zadanie, wpisz @ aby dołączyć plik lub / dla poleceń…"
+                    aria-label="Wiadomość do agenta"
+                  ></textarea>
+                  <div class="composer-toolbar">
+                    <div class="toolbar-left">
+                      <button class="tool-pill" id="btn-attach-file" title="Dołącz plik z codebase (@)">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M12.5 7.2L7.3 12.4a3 3 0 01-4.2-4.2l6-6a2 2 0 012.8 2.8l-5.8 5.8a1 1 0 01-1.4-1.4L10 4.2"/></svg>
+                        <span>Plik</span>
+                      </button>
+                      <select id="select-model" class="tool-select" aria-label="Wybierz model"></select>
+                      <select id="select-mode" class="tool-select" aria-label="Tryb pracy agenta">
+                        <option value="agent">Agent</option>
+                        <option value="plan">Plan</option>
+                        <option value="ask">Ask</option>
+                      </select>
+                      <button class="tool-pill is-on" id="btn-toggle-mem-inject" title="Automatycznie dołączaj przypięte wspomnienia">
+                        <span>Memory</span>
+                        <span id="composer-mem-count" class="pill-num">0</span>
+                      </button>
+                    </div>
+                    <div class="toolbar-right">
+                      <span class="composer-hint" id="composer-hint">↵ wyślij</span>
+                      <button id="btn-send" class="btn-send" title="Wyślij wiadomość" aria-label="Wyślij">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V3.5M4 7.2L8 3.2l4 4"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Vertical Resizer -->
+          <div class="resizer-v" id="resizer-workbench" title="Przeciągnij, aby zmienić szerokość IDE"></div>
+
+          <!-- Right Workbench: IDE / Diff / Inspector -->
+          <aside class="workbench" id="workbench" aria-label="Środowisko IDE i podgląd diff">
+            <div class="workbench-tabs-bar">
+              <div class="ide-tabs" id="ide-tabs"></div>
+              <div class="workbench-mode-switch">
+                <button class="wb-mode-btn is-active" data-wb="code" id="wb-btn-code">Code</button>
+                <button class="wb-mode-btn" data-wb="diff" id="wb-btn-diff">Diff</button>
+                <button class="wb-mode-btn" data-wb="memory" id="wb-btn-memory">Ctx</button>
+              </div>
+            </div>
+
+            <div class="ide-breadcrumb">
+              <span id="ide-file-path" class="mono-path">apps/web/assets/osa-api-client.js</span>
+              <div class="ide-actions">
+                <button class="mini-btn" id="btn-ide-mention" title="Dodaj plik do czatu">@czat</button>
+                <button class="mini-btn" id="btn-ide-explain" title="Poproś agenta o analizę pliku">Wyjaśnij</button>
+                <button class="mini-btn is-primary" id="btn-ide-save" title="Zapisz zmiany (⌘S)">Zapisz</button>
+              </div>
+            </div>
+
+            <!-- Code Editor Pane -->
+            <div class="workbench-pane" id="pane-code">
+              <div class="editor-wrap">
+                <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
+                <div class="editor-surface">
+                  <pre class="editor-highlight" id="editor-highlight" aria-hidden="true"></pre>
+                  <textarea id="editor-textarea" class="editor-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Edytor kodu"></textarea>
+                </div>
+              </div>
+              <div class="editor-status">
+                <span id="editor-lang">JavaScript</span>
+                <span id="editor-cursor">Ln 1, Col 1</span>
+                <span id="editor-dirty">Zapisany</span>
+              </div>
+            </div>
+
+            <!-- Diff Viewer Pane -->
+            <div class="workbench-pane is-hidden" id="pane-diff">
+              <div class="diff-toolbar">
+                <div class="diff-meta">
+                  <span id="diff-title">Proponowana zmiana agenta</span>
+                  <span id="diff-stats" class="diff-stats"></span>
+                </div>
+                <div class="diff-btns">
+                  <button class="mini-btn" id="btn-diff-reject">Odrzuć</button>
+                  <button class="mini-btn is-primary" id="btn-diff-accept">Zastosuj patch</button>
+                </div>
+              </div>
+              <div class="diff-body" id="diff-body"></div>
+            </div>
+
+            <!-- Context / Memory Quick Pane -->
+            <div class="workbench-pane is-hidden" id="pane-wb-memory">
+              <div class="wb-ctx-header">
+                <div>
+                  <div class="wb-ctx-title">Aktywny kontekst wątku</div>
+                  <div class="wb-ctx-sub">Przypięte wspomnienia i załączone pliki wysyłane do modelu.</div>
+                </div>
+                <button class="mini-btn" id="btn-open-full-memory">Otwórz Studio</button>
+              </div>
+              <div class="wb-ctx-list" id="wb-ctx-list"></div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- VIEW: MEMORY STUDIO -->
+        <section class="full-view is-hidden" id="view-memory" aria-label="Memory Studio">
+          <div class="full-view-inner">
+            <div class="view-header">
+              <div>
+                <h1 class="view-title">Memory Studio</h1>
+                <p class="view-subtitle">Trwała pamięć agentów z zakresem (<code class="inline-code">workspace</code>, <code class="inline-code">global</code>, <code class="inline-code">verified</code>), pochodzeniem i symulatorem odpytywania NeurOSA.</p>
+              </div>
+              <div class="view-header-actions">
+                <button class="btn-ghost" id="btn-mem-refresh">Sprawdź backend</button>
+                <button class="btn-primary" id="btn-mem-add-toggle">Dodaj wpis</button>
+              </div>
+            </div>
+
+            <div class="mem-status-bar">
+              <span class="status-dot is-local" id="mem-backend-dot"></span>
+              <span id="mem-backend-text">Tryb lokalny (localStorage) · Backend <code class="inline-code">/memory/status</code> niedostępny w podglądzie statycznym</span>
+              <span class="mono-dim" id="mem-count-summary">0 wpisów · 0 przypiętych</span>
+            </div>
+
+            <form class="mem-create-form is-hidden" id="mem-create-form">
+              <div class="form-row">
+                <label class="field-label" for="mem-new-text">Treść wspomnienia</label>
+                <textarea id="mem-new-text" rows="2" placeholder="np. Vercel buduje frontend z katalogu dashboard-src przez scripts/build-dashboard.cjs." required></textarea>
+              </div>
+              <div class="form-inline">
+                <div class="form-group">
+                  <label class="field-label" for="mem-new-scope">Zakres</label>
+                  <select id="mem-new-scope" class="form-select">
+                    <option value="workspace">workspace</option>
+                    <option value="global">global</option>
+                    <option value="verified">verified</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="field-label" for="mem-new-kind">Pochodzenie</label>
+                  <select id="mem-new-kind" class="form-select">
+                    <option value="user_statement">user_statement</option>
+                    <option value="code_fact">code_fact</option>
+                    <option value="agent_note">agent_note</option>
+                    <option value="receipt">receipt</option>
+                  </select>
+                </div>
+                <label class="check-inline">
+                  <input type="checkbox" id="mem-new-pin" checked />
+                  <span>Przypnij do czatu</span>
+                </label>
+                <div class="form-btns">
+                  <button type="button" class="btn-ghost" id="btn-mem-cancel">Anuluj</button>
+                  <button type="submit" class="btn-primary">Zapisz</button>
+                </div>
+              </div>
+            </form>
+
+            <div class="mem-controls">
+              <div class="segmented">
+                <button class="seg-btn is-active" data-mem-filter="all">Wszystkie</button>
+                <button class="seg-btn" data-mem-filter="pinned">Przypięte</button>
+                <button class="seg-btn" data-mem-filter="workspace">workspace</button>
+                <button class="seg-btn" data-mem-filter="verified">verified</button>
+              </div>
+              <input id="mem-search-input" class="field-input mem-search" type="text" placeholder="Szukaj w pamięci…" />
+            </div>
+
+            <div class="memory-list" id="memory-list"></div>
+
+            <div class="recall-simulator">
+              <div class="recall-head">
+                <h2 class="section-heading">Symulator Recall</h2>
+                <span class="mono-dim" id="recall-hash">sha256: —</span>
+              </div>
+              <div class="recall-row">
+                <input id="recall-query" class="field-input" type="text" placeholder="Wpisz zapytanie, np. build dashboard albo solana devnet…" />
+                <button class="btn-ghost" id="btn-run-recall">Symuluj odczyt</button>
+              </div>
+              <div id="recall-output" class="recall-output">Wpisz zapytanie, aby zobaczyć dopasowane wpisy i deterministyczny hash kontekstu.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: OPTIONS / SETTINGS -->
+        <section class="full-view is-hidden" id="view-options" aria-label="Opcje i konfiguracja">
+          <div class="full-view-inner options-layout">
+            <aside class="options-nav" aria-label="Sekcje ustawień">
+              <h1 class="view-title options-title">Opcje</h1>
+              <button class="opt-nav-btn is-active" data-opt="runtime">Model i Runtime</button>
+              <button class="opt-nav-btn" data-opt="agent">Zachowanie agenta</button>
+              <button class="opt-nav-btn" data-opt="tools">Narzędzia i MCP</button>
+              <button class="opt-nav-btn" data-opt="editor">Edytor i Terminal</button>
+              <button class="opt-nav-btn" data-opt="appearance">Wygląd i dane</button>
+            </aside>
+            <div class="options-content" id="options-content"></div>
+          </div>
+        </section>
+
+        <!-- Bottom Resizable CLI / Terminal Drawer -->
+        <div class="resizer-h is-hidden" id="resizer-terminal" title="Przeciągnij, aby zmienić wysokość terminala"></div>
+        <section class="terminal-drawer is-hidden" id="terminal-drawer" aria-label="Terminal CLI">
+          <div class="terminal-tabs-bar">
+            <div class="term-tabs">
+              <button class="term-tab is-active" data-term="cli">Terminal</button>
+              <button class="term-tab" data-term="logs">Agent Log</button>
+              <button class="term-tab" data-term="proofs">Proof Receipts</button>
+            </div>
+            <div class="term-quick">
+              <button class="chip-cmd" data-cmd="ls">ls</button>
+              <button class="chip-cmd" data-cmd="git status">git status</button>
+              <button class="chip-cmd" data-cmd="npm run build">npm run build</button>
+              <button class="chip-cmd" data-cmd="osa doctor">osa doctor</button>
+              <button class="icon-btn-sm" id="btn-term-clear" title="Wyczyść terminal">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 6.5v6M8 6.5v6M11 6.5v6M4 4.5l.6 8.5h6.8l.6-8.5"/></svg>
+              </button>
+              <button class="icon-btn-sm" id="btn-term-close" title="Zamknij terminal (⌘J)">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- CLI Panel -->
+          <div class="term-body" id="term-panel-cli">
+            <div class="term-output" id="term-output"></div>
+            <div class="term-input-row">
+              <span class="term-prompt">~/osa-proof <span class="prompt-branch">(main)</span> $</span>
+              <input id="term-input" type="text" spellcheck="false" autocomplete="off" placeholder="help, ls, cat <plik>, git status, osa verify, osa memory list…" aria-label="Polecenie CLI" />
+            </div>
+          </div>
+
+          <!-- Agent Logs Panel -->
+          <div class="term-body is-hidden" id="term-panel-logs">
+            <div class="term-output" id="agent-logs-output"></div>
+          </div>
+
+          <!-- Proof Receipts Panel -->
+          <div class="term-body is-hidden" id="term-panel-proofs">
+            <div class="proofs-table-wrap" id="proofs-table-wrap"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Command Palette Modal (⌘K) -->
+  <div id="palette-backdrop" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Paleta poleceń">
+    <div class="palette-modal">
+      <div class="palette-input-wrap">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L13.5 13.5"/></svg>
+        <input id="palette-input" type="text" placeholder="Szukaj plików, wątków, poleceń, pamięci…" autocomplete="off" />
+        <kbd>Esc</kbd>
+      </div>
+      <div id="palette-results" class="palette-results"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
