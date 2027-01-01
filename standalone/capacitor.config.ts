@@ -13,6 +13,13 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: false,
   },
+  plugins: {
+    // Natywny HTTP dla RPC Solana Devnet: publiczne RPC zwraca 403 dla
+    // originu WebView (https://localhost), CapacitorHttp omija CORS/origin.
+    CapacitorHttp: {
+      enabled: true,
+    },
+  },
 };
 
 export default config;

@@ -1,6 +1,7 @@
 // Social login screen (standalone/APK addition): GitHub/Google OAuth
 // in the system browser, PKCE polling collects the backend session.
 // No admin token for users; it stays an emergency fallback in settings.
+import { durableRemove, durableSet } from "./durable-config";
 import { useEffect, useRef, useState } from "react";
 import {
   ENDPOINT_KEY,
@@ -90,8 +91,8 @@ export function Login({ onDone }: { onDone: () => void }) {
           const result = await poll.json().catch(() => null);
           if (result?.status === "done" && result.session_token) {
             if (pollTimer.current) window.clearInterval(pollTimer.current);
-            localStorage.setItem(SESSION_KEY, result.session_token);
-            localStorage.setItem(USER_KEY, JSON.stringify(result.user ?? {}));
+            durableSet(SESSION_KEY, result.session_token);
+            durableSet(USER_KEY, JSON.stringify(result.user ?? {}));
             setStatus(`Zalogowano: ${result.user?.login ?? ""}`);
             setTimeout(onDone, 400);
           } else if (result?.status === "expired") {
@@ -115,8 +116,8 @@ export function Login({ onDone }: { onDone: () => void }) {
         headers: adminToken ? { authorization: `Bearer ${adminToken}` } : {},
       });
       if (!res.ok) { setStatus(`Backend odrzucił token (HTTP ${res.status}).`); return; }
-      localStorage.setItem(ENDPOINT_KEY, clean);
-      if (adminToken) localStorage.setItem(TOKEN_KEY, adminToken);
+      durableSet(ENDPOINT_KEY, clean);
+      if (adminToken) durableSet(TOKEN_KEY, adminToken);
       onDone();
     } catch (e) {
       setStatus(`Brak połączenia: ${e instanceof Error ? e.message : String(e)}`);

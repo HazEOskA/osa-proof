@@ -51,6 +51,22 @@ export const MEMBER_READ_ACTIONS = new Set([
   "getMascots",
   "listConversations",
   "getConversation",
+  // Karczma: member widzi sesje/zdarzenia read-only; mutacje owner-only.
+  "tavernGetSession",
+  "tavernListSessions",
+  "tavernPollEvents",
+  // Network Gate: member widzi stan read-only; bramka/commit owner-only.
+  "ngGetState",
+  // IDE+SDK/parytet v43: odczyty read-only; mutacje/Gate 0 owner-only.
+  "idesdkstate", "sdkverifyreceipt", "sdkverifyexport", "sdkexportreceipt",
+  "sdkpackage", "parityaudit", "featureflagsstate", "getdurabilitystatus",
+  "getagentprofile", "docsframeworkstate", "getwidgetengine", "widgetsync",
+  "validateskillmanifest", "routeskill", "listskillversions",
+  "searchskilldocuments", "getconnectagentrequests",
+  // Aliasy domykające 176/176: tylko odczyty; mutacje/płatne owner-only
+  // (getskillreplay reexecute dodatkowo wymaga właściciela w handlerze).
+  "getclaudeframework", "exportskill", "exportskillmarketplace",
+  "exportskillpassport", "getskillreplay",
 ]);
 
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;

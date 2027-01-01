@@ -1,10 +1,21 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { App as CapacitorApp } from "@capacitor/app";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim, setFailureNoticeText } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import {
 Activity,
 Anchor,
+Archive,
+Beer,
+CalendarClock,
+Globe,
+Image,
+LayoutGrid,
+CircleUserRound,
+SquareCheckBig,
+Lightbulb,
+Mic,
 ArrowLeft,
 Bell,
 BookOpen,
@@ -24,6 +35,7 @@ Lock,
 Mail,
 MessageSquare,
 Network,
+Newspaper,
 Palette,
 PenLine,
 Plug,
@@ -67,10 +79,38 @@ import { ProConsoleScreen } from "./ProConsole";
 import { CliAgentScreen } from "./CliAgent";
 import { CodeScreen } from "./Code";
 import { IntegrationsScreen } from "./Integrations";
+import { ProviderHubScreen } from "./ProviderHub";
 import { ContractRegistryScreen } from "./ContractRegistry";
 import { MissionReplayScreen } from "./MissionReplay";
 import { N8, N8_SHORT } from "./n8";
 import { Guardian } from "./guardian/Guardian";
+import { GUARDIAN_TILES } from "./guardian/prefs";
+import muralGuardian from "./assets/order/mural-guardian.webp";
+import { OrderSection } from "./order/OrderSection";
+import { CodeSpaceEntryButton, CodeSpaceScreen } from "./codespace";
+import { TavernScreen } from "./tavern/Tavern";
+import { FrameworkScreen } from "./framework/Framework";
+import { DocsScreen } from "./docs";
+import { NetworkGateScreen } from "./networkgate/NetworkGate";
+import { SkillsScreen } from "./skills/Skills";
+import { WidgetsScreen } from "./widgets/Widgets";
+import { GlobalSettingsScreen } from "./GlobalSettings";
+import { AgentProfileScreen } from "./AgentProfile";
+import { FeedScreen, IdeasScreen } from "./IdeasFeed";
+import { AgentGarageScreen } from "./AgentGarage";
+import { ConnectGateScreen } from "./ConnectGate";
+import { MainDesktopScreen } from "./MainDesktop";
+import { SandboxScreen } from "./SandboxView";
+import { TestHubScreen } from "./testhub/TestHub";
+import { ContentAddonsScreen } from "./ContentAddons";
+import { IdeSdkScreen } from "./IdeSdk";
+import { AgentHubScreen } from "./AgentHub";
+import { ImportStatePanel } from "./ImportState";
+import { HomeV45 } from "./HomeV45";
+import { SettingsHub } from "./SettingsHub";
+import { hubCounts } from "./testhub/registry";
+import { nativeState } from "./widgets/bridge";
+import { applyActiveFwTheme } from "./framework/themes";
 
 setFailureNoticeText(() => "Coś się wysypało po stronie serwera. Spróbuj jeszcze raz.");
 
@@ -82,6 +122,8 @@ type Check = { name: string; ok: boolean; detail: string };
 type Status = "WORKING" | "SOON" | "GATED" | "NOT WORKING" | "MISSING" | "NOT FUNDED" | "UNKNOWN" | "FAIL" | "NIEZWERYFIKOWANY" | "NIEPODPIĘTY";
 type View =
   | "home"
+  | "hub"
+  | "pulpit"
   | "agent"
   | "agentSettings"
   | "settings"
@@ -99,8 +141,11 @@ type View =
   | "chat"
   | "layers"
   | "fleet"
+  | "order"
+  | "tavern"
   | "mcp"
   | "integrations"
+  | "providers"
   | "contract"
   | "replay"
   | "plugins"
@@ -109,7 +154,25 @@ type View =
   | "pro"
   | "cli"
   | "code"
-  | "soonTab"
+  | "codespace"
+  | "guardianTab"
+  | "docs"
+  | "framework"
+  | "networkgate"
+  | "skills"
+  | "widgets"
+  | "globalsettings"
+  | "agentprofile"
+  | "ideas"
+  | "feed"
+  | "garage"
+  | "connect"
+  | "sandbox"
+  | "testhub"
+  | "content"
+  | "idesdk"
+  | "settingsClassic"
+  | "parity"
   | "soon";
 
 const PR74_URL = "https://github.com/HazEOskA/osa-proof/pull/74";
@@ -294,6 +357,10 @@ const GATE_ROWS: { name: string; status: Status; proof: string }[] = [
   { name: "Pro / Console (panele audytu)", status: "WORKING", proof: "8 paneli na audycie READ_ONLY main @08616e3d: graf dowodów z prawdziwego łańcucha, obserwowalność/timeline, tokenizacja 4 znaki/token z licznikami czatu (billing MISSING), routing fleet, Jev supervisor review, cognitive plan, control plane read-only, tabela 33 pakietów; statusy repo jako migawka, nie LIVE" },
   { name: "CLI Agent · OSATECH design", status: "WORKING", proof: "profil agenta, Providers i Memory & Learning jak ze screenshotów Hermesa + desktopowy terminal OSA CLI v0.3.0 graffiti cyan/magenta; komendy status/proof/fleet/mcp/plugins/repo czytają prawdziwy stan tej przestrzeni, wartości hosta (Fable 5.2, Skills 39, Plugins 52, Connected) oznaczone jako migawka, klucze redacted, moduły OSINT nie są tu wykonywane" },
   { name: "Docsy na mainie osa-proof", status: "WORKING", proof: "docs/ARCHITECTURE.md i SECURITY.md na mainie po merge PR #74 przez Osę (squash cdbd7812, 2026-12-19 00:58 UTC); żywy status repo w zakładce Repo" },
+  { name: "Network Gate (koordynacja agentów)", status: "WORKING", proof: "Pulpit D ikona Network Gate / hub Agent → Network Gate: agenci ze sygnalizacją GO/WAIT/STOP, budżety tokenów/kosztów per agent i globalny (0 = bez limitu), kill switch (globalny STOP blokuje commity), propose bez bramki nie commituje, zatwierdzenie bramki człowieka commituje i pieczętuje receipt Ed25519 w łańcuchu OSA Proof, odrzucenie bez receiptu, audit log propose/approve/reject/commit/kill/budget-block. Koncepcja inspirowana Network-AI (MIT, Jovan Marinovic), implementacja własna OSA bez kodu upstream; test scripts/test-network-gate.ts" },
+  { name: "Pomysły", status: "WORKING", proof: "dock Pomysły / hub Agent → Pomysły: własne pomysły (tytuł/opis) trwałe w embedded SQLite (tabela ideas, migracja 0014), statusy nowy/w toku/odrzucony/zrobiony, zmiana statusu/edycja/usunięcie za Gate 0 confirm, import z lokalnej kolejki propozycji (ng_proposals pending + fw_queue queued, dedup sourceRef) tylko z prawdziwych danych — brak propozycji = GATED z powodem, findings Researcherów nie są wymyślane; eksport/import z konfiguracją (sekcja ideasFeed)" },
+  { name: "Aktualności (Feed)", status: "WORKING", proof: "dock Aktualności (konfigurowalny) / profil agenta / Pomysły: wpisy wyłącznie z prawdziwych zdarzeń embedded (receipti, anchory, rejestr kontraktu, PR-y/runy z cache GitHub, dostawy pluginów, weryfikacje, powiadomienia, pomysły, system), źródło+czas per wpis, filtry kategorii z licznikami, klik = szczegóły i przejście do receiptu/pomysłu/linku, status źródeł z powodem UNKNOWN, pusta baza = uczciwy pusty stan, badge tylko prawdziwe nieprzeczytane od feed_last_seen_at" },
+  { name: "OSA IDE + SDK (v45)", status: "WORKING", proof: "pulpit (siatka IDE+SDK 1 klik)/hub Agent/Ustawienia Dev → OSA IDE + SDK: 8 akcji idesdkstate/runsdke2e/sdkseal/sdkverifyreceipt/sdkverifyexport/sdkexportreceipt/sdkpackage/osacli na proof-core, E2E seal/verify/eksport-bez-bazy/tamper FAIL/wektor z werdyktem receiptem, pakiet osa-proof-sdk core v0.1.0 zero zależności, IDE Context z diffem za Gate 0, CLI osa; eksport osa-proof-receipt.v0, fale 1:1: S1 SDK core/I1 edytor Context/CLI WORKING tylko po dowodzie w łańcuchu tej bazy, S2 klient HTTP+Gate/S3 publikacja npm/I2 terminal+git/I3 panel agenta GATED; 286 akcji, 176/176 nazw przestrzeni; test scripts/test-ide-sdk-v43.ts + test-parity-v43.ts + test-1do1-v44.ts" },
   { name: "Secret-scan CI na każdym PR", status: "NOT WORKING", proof: "opcjonalny gitleaks workflow do dodania ręcznie przez Osę w repo; claim w SECURITY.md już prawdziwy: automated secret scanning nie jest włączony dla każdego PR, przeglądaj diff przed merge" },
 ];
 
@@ -308,10 +375,73 @@ const LAYERS: { name: string; role: string; status: Status }[] = [
   { name: "workflow / skills", role: "dopiero po secret scanie i rotacji kluczy", status: "SOON" },
 ];
 
+function ParityScreen({ onBack }: { onBack: () => void }) {
+  const q = useQuery({ queryKey: ["parityaudit"], queryFn: () => api.parityaudit({}) });
+  return (
+    <>
+      <BackHeader title="Parity" onBack={onBack} />
+      {q.isPending && <p className="font-bold text-[var(--dim)]">Liczę parytet z żywego rejestru akcji…</p>}
+      {q.error && <p className="font-bold">Audyt parytetu FAIL: {String(q.error)}</p>}
+      {q.data && (
+        <div className="space-y-3">
+          <div className="rounded-3xl p-5" style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
+            <p className="text-[34px] leading-none font-black">{q.data.spaceNamesPresent}/{q.data.spaceNamesTotal}</p>
+            <p className="pt-1 font-semibold text-[var(--dim)]">
+              nazw akcji przestrzeni w APK · {q.data.embeddedActions} akcji embedded · źródło: {q.data.source}
+            </p>
+            <p className="pt-2 text-sm font-semibold text-[var(--dim)]">{q.data.detail}</p>
+          </div>
+          {q.data.checks.map((c) => (
+            <div key={c.name} className="flex gap-3 rounded-3xl p-4"
+              style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
+              <span className="font-black" style={{ color: c.ok ? "var(--working)" : "var(--broken)" }}>
+                {c.ok ? "PASS" : "FAIL"}
+              </span>
+              <span><span className="block font-extrabold">{c.name}</span>
+              <span className="block text-sm font-semibold text-[var(--dim)]">{c.detail}</span></span>
+            </div>
+          ))}
+          {q.data.missing.length > 0 && (
+            <p className="font-bold">Brakujące akcje: {q.data.missing.join(", ")}</p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function App() {
   const queryClient = useQueryClient();
-  const [view, setView] = useState<View>("home");
+  const [view, setViewRaw] = useState<View>(() =>
+    typeof window !== "undefined" && window.location.hash.startsWith("#docs/") ? "docs" : "home",
+  );
+  // Back stack v44 (P0): powrót do poprzedniego ekranu, nie do
+  // launchera/Settings niezależnie od wejścia. Nawigacja do ekranu
+  // już obecnego w stosie przycina stos (dock/cykle bez pętli).
+  const viewRef = useRef<View>(view);
+  const historyRef = useRef<View[]>([]);
+  const setView = (v: View) => {
+    const cur = viewRef.current;
+    if (v === cur) return;
+    const h = historyRef.current;
+    const idx = h.lastIndexOf(v);
+    if (idx >= 0) h.length = idx;
+    else { h.push(cur); if (h.length > 50) h.shift(); }
+    viewRef.current = v;
+    setViewRaw(v);
+  };
+  const goBack = () => {
+    const prev = historyRef.current.pop() ?? "home";
+    viewRef.current = prev;
+    setViewRaw(prev);
+  };
+  // Cel czatu: klik czatu głównego/docka otwiera przypięty wątek,
+  // lista tylko na jawne żądanie (moduł Czaty).
+  const [chatTarget, setChatTarget] = useState<{ id: number | null; list: boolean; nonce: number }>(
+    { id: null, list: false, nonce: 0 },
+  );
   const [mascotReturn, setMascotReturn] = useState<View>("settings");
+  const [profileAgentId, setProfileAgentId] = useState<number | null>(null);
   const openMascot = (from: View) => {
     setMascotReturn(from);
     setView("mascot");
@@ -335,6 +465,14 @@ export function App() {
     window.scrollTo({ top: 0 });
   }, [view]);
   useEffect(() => {
+    const listener = CapacitorApp.addListener("backButton", () => {
+      if (historyRef.current.length > 0) goBack();
+      else void CapacitorApp.exitApp().catch(() => {});
+    });
+    return () => { void listener.then((l) => l.remove()).catch(() => {}); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const fn = (e: MediaQueryListEvent) => setSystemDark(e.matches);
     mq.addEventListener("change", fn);
@@ -342,7 +480,29 @@ export function App() {
   }, []);
 
   const state = useQuery({ queryKey: ["state"], queryFn: () => api.getState({}) });
+  const ideasFeedBadges = useQuery({
+    queryKey: ["ideasFeedBadges"],
+    queryFn: () => api.ideasFeedBadges({}),
+    staleTime: 30_000,
+  });
   const convs = useQuery({ queryKey: ["conversations"], queryFn: () => api.listConversations({}) });
+  const desktopQ = useQuery({ queryKey: ["mainDesktop"], queryFn: () => api.getMainDesktop({}) });
+  const openChat = (id: number | null) => {
+    setChatTarget((t) => ({ id, list: false, nonce: t.nonce + 1 }));
+    setView("chat");
+  };
+  const openChatList = () => {
+    setChatTarget((t) => ({ id: null, list: true, nonce: t.nonce + 1 }));
+    setView("chat");
+  };
+  const openMainChat = () => openChat(
+    desktopQ.data?.mainConversationId ?? convs.data?.conversations[0]?.id ?? null,
+  );
+  const goModule = (v: string) => {
+    if (v === "chat") return openChatList();
+    if (v === "soon-parity") return setView("parity");
+    setView(v as View);
+  };
   const runtime = useQuery({
     queryKey: ["runtime"],
     queryFn: () => api.runtimeStatus({}),
@@ -522,11 +682,28 @@ export function App() {
     const root = document.documentElement;
     for (const [k, v] of Object.entries(t.vars)) root.style.setProperty(k, v);
     root.style.colorScheme = t.dark ? "dark" : "light";
-    root.dataset.animateCharacters = liveSettings.animateCharacters ? "on" : "off";
+    root.dataset.animateCharacters = liveSettings.animateCharacters && liveSettings.motionIntensity !== "off" && !liveSettings.reduceMotion ? "on" : "off";
     root.dataset.reduceMotion = liveSettings.reduceMotion ? "on" : "off";
+    root.dataset.motion = liveSettings.reduceMotion ? "off" : liveSettings.motionIntensity;
+    root.dataset.transition = liveSettings.motionTransition;
+    root.dataset.motionDock = liveSettings.motionDock ? "on" : "off";
+    root.dataset.motionLists = liveSettings.motionLists ? "on" : "off";
     document.body.style.fontFamily = fontStack(liveSettings.font);
     document.body.style.background = t.vars["--bg"] ?? "";
+    applyActiveFwTheme(root); // preset Framework (osa.theme.v1) nadpisuje LookFeel, gdy aktywny
   }, [liveSettings, systemDark]);
+  // Klik natywnego widgetu (np. ZERO/Gate 0) otwiera panel Widget Engine.
+  useEffect(() => {
+    let alive = true;
+    const check = async () => {
+      const n = await nativeState();
+      if (alive && n?.pendingView === "widgets") setView("widgets");
+    };
+    void check();
+    const onVis = () => { if (!document.hidden) void check(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { alive = false; document.removeEventListener("visibilitychange", onVis); };
+  }, []);
   const hapticsOn = liveSettings?.haptics ?? false;
   useEffect(() => {
     if (!hapticsOn) return;
@@ -544,59 +721,185 @@ export function App() {
   // profil/Providers/Memory w stylu Hermesa, Code = repo/PR-y/checki/N8,
   // Soon = miejsce na specjalny moduł Osy, uczciwie SOON. Żaden dotychczasowy
   // widok nie znika — każdy należy do jednej z czterech kategorii.
-  const category: "chat" | "cli" | "code" | "soonTab" =
-    view === "cli"
-      ? "cli"
-      : view === "soonTab"
-        ? "soonTab"
-        : view === "code" || view === "repo" || view === "runtime" || view === "layers" || view === "gate" || view === "pro" || view === "soon"
-          ? "code"
-          : "chat";
+  const layoutVariant = data?.settings.layoutVariant ?? "muse-dock";
+  const homeMode = data?.settings.homeMode ?? "agent";
+  const dockAll = [
+    { id: "chat", label: "Czat", views: ["chat"], go: () => openMainChat() },
+    { id: "spaces", label: "Przestrzenie", views: ["hub", "pulpit"], go: () => setView("hub") },
+    { id: "ideas", label: "Pomysły", views: ["ideas"], go: () => setView("ideas") },
+    { id: "feed", label: "Aktualności", views: ["feed"], go: () => setView("feed") },
+    { id: "tasks", label: "Zadania", views: ["code"], go: () => setView("code") },
+    { id: "agent", label: "Agent", views: ["agent", "agentSettings", "cli", "fleet", "mcp"], go: () => setView("agent") },
+    { id: "code", label: "Code", views: ["codespace", "sandbox", "repo", "runtime", "layers", "gate", "pro", "framework", "idesdk"], go: () => setView("codespace") },
+    { id: "guardian", label: "Guardian", views: ["guardianTab"], go: () => setView("guardianTab") },
+    { id: "tavern", label: "Karczma", views: ["tavern", "order"], go: () => setView("tavern") },
+    { id: "networkgate", label: "Network Gate", views: ["networkgate"], go: () => setView("networkgate") },
+    { id: "skills", label: "Skills", views: ["skills"], go: () => setView("skills") },
+    { id: "widgets", label: "Widgety", views: ["widgets"], go: () => setView("widgets") },
+    { id: "map", label: "Mapa", views: ["docs"], go: () => setView("docs") },
+    { id: "settings", label: "Ustawienia", views: ["settings", "lookfeel", "chatSettings", "mascot", "globalsettings"], go: () => setView("settings") },
+  ] as const;
+  const dockIds = data?.settings.dockItems ?? ["chat", "spaces", "ideas", "feed", "tasks", "agent"];
+  const dockItems = dockIds.map((id) => dockAll.find((d) => d.id === id)!).filter(Boolean);
+  const dockLabels = desktopQ.data?.viewMode === "tutorial" ? true : (data?.settings.dockLabels ?? true);
+  const category: string =
+    view === "home"
+      ? homeMode === "ai-chat" ? "chat" : homeMode === "code-dev" ? "code" : "chat"
+      : dockAll.find((d) => (d.views as readonly string[]).includes(view))?.id ?? "spaces";
+  const switchHomeMode = (mode: "agent" | "code-dev" | "ai-chat") => {
+    saveSettings.mutate({ homeMode: mode });
+    setView("home");
+  };
+  const homeModeSwitch = (
+    <div className="relative z-10 mx-auto mb-4 flex w-full max-w-xl rounded-full p-1" role="radiogroup" aria-label="Ekran główny 1 2 3"
+      style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
+      {([["agent", "1 · Agent"], ["code-dev", "2 · Code Dev"], ["ai-chat", "3 · AI Czat"]] as const).map(([id, label]) => (
+        <button key={id} type="button" role="radio" aria-checked={homeMode === id}
+          aria-label={`Ekran główny: ${label}`} onClick={() => switchHomeMode(id)}
+          className="flex-1 rounded-full py-2.5 text-[14px] font-extrabold whitespace-nowrap"
+          style={homeMode === id ? { background: "var(--surface-2)", color: "var(--text)" } : { color: "var(--dim)" }}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  const claudeIcon = (id: string, active: boolean) => {
+    const stroke = active ? "#FFFFFF" : "#888888";
+    if (id === "chat")
+      return (
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden>
+          <path d="M8.2 3.5h9.1a3.7 3.7 0 0 1 3.7 3.7v5.1a3.7 3.7 0 0 1-3.7 3.7h-5.9l-3.9 3.2v-3.2h.7A3.7 3.7 0 0 1 4.5 12.3V7.2a3.7 3.7 0 0 1 3.7-3.7Z" opacity=".55" />
+          <path d="M3.6 8.4a3.4 3.4 0 0 1 3.4-3.4h7.6a3.4 3.4 0 0 1 3.4 3.4v4.4a3.4 3.4 0 0 1-3.4 3.4H9.4l-3.6 2.9v-2.9H7a3.4 3.4 0 0 1-3.4-3.4V8.4Z" />
+        </svg>
+      );
+    if (id === "spaces")
+      return (
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M3.5 13.5 5.6 5.8A2 2 0 0 1 7.5 4.5h9a2 2 0 0 1 1.9 1.3l2.1 7.7v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4Z" />
+          <path d="M3.5 13.5h5l1.2 2h4.6l1.2-2h5" />
+        </svg>
+      );
+    if (id === "tasks")
+      return (
+        <span className="relative inline-grid place-items-center">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+            <path d="m9.5 9.5-2.5 2.5 2.5 2.5M14.5 9.5l2.5 2.5-2.5 2.5" />
+          </svg>
+          <span aria-hidden className="absolute -top-1 -right-1 h-[9px] w-[9px] rounded-full" style={{ background: "#3B82F6", border: "2px solid var(--bg)" }} />
+        </span>
+      );
+    if (id !== "agent") return museIcon(id, active);
+    return (
+      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="8" y="8" width="12" height="12" rx="2.5" />
+        <path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" />
+      </svg>
+    );
+  };
+  const museIcon = (id: string, active: boolean) => {
+    const color = active ? "#FFFFFF" : "#888888";
+    const common = { size: 25, color, strokeWidth: 1.7 } as const;
+    if (id === "chat") return <MessageSquare {...common} fill={active ? "#FFFFFF" : "none"} />;
+    if (id === "spaces") return <Layers {...common} fill={active ? "#FFFFFF" : "none"} />;
+    if (id === "ideas") return <Lightbulb {...common} fill={active ? "#FFFFFF" : "none"} />;
+    if (id === "feed") return <Newspaper {...common} />;
+    if (id === "tasks") return <SquareCheckBig {...common} />;
+    if (id === "code") return <Code {...common} />;
+    if (id === "guardian") return <ShieldCheck {...common} />;
+    if (id === "tavern") return <Beer {...common} />;
+    if (id === "networkgate") return <Network {...common} />;
+    if (id === "skills") return <Sparkles {...common} />;
+    if (id === "map") return <BookOpen {...common} />;
+    if (id === "settings") return <Settings {...common} />;
+    return <CircleUserRound {...common} />;
+  };
+  const dockIcon = (id: string, active: boolean) => {
+    if (layoutVariant === "claude") return claudeIcon(id, active);
+    if (layoutVariant === "muse-dock" || layoutVariant === "android-pulpit") return museIcon(id, active);
+    const s = 23;
+    return id === "chat" ? <MessageSquare size={s} /> :
+      id === "spaces" ? <Folder size={s} /> :
+      id === "ideas" ? <Lightbulb size={s} /> :
+      id === "feed" ? <Newspaper size={s} /> :
+      id === "tasks" ? <SquareCheckBig size={s} /> :
+      id === "code" ? <Code size={s} /> :
+      id === "guardian" ? <ShieldCheck size={s} /> :
+      id === "tavern" ? <Beer size={s} /> :
+      id === "networkgate" ? <Network size={s} /> :
+      id === "skills" ? <Sparkles size={s} /> :
+      id === "map" ? <BookOpen size={s} /> :
+      id === "settings" ? <Settings size={s} /> :
+      <CircleUserRound size={s} />;
+  };
   const bottomNav = data ? (
     <nav
       aria-label="Kategorie OSA Proof"
       className="fixed inset-x-0 bottom-0 z-30 pb-safe"
       style={
-        category === "cli"
-          ? { background: "#000", borderTop: "1px solid #1c1c1f" }
-          : {
-              background: "color-mix(in srgb, var(--bg) 92%, transparent)",
-              borderTop: "1px solid var(--border)",
-              backdropFilter: "blur(14px)",
-            }
+        layoutVariant === "osa-premium"
+          ? category === "agent" && view === "cli"
+            ? { background: "#000", borderTop: "1px solid #1c1c1f" }
+            : {
+                background: "color-mix(in srgb, var(--bg) 92%, transparent)",
+                borderTop: "1px solid var(--border)",
+                backdropFilter: "blur(14px)",
+              }
+          : layoutVariant === "android-pulpit"
+            ? { background: "rgba(16,16,18,.72)", backdropFilter: "blur(16px)" }
+            : { background: "var(--bg)" }
       }
     >
-      <div className="mx-auto grid w-full max-w-xl grid-cols-4 gap-1 px-3 pt-2 pb-2">
-        {(
-          [
-            { id: "chat", label: "Czat", icon: <MessageSquare size={23} />, go: () => setView("chat") },
-            { id: "cli", label: "CLI Agent", icon: <Terminal size={23} />, go: () => setView("cli") },
-            { id: "code", label: "Code", icon: <Code size={23} />, go: () => setView("code") },
-            { id: "soonTab", label: "Soon", icon: <Sparkles size={23} />, go: () => setView("soonTab") },
-          ] as const
-        ).map((item) => {
+      <div
+        className="mx-auto grid w-full max-w-xl px-1 pt-1.5 pb-2"
+        style={{ gridTemplateColumns: `repeat(${dockItems.length}, minmax(0, 1fr))` }}
+      >
+        {dockItems.map((item) => {
           const active = category === item.id;
           return (
             <button
               key={item.id}
               type="button"
               data-guardian-target={`nav-${item.id}`}
-              aria-label={`Kategoria ${item.label}${item.id === "soonTab" ? " — specjalny moduł, status SOON" : ""}`}
+              aria-label={`Dock: ${item.label}`}
               aria-current={active ? "page" : undefined}
               onClick={item.go}
-              className="relative flex flex-col items-center justify-center gap-0.5 rounded-full px-1 py-2"
+              className="osa-dock-btn relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-0 py-1.5"
               style={
-                category === "cli"
+                layoutVariant === "osa-premium"
                   ? active
-                    ? { background: "#26262a", color: "#fff", border: "1px solid #333336" }
-                    : { color: "#a7a7ad", border: "1px solid transparent" }
-                  : active
-                    ? { background: "var(--surface-2)", color: "var(--text)", border: "1px solid var(--border)" }
-                    : { color: "var(--dim)", border: "1px solid transparent" }
+                    ? { color: "var(--text)" }
+                    : { color: "var(--dim)" }
+                  : undefined
               }
             >
-              <span className="relative">
-                {item.icon}
+              <span
+                className="osa-dock-icon relative grid place-items-center rounded-full"
+                style={
+                  layoutVariant === "claude" && active
+                    ? { background: "#2C2C2C", width: 72, maxWidth: "100%", height: 44 }
+                    : { height: 32 }
+                }
+              >
+                {dockIcon(item.id, active)}
+                {item.id === "ideas" && (ideasFeedBadges.data?.newIdeas ?? 0) > 0 && (
+                  <span
+                    aria-hidden
+                    className="absolute -top-1.5 -right-2.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] font-black"
+                    style={{ background: "#0A84FF", color: "#fff" }}
+                  >
+                    {(ideasFeedBadges.data?.newIdeas ?? 0) > 99 ? "99+" : (ideasFeedBadges.data?.newIdeas ?? 0)}
+                  </span>
+                )}
+                {item.id === "feed" && (ideasFeedBadges.data?.unreadFeed ?? 0) > 0 && (
+                  <span
+                    aria-hidden
+                    className="absolute -top-1.5 -right-2.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] font-black"
+                    style={{ background: "#FF453A", color: "#fff" }}
+                  >
+                    {(ideasFeedBadges.data?.unreadFeed ?? 0) > 99 ? "99+" : (ideasFeedBadges.data?.unreadFeed ?? 0)}
+                  </span>
+                )}
                 {item.id === "chat" && data.notifications.unread > 0 && (
                   <span
                     aria-hidden
@@ -606,15 +909,15 @@ export function App() {
                     {data.notifications.unread > 99 ? "99+" : data.notifications.unread}
                   </span>
                 )}
-                {item.id === "soonTab" && (
-                  <span
-                    aria-hidden
-                    className="absolute -top-0.5 -right-2 h-2 w-2 rounded-full"
-                    style={{ background: "var(--soon)" }}
-                  />
-                )}
               </span>
-              <span className="text-[12px] leading-none font-extrabold tracking-wide">{item.label}</span>
+              {dockLabels && (
+                <span
+                  className="max-w-full truncate text-[10px] leading-none font-bold tracking-tighter"
+                  style={{ color: active ? "var(--text)" : "var(--dim)" }}
+                >
+                  {item.label}
+                </span>
+              )}
             </button>
           );
         })}
@@ -624,12 +927,12 @@ export function App() {
 
   const shell = (children: ReactNode, wide = false) => (
     <div
-      className={`min-h-screen text-[var(--text)] ${view === "cli" ? "bg-black" : "bg-[var(--bg)]"}`}
+      key={view}
+      className={`osa-view min-h-screen text-[var(--text)] ${view === "cli" ? "bg-black" : "bg-[var(--bg)]"}`}
       style={{ zoom: data?.settings.textSizeMode === "custom" ? data.settings.textScale / 100 : 1 } as CSSProperties}
     >
       <SafeAreaTopScrim backgroundColor={view === "cli" ? "#000" : "var(--bg)"} />
       <main data-guardian-target="main" className={`relative mx-auto w-full px-4 pb-36 ${wide ? "max-w-6xl" : "max-w-xl"}`}>{children}</main>
-      <Guardian view={view} onNavigate={(v) => setView(v as View)} chainIntegrity={data?.chain.integrity} zoom={data?.settings.textSizeMode === "custom" ? data.settings.textScale / 100 : 1} />
       {bottomNav}
       {notice && (
         <div
@@ -735,27 +1038,55 @@ export function App() {
   const theme = themeVars(settings, systemDark);
   const textZoom = settings.textSizeMode === "custom" ? settings.textScale / 100 : 1;
 
-  if (view === "chat") {
+  if (view === "chat" || (view === "home" && homeMode === "ai-chat")) {
     return (
-      <>
       <ChatScreen
+        key={view === "home" ? "home-ai-chat" : `chat-${chatTarget.nonce}`}
         agentName={settings.agentName}
         fleet={data.fleet}
         settings={settings}
         dark={theme.dark}
         textZoom={textZoom}
-        onExit={() => setView("home")}
+        onExit={goBack}
         onAgent={() => setView("agent")}
         onOpenReceipt={(id) => openReceipt(id)}
         bottomNav={bottomNav}
+        homeModeSwitch={view === "home" ? homeModeSwitch : undefined}
+        initialConversationId={view === "home"
+          ? (desktopQ.data?.mainConversationId ?? convs.data?.conversations[0]?.id ?? null)
+          : chatTarget.id}
+        openList={view === "chat" && chatTarget.list}
       />
-      <Guardian view={view} onNavigate={(v) => setView(v as View)} chainIntegrity={data.chain.integrity} />
-      </>
+    );
+  }
+
+  if (view === "home" && homeMode === "code-dev") {
+    return shell(
+      <>
+        {homeModeSwitch}
+        <CodeSpaceScreen
+          chain={chain}
+          receipts={data.receipts}
+          agentName={settings.agentName}
+          go={(v) => setView(v as View)}
+          notice={setNotice}
+          onBack={goBack}
+          sealDraft={(draft) => {
+            setForm({ title: draft.title, intent: draft.intent, payloadText: draft.payloadText, gate: false });
+            setFormError("");
+            setNotice("Draft receiptu z CodeSpace gotowy. Pieczęć dalej wymaga Twojego gate człowieka.");
+            setView("create");
+          }}
+        />
+      </>,
+      true,
     );
   }
 
   if (view === "cli") {
     return shell(
+      <>
+      <BackHeader title="CLI Agent" onBack={goBack} />
       <CliAgentScreen
         data={data}
         repo={repo.data}
@@ -763,15 +1094,211 @@ export function App() {
         runtime={runtime.data}
         conversations={convs.data?.conversations.length ?? 0}
         go={(v) => setView(v)}
-        onBack={() => setView("home")}
-      />,
+        onBack={goBack}
+      />
+      </>,
       true,
     );
   }
 
-  if (view === "home") {
+  if (view === "pulpit") {
+    const apps: { label: string; view: View; bg: string; icon: ReactNode }[] = [
+      { label: "Czat", view: "chat", bg: "linear-gradient(145deg,#34C759,#12805C)", icon: <MessageSquare size={27} color="#fff" fill="#fff" /> },
+      { label: "Code", view: "code", bg: "linear-gradient(145deg,#0A84FF,#0040DD)", icon: <Code size={27} color="#fff" /> },
+      { label: "Guardian", view: "guardianTab", bg: "linear-gradient(145deg,#64D2FF,#0A5C7A)", icon: <ShieldCheck size={27} color="#fff" /> },
+      { label: "Karczma", view: "tavern", bg: "linear-gradient(145deg,#FF9F0A,#B25000)", icon: <Beer size={27} color="#fff" /> },
+      { label: "Zakon", view: "order", bg: "linear-gradient(145deg,#BF5AF2,#5E2B97)", icon: <Users size={27} color="#fff" /> },
+      { label: "Framework", view: "framework", bg: "linear-gradient(145deg,#5E5CE6,#2B2A7A)", icon: <LayoutGrid size={27} color="#fff" /> },
+      { label: "Docs", view: "docs", bg: "linear-gradient(145deg,#FF6482,#A4133C)", icon: <BookOpen size={27} color="#fff" /> },
+      { label: "Network Gate", view: "networkgate", bg: "linear-gradient(145deg,#FF453A,#7A0C02)", icon: <Network size={27} color="#fff" /> },
+      { label: "Skills", view: "skills", bg: "linear-gradient(145deg,#BF5AF2,#3B0764)", icon: <Sparkles size={27} color="#fff" /> },
+      { label: "Widgety", view: "widgets", bg: "linear-gradient(145deg,#FFD400,#7A5C00)", icon: <LayoutGrid size={27} color="#fff" /> },
+      { label: "MCP", view: "mcp", bg: "linear-gradient(145deg,#30D5C8,#006B66)", icon: <Network size={27} color="#fff" /> },
+      { label: "Integracje", view: "integrations", bg: "linear-gradient(145deg,#FF375F,#8E0E2E)", icon: <Puzzle size={27} color="#fff" /> },
+      { label: "Pomysły", view: "ideas", bg: "linear-gradient(145deg,#FFD60A,#B25F00)", icon: <Lightbulb size={27} color="#fff" /> },
+      { label: "Aktualności", view: "feed", bg: "linear-gradient(145deg,#FF453A,#7A0C02)", icon: <Newspaper size={27} color="#fff" /> },
+      { label: "Podpinki", view: "connect", bg: "linear-gradient(145deg,#30D158,#0A5C2E)", icon: <Puzzle size={27} color="#fff" /> },
+      { label: "Sandbox", view: "sandbox", bg: "linear-gradient(145deg,#2496ED,#0B3D66)", icon: <Code size={27} color="#fff" /> },
+      { label: "Sieć agentów", view: "garage", bg: "linear-gradient(145deg,#FF9F0A,#7A4A00)", icon: <Network size={27} color="#fff" /> },
+      { label: "Content + Dodatki", view: "content", bg: "linear-gradient(145deg,#FF6482,#7A0C2E)", icon: <Sparkles size={27} color="#fff" /> },
+      { label: "IDE + SDK", view: "idesdk", bg: "linear-gradient(145deg,#5E5CE6,#1C1B4B)", icon: <Code size={27} color="#fff" /> },
+      { label: "Hub testowy", view: "testhub", bg: "linear-gradient(145deg,#FF453A,#7A0C02)", icon: <ShieldCheck size={27} color="#fff" /> },
+      { label: "Ustawienia", view: "settings", bg: "linear-gradient(145deg,#8E8E93,#48484A)", icon: <Settings size={27} color="#fff" /> },
+    ];
+    const folders: { label: string; view: View; mini: ReactNode[] }[] = [
+      {
+        label: "Agenci",
+        view: "fleet",
+        mini: [
+          <Users key="a" size={20} color="#fff" />,
+          <Terminal key="b" size={20} color="#fff" />,
+          <Beer key="c" size={20} color="#fff" />,
+          <ShieldCheck key="d" size={20} color="#fff" />,
+        ],
+      },
+      {
+        label: "Proof",
+        view: "receipts",
+        mini: [
+          <Receipt key="a" size={20} color="#fff" />,
+          <Anchor key="b" size={20} color="#fff" />,
+          <Network key="c" size={20} color="#fff" />,
+          <Check key="d" size={20} color="#fff" />,
+        ],
+      },
+    ];
+    const anchoredPct = chain.count ? Math.round((data.anchoredAnchors / chain.count) * 100) : 0;
+    return shell(
+      <div
+        className="relative -mx-4 -mt-4 min-h-full px-4 pt-4 pb-6"
+        style={{ fontFamily: "system-ui, Roboto, sans-serif", background: "#191919" }}
+      >
+        <div className="relative z-10">
+          <BackHeader title="Pulpit D" onBack={goBack} />
+          <div
+            className="mt-2 rounded-[28px] p-5 text-white"
+            style={{ background: "#262626", border: "1px solid #333333" }}
+            aria-label="Widget statusu OSA Proof"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2.5">
+                <img
+                  src={muralGuardian}
+                  alt=""
+                  aria-hidden
+                  className="h-9 w-9 rounded-full object-cover"
+                  style={{ border: "1px solid #333333" }}
+                />
+                <span className="text-[15px] font-semibold text-white/70">OSA Proof</span>
+              </span>
+              <p className="text-[13px] font-semibold" style={{ color: chain.integrity ? "#30D158" : "#FF453A" }}>
+                {chain.integrity ? "CHAIN INTEGRITY PASS" : "CHAIN INTEGRITY FAIL"}
+              </p>
+            </div>
+            <p className="pt-1 text-[34px] leading-none font-bold">
+              {chain.count} <span className="text-[16px] font-semibold text-white/70">receiptów</span>
+            </p>
+            <div className="pt-4">
+              <div className="flex justify-between text-[13px] font-semibold text-white/75">
+                <span>Anchored Solana Devnet</span>
+                <span>{data.anchoredAnchors}/{chain.count} · {anchoredPct}%</span>
+              </div>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/18">
+                <div className="h-full rounded-full" style={{ width: `${anchoredPct}%`, background: "#30D158" }} />
+              </div>
+            </div>
+            <div className="pt-3">
+              <div className="flex justify-between text-[13px] font-semibold text-white/75">
+                <span>Integrity</span>
+                <span>{chain.integrity ? "PASS" : `FAIL #${chain.brokenAt ?? "?"}`}</span>
+              </div>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/18">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: chain.integrity ? "100%" : "18%", background: chain.integrity ? "#0A84FF" : "#FF453A" }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-x-3 gap-y-6 px-1 pt-8">
+            {apps.map((a) => (
+              <button
+                key={a.label}
+                type="button"
+                aria-label={`Otwórz: ${a.label}`}
+                onClick={() => setView(a.view)}
+                className="flex flex-col items-center gap-1.5"
+              >
+                <span
+                  className="grid h-14 w-14 place-items-center rounded-[17px] shadow-lg"
+                  style={{ background: a.bg }}
+                >
+                  {a.icon}
+                </span>
+                <span className="text-[12px] leading-tight font-medium text-white">
+                  {a.label}
+                </span>
+              </button>
+            ))}
+            {folders.map((f) => (
+              <button
+                key={f.label}
+                type="button"
+                aria-label={`Folder: ${f.label}`}
+                onClick={() => setView(f.view)}
+                className="flex flex-col items-center gap-1.5"
+              >
+                <span
+                  className="grid h-14 w-14 grid-cols-2 place-items-center gap-0.5 rounded-[17px] p-2 shadow-lg"
+                  style={{ background: "#2C2C2C", border: "1px solid #3A3A3A" }}
+                >
+                  {f.mini}
+                </span>
+                <span className="text-[12px] leading-tight font-medium text-white">
+                  {f.label}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Napisz do OSA — otwórz czat główny"
+            onClick={openMainChat}
+            className="mt-10 flex w-full items-center gap-3 rounded-full py-2 pr-2 pl-4 text-left shadow-xl"
+            style={{ background: "#262626", border: "1px solid #333333" }}
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full" style={{ background: "#48484A" }}>
+              <Plus size={19} color="#fff" strokeWidth={1.6} />
+            </span>
+            <span className="flex-1 text-[16px] text-[#AEAEB2]">Napisz do OSA…</span>
+            <Mic size={20} color="#D1D1D6" strokeWidth={1.6} />
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="#000" aria-hidden>
+                <rect x="2.6" y="9" width="2.6" height="6" rx="1.3" />
+                <rect x="6.8" y="6" width="2.6" height="12" rx="1.3" />
+                <rect x="11" y="3.5" width="2.6" height="17" rx="1.3" />
+                <rect x="15.2" y="6.5" width="2.6" height="11" rx="1.3" />
+                <rect x="19.4" y="9.5" width="2.6" height="5" rx="1.3" />
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>,
+    );
+  }
+
+  if (view === "home" && homeMode === "agent") {
+    return shell(
+      <HomeV45 agentName={settings.agentName}
+        conversations={convs.data?.conversations ?? []}
+        mainConversationId={desktopQ.data?.mainConversationId ?? null}
+        chainCount={chain.count} integrity={chain.integrity}
+        unread={data.notifications.unread}
+        confirmations={desktopQ.data?.confirmations.length ?? 0}
+        mascotState={mascotState}
+        go={goModule} openChat={openChat} openChatList={openChatList} />,
+    );
+  }
+  if (view === "settings") {
     return shell(
       <>
+        <BackHeader title="Ustawienia" onBack={goBack} />
+        <p className="-mt-2 px-1 pb-1 text-[14px] font-semibold text-[var(--dim)]">
+          Cała magia w jednym miejscu, ukategoryzowana. Ekran główny zostaje basic.
+        </p>
+        <SettingsHub go={goModule} />
+      </>,
+    );
+  }
+  if (view === "parity") {
+    return shell(<ParityScreen onBack={goBack} />);
+  }
+  if (view === "hub") {
+    return shell(
+      <>
+        <BackHeader title="Przestrzenie" onBack={goBack} />
         {settings.backgroundArtwork && <div className="bg-art pointer-events-none fixed inset-x-0 bottom-0 h-72" aria-hidden />}
         <div className="relative flex items-center justify-between pt-2">
           <CircleBtn label="Ustawienia" onClick={() => setView("settings")}>
@@ -804,8 +1331,9 @@ export function App() {
           </div>
         </div>
 
+        <div className="relative mt-4">{homeModeSwitch}</div>
         <div
-          className="relative mt-6 flex items-center gap-2 rounded-[28px] px-3 py-3"
+          className="relative mt-2 flex items-center gap-2 rounded-[28px] px-3 py-3"
           style={{ background: "var(--surface)", border: "1px solid var(--border)" }}
         >
           <Mascot
@@ -862,6 +1390,20 @@ export function App() {
         </p>
 
         <div className="relative">
+          <SectionLabel>🔴 Hub testowy — STOP nowe funkcje</SectionLabel>
+          <Card>
+            <Row
+              icon={<ShieldCheck size={24} />}
+              label="HUB TESTOWY · v1–v35 co działa, co nie"
+              value={`WORKING ${hubCounts().WORKING} · BLOCKED ${hubCounts().BLOCKED}`}
+              sub="czerwone światło BLOCKED do zmian dopóki nie wszystkie możliwe funkcje działają; tabela modułów ze źródłem i czasem, Uruchom test per funkcja, Testuj wszystko, PASS/FAIL z dowodem"
+              chip="FAIL"
+              wrapSub
+              onClick={() => setView("testhub")}
+              last
+            />
+          </Card>
+
           <SectionLabel>Agent</SectionLabel>
           <Card>
             <Row
@@ -874,7 +1416,7 @@ export function App() {
                   : `${connectionShortLabel(settings.agentConnection)} · ${agentStatusLabel(settings.agentStatus)}; odpowiedź zapieczętujesz jako receipt`
               }
               chip={agentStatusLabel(settings.agentStatus)}
-              onClick={() => setView("chat")}
+              onClick={openMainChat}
             />
             <Row
               icon={<Users size={24} />}
@@ -889,6 +1431,87 @@ export function App() {
                     : "NIEZWERYFIKOWANY"
               }
               onClick={() => setView("fleet")}
+            />
+            <Row
+              icon={<Users size={24} />}
+              label="ZAKON · THE ORDER"
+              value="11 postaci · szablony agentów"
+              sub="OSA · Ghost · Hermes · Guardian · usługi i ekosystem · Assemble the Order za Human Gate"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("order")}
+            />
+            <Row
+              icon={<Users size={24} />}
+              label="KARCZMA · THE TAVERN"
+              value="8 pomieszczeń · live control"
+              sub="Główna sala · Terminal · Warsztat · Laboratorium · Archiwum · Sala dowodów · Sala narad · Guardian — stan tylko z runtime, brak danych UNKNOWN, Human Gate/numeric/STOP"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("tavern")}
+            />
+            <Row
+              icon={<Network size={24} />}
+              label="NETWORK GATE · koordynacja agentów"
+              value="GO/WAIT/STOP"
+              sub="sygnalizacja agentów, budżety tokenów/kosztów, kill switch, propose → bramka człowieka → commit → receipt Ed25519, audit log. Koncepcja inspirowana Network-AI (MIT, Jovan Marinovic), implementacja własna OSA"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("networkgate")}
+            />
+            <Row
+              icon={<Sparkles size={24} />}
+              label="SKILLS · biblioteka skilli"
+              value="25 skilli"
+              sub="manifest, uprawnienia requested/granted, integrity hash, RUN za bramką człowieka, historia wykonań z artefaktami i receiptami, import nieaktywny domyślnie, globalny STOP; Builder/Composer/Dojo GATED Faza 4"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("skills")}
+            />
+            <Row
+              icon={<LayoutGrid size={24} />}
+              label="WIDGET ENGINE · 10 widgetów Android"
+              value="YARD…PROOF"
+              sub="natywne widgety na pulpit, jeden lokalny runtime, Gate 0 i Komenda 0, motywy graffiti/Tokyo/industrial/cyberpunk, adaptery GATED bez fikcyjnego ONLINE"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("widgets")}
+            />
+            <Row
+              icon={<Lightbulb size={24} />}
+              label="POMYSŁY · nowe/w toku/zrobione"
+              value={ideasFeedBadges.data ? `${ideasFeedBadges.data.newIdeas} nowych` : "…"}
+              sub="własne pomysły trwałe w bazie apki, statusy za Gate 0, import z kolejki propozycji tylko z prawdziwych danych (brak = GATED z powodem)"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("ideas")}
+            />
+            <Row
+              icon={<Newspaper size={24} />}
+              label="AKTUALNOŚCI · feed zdarzeń"
+              value={ideasFeedBadges.data ? `${ideasFeedBadges.data.unreadFeed} nowych` : "…"}
+              sub="receipti, anchory, kontrakty, PR-y z cache GitHub, pluginy, weryfikacje, powiadomienia — źródło i czas per wpis, zero fikcyjnych newsów"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("feed")}
+            />
+            <Row
+              icon={<Settings size={24} />}
+              label="USTAWIENIA GLOBALNE · jedyne źródło prawdy"
+              value="v30"
+              sub="motywy/home/dock/motion/czat/widgety/pluginy/framework Claude w jednej warstwie, reset za Gate 0, nadpisania per widget jawne"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("globalsettings")}
+            />
+            <Row
+              icon={<Code size={24} />}
+              label="OSA IDE + SDK · v45"
+              value="S1/I1/CLI"
+              sub="SDK core v0.1.0 (E2E 5 kroków, pakiet do pobrania), IDE plików Context z diffem, CLI osa — WORKING tylko po dowodzie w łańcuchu, S2/S3/I2/I3 GATED"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("idesdk")}
             />
             <Row
               icon={<Terminal size={24} />}
@@ -912,6 +1535,12 @@ export function App() {
               chip={chain.integrity ? "WORKING" : "FAIL"}
               wrapSub
               onClick={() => setView("replay")}
+            />
+            <Row
+              icon={<PenLine size={24} />}
+              label="Zapieczętuj nowy receipt"
+              sub="nowy dowód z bramką człowieka"
+              onClick={() => setView("create")}
             />
             <Row
               icon={<Receipt size={24} />}
@@ -960,7 +1589,13 @@ export function App() {
                       ? `${wallet.data.balanceSol ?? 0} SOL`
                       : "UNKNOWN"
               }
-              sub={wallet.data?.funded ? "portfel zasilony, Anchor działa" : "portfel NOT FUNDED — faucet.solana.com"}
+              sub={
+                wallet.data?.funded
+                  ? "portfel zasilony, Anchor działa"
+                  : wallet.data?.ok
+                    ? "portfel NOT FUNDED — faucet.solana.com"
+                    : "saldo UNKNOWN — RPC Devnetu nie odpowiada"
+              }
               chip={anchorChip}
               onClick={() => setView("anchors")}
               last
@@ -1016,6 +1651,22 @@ export function App() {
               onClick={() => setView("layers")}
             />
             <Row
+              icon={<LayoutGrid size={24} />}
+              label="Framework"
+              value="docs-gap"
+              sub="First Mission · Layers · Intelligence · Datasets · Knowledge · Control · Delivery Lab · API Catalog · Themes — dane tylko z akcji fw*, brak = BLOCKED"
+              wrapSub
+              onClick={() => setView("framework")}
+            />
+            <Row
+              icon={<BookOpen size={24} />}
+              label="Docs · OSA Framework"
+              value="offline"
+              sub="Quickstart · Proof receipt · Intelligence · HTTP API (93) · Guides — dokumentacja w apce, statusy GATED/BLOCKED uczciwie"
+              wrapSub
+              onClick={() => setView("docs")}
+            />
+            <Row
               icon={<GitBranch size={24} />}
               label="Bramka funkcji"
               sub="WORKING / NIEZWERYFIKOWANY / NOT WORKING z dowodem"
@@ -1029,186 +1680,30 @@ export function App() {
           </p>
         </div>
 
-        <button
-          type="button"
-          aria-label="Zapieczętuj nowy receipt"
-          onClick={() => setView("create")}
-          className="fixed right-5 bottom-safe-offset-28 z-10 flex h-16 w-16 items-center justify-center rounded-full text-[var(--text)]"
-          style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
-        >
-          <PenLine size={26} />
-        </button>
       </>,
     );
   }
 
   if (view === "agent") {
+    // Hub Agent jak przestrzeń (v44 P1): karta agenta + moduły Agent;
+    // stary ekran ustawieniowy EN usunięty z tej roli.
     return shell(
-      <>
-        <BackHeader
-          onBack={() => setView("home")}
-          right={
-            <CircleBtn label="Zapieczętuj nowy receipt" onClick={() => setView("create")}>
-              <Plus size={24} />
-            </CircleBtn>
-          }
-        />
-        <div className="flex flex-col items-center pt-10 pb-8">
-          <Mascot
-            size={252}
-            state={mascotState}
-            activity={mascotActivity.label}
-            lines={mascotLines}
-            interactive
-            label={`Maskotka agenta ${settings.agentName} przy komputerze`}
-          />
-          <h1 className="pt-4 text-3xl font-extrabold tracking-wide">{settings.agentName}</h1>
-          <p className="pt-1 font-bold text-[var(--dim)]">
-            Twój agent w OSA Proof · {connectionShortLabel(settings.agentConnection)} ·{" "}
-            {agentStatusLabel(settings.agentStatus)}
-          </p>
-        </div>
-        <Card>
-          <Row
-            icon={<Hash size={24} />}
-            label="Name"
-            value={settings.agentName}
-            sub="nazwij agenta, jak chcesz — Settings → Agent"
-            onClick={() => setView("agentSettings")}
-          />
-          <Row
-            icon={<Sparkles size={24} />}
-            label="Maskotka"
-            sub="startowa Osy albo własna ze zdjęcia / AI — Twoja historia"
-            wrapSub
-            onClick={() => openMascot("agent")}
-          />
-          <Row
-            icon={<Plug size={24} />}
-            label="Połączenie agenta"
-            value={connectionShortLabel(settings.agentConnection)}
-            sub={settings.agentStatusDetail || "brak testu — status NIEZWERYFIKOWANY"}
-            chip={agentStatusLabel(settings.agentStatus)}
-            wrapSub
-            onClick={() => setView("agentSettings")}
-          />
-          <Row
-            icon={<Cpu size={24} />}
-            label="Runtime"
-            value="proof-core"
-            sub="canonical JSON · SHA-256 · Ed25519"
-            onClick={() => setView("runtime")}
-          />
-          <Row
-            icon={<KeyRound size={24} />}
-            label="Klucz podpisujący"
-            value={data.keyFingerprint}
-            sub="prywatny tylko server-side, tu fingerprint publicznego"
-          />
-          <Row
-            icon={<Layers size={24} />}
-            label="Warstwy"
-            value="5"
-            onClick={() => setView("layers")}
-            last
-          />
-        </Card>
-        <SectionLabel>Integrations</SectionLabel>
-        <Card>
-          <Row
-            icon={<Puzzle size={24} />}
-            label="Biblioteka integracji"
-            value="pluginy · skille · MCP"
-            sub="katalog z szukajką i statusami WORKING/GATED/UNKNOWN/SOON, DeepSeek harness, 3 ustawienia globalne, Desktop Commander GATED READ_ONLY"
-            chip="WORKING"
-            wrapSub
-            onClick={() => setView("integrations")}
-          />
-          <Row
-            icon={<Network size={24} />}
-            label="Połączenie własnego agenta"
-            value={connectionShortLabel(settings.agentConnection)}
-            sub="wbudowany model / własny endpoint / webhook — podepnij swojego"
-            chip={agentStatusLabel(settings.agentStatus)}
-            onClick={() => setView("agentSettings")}
-          />
-          <Row
-            icon={<GitBranch size={24} />}
-            label="GitHub · HazEOskA/osa-proof"
-            value={repo.data?.ok ? `main ${repo.data.mainSha?.slice(0, 7) ?? "?"}` : "UNKNOWN"}
-            sub={repo.data?.ok ? `${repo.data.pulls.length} otwartych PR, odczyt na żywo` : "GitHub API nie odpowiada"}
-            chip={repo.data?.ok ? "WORKING" : "NOT WORKING"}
-            onClick={() => setView("repo")}
-          />
-          <Row
-            icon={<Users size={24} />}
-            label="Fleet · model-mesh"
-            value={`${data.fleet.agents.length} agentów`}
-            sub={`aktywny ${settings.agentName}; wątki i receipti z agentem-autorem`}
-            chip={agentStatusLabel(settings.agentStatus)}
-            onClick={() => setView("fleet")}
-          />
-          <Row
-            icon={<Puzzle size={24} />}
-            label="Plugins"
-            value={`${data.plugins.enabledCount}/${data.plugins.items.length} wł.`}
-            sub={`manifest webhookowy, log dostaw ${data.plugins.okDeliveries}/${data.plugins.totalDeliveries}`}
-            chip={agentStatusLabel(data.plugins.status)}
-            onClick={() => setView("plugins")}
-          />
-          <Row
-            icon={<Plug size={24} />}
-            label="MCP (NeurOSA)"
-            value={data.mcp.status === "working" ? `${data.mcp.tools.length} narzędzi` : undefined}
-            sub={
-              data.mcp.status === "unconnected"
-                ? `NIEPODPIĘTY — wpisz URL serwera MCP · N8 HISTORY w repo (${N8.commitShort})`
-                : data.mcp.status === "working"
-                  ? `${data.mcp.serverName || "Serwer MCP"} odpowiada, tools/call gate'em · N8 ${N8.commitShort}`
-                  : `zrób Test połączenia initialize + tools/list · N8 HISTORY w repo (${N8.commitShort})`
-            }
-            chip={mcpStatusLabel(data.mcp.status)}
-            onClick={() => setView("mcp")}
-            last
-          />
-        </Card>
-        <SectionLabel>Work</SectionLabel>
-        <Card>
-          <Row
-            icon={<MessageSquare size={24} />}
-            label={`Czat z ${settings.agentName}`}
-            value={lastConv ? `${convs.data?.conversations.length ?? 0} wątków` : "nowy"}
-            sub={`widzi stan łańcucha z pełnymi hashami; połączenie: ${agentStatusLabel(settings.agentStatus)}`}
-            onClick={() => setView("chat")}
-          />
-          <Row
-            icon={<Folder size={24} />}
-            label="Receipti"
-            value={String(chain.count)}
-            onClick={() => setView("receipts")}
-          />
-          <Row
-            icon={<Anchor size={24} />}
-            label="Anchory Devnet"
-            value={`${data.anchoredAnchors} on-chain · ${data.queuedAnchors} w kolejce`}
-            chip={anchorChip}
-            onClick={() => setView("anchors")}
-          />
-          <Row
-            icon={<Terminal size={24} />}
-            label="CLI Agent · OSATECH"
-            value="v0.3.0"
-            sub="Providers · Memory & Learning · OSA CLI terminal graffiti"
-            chip="WORKING"
-            onClick={() => setView("cli")}
-            last
-          />
-        </Card>
-      </>,
+      <AgentHubScreen
+        agentName={settings.agentName}
+        mascotState={mascotState}
+        mascotActivity={mascotActivity.label}
+        mascotLines={mascotLines}
+        lastReceipt={last ? { id: last.id, title: last.title, receiptHash: last.receiptHash } : null}
+        chainCount={chain.count}
+        viewMode={desktopQ.data?.viewMode ?? "dev"}
+        go={goModule}
+        onOpenChat={openMainChat}
+        onBack={goBack}
+      />,
     );
   }
 
-  if (view === "settings") {
+  if (view === "settingsClassic") {
     const securityLabel =
       settings.security === "immediately"
         ? "Immediately"
@@ -1217,7 +1712,7 @@ export function App() {
           : "After 15 min";
     return shell(
       <>
-        <BackHeader title="Settings" onBack={() => setView("home")} />
+        <BackHeader title="Settings" onBack={goBack} />
         <Card>
           <Row
             icon={<Palette size={24} />}
@@ -1303,6 +1798,15 @@ export function App() {
               chip="WORKING"
               wrapSub
               onClick={() => setView("integrations")}
+            />
+            <Row
+              icon={<Network size={24} />}
+              label="Provider Hub"
+              value="routing + koszt 0 EUR"
+              sub="dostawcy, tryby routingu, limity i STOP ALL; sekrety server-side, płatny/nieznany koszt zablokowany"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("providers")}
             />
             <Row
               icon={<Server size={24} />}
@@ -1398,7 +1902,7 @@ export function App() {
               icon={<MessageSquare size={24} />}
               label={`Czat z ${settings.agentName}`}
               value={lastConv ? "teraz" : "nowy"}
-              onClick={() => setView("chat")}
+              onClick={openMainChat}
             />
             <Row
               icon={<MessageSquare size={24} />}
@@ -1424,6 +1928,15 @@ export function App() {
               onClick={() => setView("pro")}
             />
             <Row
+              icon={<Users size={24} />}
+              label="ZAKON · THE ORDER"
+              value="11 postaci · szablony agentów"
+              sub="OSA · Ghost · Hermes · Guardian · usługi i ekosystem · Assemble the Order za Human Gate"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("order")}
+            />
+            <Row
               icon={<Terminal size={24} />}
               label="CLI Agent · OSATECH"
               value="v0.3.0"
@@ -1433,6 +1946,15 @@ export function App() {
               onClick={() => setView("cli")}
             />
             <Row
+              icon={<Code size={24} />}
+              label="OSA IDE + SDK · Dev"
+              value="v44"
+              sub="SDK E2E/pakiet, IDE Context, CLI osa — fale z dowodu w łańcuchu"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("idesdk")}
+            />
+            <Row
               icon={<SlidersHorizontal size={24} />}
               label="Advanced"
               sub="bramka funkcji i dowody"
@@ -1440,6 +1962,10 @@ export function App() {
               last
             />
           </Card>
+        </div>
+
+        <div className="pt-5">
+          <ImportStatePanel />
         </div>
 
         <div className="pt-5">
@@ -1471,7 +1997,7 @@ export function App() {
     return shell(
       <AgentSettingsScreen
         settings={settings}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onSave={async (patch) => {
           await saveSettings.mutateAsync(patch);
         }}
@@ -1484,7 +2010,36 @@ export function App() {
 
   if (view === "fleet") {
     return shell(
-      <FleetScreen fleet={data.fleet} onBack={() => setView("settings")} onOpenChat={() => setView("chat")} />,
+      <FleetScreen fleet={data.fleet} onBack={goBack} onOpenChat={openMainChat} onProfile={(id) => { setProfileAgentId(id); setView("agentprofile"); }} />,
+    );
+  }
+
+  if (view === "order") {
+    return shell(<><BackHeader title="Zakon" onBack={goBack} /><OrderSection onNavigate={(v) => setView(v as View)} /></>);
+  }
+
+  if (view === "tavern") {
+    // Karczma v1: 8 pomieszczeń na istniejących modułach, karty Zakonu
+    // ze stanem tylko z runtime, live control Human Gate/numeric/STOP.
+    return shell(
+      <TavernScreen
+        data={data}
+        repo={repo.data}
+        wallet={wallet.data}
+        runtime={runtime.data}
+        conversations={convs.data?.conversations.length ?? 0}
+        go={(v) => setView(v as View)}
+        onBack={goBack}
+        onOpenReceipt={(id) => openReceipt(id)}
+        notice={setNotice}
+        sealDraft={(draft) => {
+          setForm({ title: draft.title, intent: draft.intent, payloadText: draft.payloadText, gate: false });
+          setFormError("");
+          setNotice("Draft receiptu z Karczmy/Warsztatu gotowy. Pieczęć dalej wymaga Twojego gate człowieka.");
+          setView("create");
+        }}
+      />,
+      true,
     );
   }
 
@@ -1493,7 +2048,7 @@ export function App() {
       <McpScreen
         mcp={data.mcp}
         activeAgentName={settings.agentName}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
       />,
     );
@@ -1502,7 +2057,7 @@ export function App() {
   if (view === "replay") {
     return shell(
       <MissionReplayScreen
-        onBack={() => setView("home")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
         go={(v) => setView(v as View)}
       />,
@@ -1511,42 +2066,46 @@ export function App() {
   }
 
   if (view === "contract") {
-    return shell(<ContractRegistryScreen onBack={() => setView("home")} />);
+    return shell(<ContractRegistryScreen onBack={goBack} />);
   }
 
   if (view === "plugins") {
-    return shell(<PluginsScreen plugins={data.plugins} onBack={() => setView("settings")} />);
+    return shell(<PluginsScreen plugins={data.plugins} onBack={goBack} />);
   }
 
   if (view === "integrations") {
     return shell(
       <IntegrationsScreen
-        onBack={() => setView("settings")}
+        onBack={goBack}
         go={(v) => setView(v as View)}
       />,
     );
+  }
+
+  if (view === "providers") {
+    return shell(<ProviderHubScreen onBack={goBack} />);
   }
 
   if (view === "notifications") {
     return shell(
       <NotificationsScreen
         notifications={data.notifications}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
-        onOpenChat={() => setView("chat")}
+        onOpenChat={openMainChat}
       />,
     );
   }
 
   if (view === "selfhosted") {
-    return shell(<SelfHostedScreen selfHost={data.selfHost} onBack={() => setView("settings")} />);
+    return shell(<SelfHostedScreen selfHost={data.selfHost} onBack={goBack} />);
   }
 
   if (view === "lookfeel") {
     return shell(
       <LookFeelScreen
         settings={settings}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onChange={(patch) => saveSettings.mutate(patch)}
       />,
     );
@@ -1556,7 +2115,7 @@ export function App() {
     return shell(
       <MascotStudioScreen
         agentName={settings.agentName}
-        onBack={() => setView(mascotReturn)}
+        onBack={goBack}
         onNotice={setNotice}
       />,
     );
@@ -1566,7 +2125,7 @@ export function App() {
     return shell(
       <ChatSettingsScreen
         settings={settings}
-        onBack={() => setView("settings")}
+        onBack={goBack}
         onChange={(patch) => saveSettings.mutate(patch)}
       />,
     );
@@ -1579,7 +2138,7 @@ export function App() {
         repo={repo.data}
         runtime={runtime.data}
         wallet={wallet.data}
-        onBack={() => setView("home")}
+        onBack={goBack}
         onOpenReceipt={(id) => openReceipt(id)}
         onNavigate={(t) => setView(t)}
         onSealDraft={(draft) => {
@@ -1598,7 +2157,7 @@ export function App() {
       <>
         <BackHeader
           title="Receipti"
-          onBack={() => setView("home")}
+          onBack={goBack}
           right={
             <CircleBtn label="Zapieczętuj nowy receipt" onClick={() => setView("create")}>
               <Plus size={24} />
@@ -1686,7 +2245,7 @@ export function App() {
     );
     return shell(
       <>
-        <BackHeader title={`Receipt #${r.id}`} onBack={() => setView("receipts")} />
+        <BackHeader title={`Receipt #${r.id}`} onBack={goBack} />
         <Card>
           <div className="px-5 py-4" style={{ borderBottom: "1px solid var(--border)" }}>
             <p className="text-xl font-extrabold">{r.title}</p>
@@ -1790,7 +2349,9 @@ export function App() {
                 ? "Kotwiczę na Devnecie…"
                 : wallet.data?.funded
                   ? "Anchor · wyślij na Solana Devnet"
-                  : "Anchor · portfel NOT FUNDED"}
+                  : wallet.data?.ok
+                    ? "Anchor · portfel NOT FUNDED"
+                    : "Anchor · saldo UNKNOWN (RPC)"}
             </button>
           )}
           <div className="flex gap-3">
@@ -1855,7 +2416,7 @@ export function App() {
     const inputStyle = { background: "var(--surface)", border: "1px solid var(--border)" };
     return shell(
       <>
-        <BackHeader title="Nowy receipt" onBack={() => setView("home")} />
+        <BackHeader title="Nowy receipt" onBack={goBack} />
         <p className="px-2 pb-5 font-semibold text-[var(--dim)]">
           Intent → gate człowieka → payload → hash → podpis Ed25519 → Merkle root. Fail-closed: bez gate nie ma
           pieczęci.
@@ -1950,7 +2511,7 @@ export function App() {
   if (view === "verify") {
     return shell(
       <>
-        <BackHeader title="Weryfikacja" onBack={() => setView("home")} />
+        <BackHeader title="Weryfikacja" onBack={goBack} />
         <p className="px-2 pb-5 font-semibold text-[var(--dim)]">
           Verifier sprawdza bez payloadu z bazy: przelicza hashe i podpis. Wybierz receipt z łańcucha albo wklej
           eksport JSON.
@@ -2066,7 +2627,7 @@ export function App() {
       <>
         <BackHeader
           title="Anchory"
-          onBack={() => setView("home")}
+          onBack={goBack}
           right={
             <CircleBtn
               label="Odśwież saldo portfela"
@@ -2129,7 +2690,9 @@ export function App() {
               <p className="pt-3 text-sm leading-relaxed font-semibold text-[var(--dim)]">
                 {w?.funded
                   ? "Portfel zasilony. Przycisk Anchor przy receipcie wysyła prawdziwą transakcję memo z hashem receiptu i Merkle rootem."
-                  : "NOT FUNDED: bez SOL nie ma transakcji i nie udajemy anchora. RPC faucet Devnetu jest zamknięty, więc zasil ten adres testowym SOL na faucet.solana.com (sieć Devnet), wróć tu, odśwież saldo i kliknij Anchor."}
+                  : w?.ok
+                    ? "NOT FUNDED: saldo odczytane z RPC i jest za niskie — bez SOL nie ma transakcji i nie udajemy anchora. RPC faucet Devnetu jest zamknięty, więc zasil ten adres testowym SOL na faucet.solana.com (sieć Devnet), wróć tu, odśwież saldo i kliknij Anchor."
+                    : "Saldo UNKNOWN: RPC Devnetu nie odpowiedziało, więc nie twierdzimy, że portfel jest pusty. Odśwież za chwilę; zasilanie ma sens dopiero po udanym odczycie salda 0."}
                 {w && !w.ok && w.error ? ` Błąd RPC: ${w.error}` : ""}
               </p>
               <div className="flex flex-wrap gap-3 pt-4">
@@ -2245,7 +2808,7 @@ export function App() {
       <>
         <BackHeader
           title="Repo"
-          onBack={() => setView("home")}
+          onBack={goBack}
           right={
             <CircleBtn
               label="Odśwież status repo z GitHub API"
@@ -2460,7 +3023,7 @@ export function App() {
       <>
         <BackHeader
           title="Runtime"
-          onBack={() => setView("home")}
+          onBack={goBack}
           right={
             <CircleBtn
               label="Odśwież status Devnetu"
@@ -2545,7 +3108,7 @@ export function App() {
   if (view === "gate") {
     return shell(
       <>
-        <BackHeader title="Bramka funkcji" onBack={() => setView("home")} />
+        <BackHeader title="Bramka funkcji" onBack={goBack} />
         <p className="px-2 pb-5 font-semibold text-[var(--dim)]">
           Audyt READ_ONLY jak z łatki: funkcja → dowód → status. Bez dowodu nie ma działającego UI, jest jasne
           oznaczenie z przyczyną.
@@ -2660,7 +3223,7 @@ export function App() {
   if (view === "layers") {
     return shell(
       <>
-        <BackHeader title="Warstwy kanonu" onBack={() => setView("agent")} />
+        <BackHeader title="Warstwy kanonu" onBack={goBack} />
         <p className="px-2 pb-5 font-semibold text-[var(--dim)]">
           Mapa z PR #74: HazEOskA/osa-proof to kanoniczne monorepo. Satelity (Truman, crypto, content, Company OS)
           zostają poza kanonem i gadają przez API.
@@ -2729,8 +3292,13 @@ export function App() {
     // Proof: publiczne repo bez logowania, prywatne OAuth GATED, limit
     // API = UNKNOWN/stale, zadania w kolejce z gate'em człowieka,
     // kwalifikacja N8 i merge tylko człowiek. Kategoria Code w dolnym
-    // pasku (Czat/CLI Agent/Code/Soon) bez zmian.
+    // pasku (Czat/CLI Agent/Code/Guardian) bez zmian.
     return shell(
+      <>
+      <BackHeader title="Code" onBack={goBack} />
+      <div className="pb-3">
+        <CodeSpaceEntryButton onOpen={() => setView("codespace")} />
+      </div>
       <CodeScreen
         chain={chain}
         unread={data.notifications.unread}
@@ -2745,63 +3313,172 @@ export function App() {
           setNotice("Draft receiptu z sekcji Code gotowy. Pieczęć dalej wymaga Twojego gate człowieka.");
           setView("create");
         }}
+      />
+      </>,
+      true,
+    );
+  }
+
+  if (view === "codespace") {
+    // Etap C: Mini IDE — telefon klientem workera (Docker poza APK),
+    // bez workera zakładki wykonawcze BLOCKED, Proof Center z embedded.
+    return shell(
+      <CodeSpaceScreen
+        chain={chain}
+        receipts={data.receipts}
+        agentName={settings.agentName}
+        go={(v) => setView(v as View)}
+        notice={setNotice}
+        onBack={goBack}
+        sealDraft={(draft) => {
+          setForm({ title: draft.title, intent: draft.intent, payloadText: draft.payloadText, gate: false });
+          setFormError("");
+          setNotice("Draft receiptu z CodeSpace gotowy. Pieczęć dalej wymaga Twojego gate człowieka.");
+          setView("create");
+        }}
       />,
       true,
     );
   }
 
-  if (view === "soonTab") {
+  if (view === "guardianTab") {
+    // Czwarty kafelek = Guardian: okienko samouczka/czatu nad nawigacją
+    // (embedded panel) + kafelki modułów w stylu ekranu startowego.
+    // Karczma zamiast Codex. Każdy kafelek = prawdziwy moduł.
+    const tileIcons: Record<string, ReactNode> = {
+      space: <LayoutGrid size={26} />, projects: <Folder size={26} />,
+      scheduled: <CalendarClock size={26} />, tavern: <Beer size={26} />,
+      plugins: <Puzzle size={26} />, customize: <SlidersHorizontal size={26} />,
+      sites: <Globe size={26} />, artifacts: <Archive size={26} />, images: <Image size={26} />,
+    };
     return shell(
       <>
-        <div className="flex items-center justify-between pt-2 pb-1">
-          <h1 className="text-[28px] font-extrabold tracking-wide">Soon</h1>
-          <Chip status="SOON" />
+        <BackHeader title="Guardian" onBack={goBack} />
+        <div className="relative overflow-hidden rounded-3xl" style={{ border: "1px solid var(--border)" }}>
+          <img src={muralGuardian} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" style={{ opacity: 0.32 }} />
+          <div className="relative px-5 py-5" style={{ background: "linear-gradient(180deg, rgba(5,5,20,.55), rgba(5,5,20,.92))" }}>
+            <h1 className="text-[28px] font-extrabold tracking-wide text-white">Guardian</h1>
+            <p className="pt-1 font-semibold text-white/85">
+              Twój agent naszego systemu: uczy, prowadzi, wykonuje za Human Gate i dowodzi receiptem.
+              Czat chmurowy działa po podpięciu agenta — bez niego uczciwe BLOCKED, nie wydmuszka.
+            </p>
+            <button type="button" onClick={openMainChat}
+              className="mt-4 rounded-full px-5 py-3 font-extrabold text-white"
+              style={{ background: "#e11d2e", minHeight: 48 }}>
+              Czat z agentem
+            </button>
+          </div>
         </div>
-        <div className="flex flex-col items-center pt-8 pb-6">
-          <Mascot
-            size={210}
-            state="idle"
-            interactive
-            lines={[
-              "Tu wyląduje coś specjalnego. Jeszcze nie działa i nie udaje, że działa.",
-              "CLAIM ≠ PROOF. Jak będzie dowód, status zmieni się na WORKING.",
-            ]}
-            label={`Maskotka agenta ${settings.agentName}`}
-          />
-          <p className="pt-5 text-center text-[22px] leading-snug font-extrabold">Coś specjalnego</p>
-          <p className="max-w-[340px] pt-2 text-center font-semibold text-[var(--dim)]">
-            Ta kategoria jest zarezerwowana na specjalny moduł Osy. Nic tu jeszcze nie jest podpięte —
-            bez wydmuszek, bez udawanej funkcji.
-          </p>
+        <div className="pt-4">
+          <Guardian view={view} embedded onNavigate={(v) => setView(v as View)} chainIntegrity={data.chain.integrity} />
         </div>
-        <Card>
-          <Row icon={<Sparkles size={24} />} label="Status" value="SOON" chip="SOON" sub="miejsce zarezerwowane, moduł niepodpięty" />
-          <Row icon={<Lock size={24} />} label="Zakres" value="tajemnica" sub="ujawni Osa, kiedy będzie gotowe" />
-          <Row
-            icon={<ShieldCheck size={24} />}
-            label="Dowód"
-            value="brak"
-            sub="CLAIM ≠ PROOF — WORKING dopiero z dowodem w bramce funkcji"
-            wrapSub
-            last
-          />
-        </Card>
-        <button
-          type="button"
-          onClick={() => setView("gate")}
-          className="mt-6 w-full rounded-full py-4 text-lg font-extrabold"
-          style={{ background: "var(--surface)", border: "1px solid var(--border)" }}
-        >
-          Zobacz bramkę funkcji
-        </button>
+        <h2 className="pt-7 pb-1 text-[20px] font-extrabold">Moduły</h2>
+        <p className="pb-3 font-semibold text-[var(--dim)]">Przytrzymaj, aby przypiąć — kafelek otwiera prawdziwy moduł.</p>
+        <div className="grid grid-cols-2 gap-3">
+          {GUARDIAN_TILES.map((tile) => (
+            <button key={tile.id} type="button" data-guardian-target={`tile-${tile.id}`}
+              aria-label={`${tile.label} — ${tile.sub}, status ${tile.status}`}
+              onClick={() => setView(tile.view as View)}
+              className="flex min-h-32 flex-col items-start justify-between rounded-3xl p-4 text-left"
+              style={{ background: "var(--surface-2)", border: tile.id === "tavern" ? "1px solid #e11d2e" : "1px solid var(--border)" }}>
+              <span className="flex w-full items-start justify-between">
+                <span className="text-[17px] font-extrabold">{tile.label}</span>
+                <Chip status={tile.status} />
+              </span>
+              <span className="pt-2 text-[13px] font-semibold text-[var(--dim)]">{tile.sub}</span>
+              <span className="pt-3" aria-hidden>{tileIcons[tile.id]}</span>
+            </button>
+          ))}
+        </div>
       </>,
+    );
+  }
+
+  if (view === "docs") {
+    return shell(<DocsScreen onBack={goBack} />, true);
+  }
+
+  if (view === "networkgate") {
+    return shell(<NetworkGateScreen onBack={goBack} />);
+  }
+
+  if (view === "skills") {
+    return shell(<SkillsScreen onBack={goBack} />, true);
+  }
+
+  if (view === "widgets") {
+    return shell(<WidgetsScreen onBack={goBack} />, true);
+  }
+
+  if (view === "globalsettings") {
+    return shell(<GlobalSettingsScreen onBack={goBack} />, true);
+  }
+
+  if (view === "agentprofile") {
+    return shell(
+      <AgentProfileScreen
+        data={data}
+        agentId={profileAgentId}
+        onBack={goBack}
+        go={(v) => setView(v as View)}
+        openReceipt={(id) => openReceipt(id)}
+      />,
+      true,
+    );
+  }
+
+  if (view === "framework") {
+    return shell(
+      <FrameworkScreen
+        settings={settings}
+        onBack={goBack}
+        onSettingsChange={(patch) => saveSettings.mutate(patch)}
+      />,
+    );
+  }
+
+  if (view === "ideas") {
+    return shell(<IdeasScreen onBack={goBack} goFeed={() => setView("feed")} />);
+  }
+
+  if (view === "garage") {
+    return shell(<AgentGarageScreen onBack={goBack} />);
+  }
+
+  if (view === "sandbox") {
+    return shell(<SandboxScreen onBack={goBack} onOpenChat={openMainChat} />);
+  }
+
+  if (view === "content") {
+    return shell(<ContentAddonsScreen onBack={goBack} />, true);
+  }
+
+  if (view === "idesdk") {
+    return shell(<IdeSdkScreen onBack={goBack} />, true);
+  }
+
+  if (view === "testhub") {
+    return shell(<TestHubScreen onBack={goBack} />, true);
+  }
+
+  if (view === "connect") {
+    return shell(<ConnectGateScreen onBack={goBack} onOpenSandbox={() => setView("sandbox")} onOpenChat={openMainChat} />);
+  }
+
+  if (view === "feed") {
+    return shell(
+      <FeedScreen
+        onBack={goBack}
+        openReceipt={(id) => openReceipt(id)}
+        goIdeas={() => setView("ideas")}
+      />,
     );
   }
 
   // soon / not working detail
   return shell(
     <>
-      <BackHeader title={soon.title} onBack={() => setView("home")} />
+      <BackHeader title={soon.title} onBack={goBack} />
       <div className="flex flex-col items-center pt-12 pb-8">
         <Mascot
           size={196}

@@ -30,32 +30,68 @@ export const FONTS: { id: Settings["font"]; name: string; stack: string }[] = [
   { id: "condensed", name: "Condensed", stack: '"Arial Narrow", "Roboto Condensed", system-ui, sans-serif' },
 ];
 
+export const PREMIUM_THEMES: { id: Settings["themeId"]; name: string; light?: boolean; tokens: Record<string,string> }[] = [
+  { id: "osa-premium-dark", name: "OSA Premium Dark", tokens: { "bg": "#131313", "card": "#212121", "soft": "#3A3A3A", "ink": "#F5F5F5", "muted": "#A3A3A3", "line": "#2E2E2E", "accent": "#D97757", "osa-red": "#E5484D", "amber": "#F2C14E", "green": "#6EE7A0" } },
+  { id: "osa-premium-light", name: "OSA Premium Light", light: true, tokens: { "bg": "#FAF9F5", "card": "#FFFFFF", "soft": "#F0EBE3", "ink": "#1F1E1D", "muted": "#6E6860", "line": "#E8E0D5", "accent": "#D97757", "osa-red": "#C1272D", "amber": "#926210", "green": "#166534" } },
+  { id: "absolutely", name: "Absolutely", tokens: { "bg": "#17141F", "card": "#211C2E", "soft": "#2E2742", "ink": "#F2EEFA", "muted": "#A79FC0", "line": "#322B47", "accent": "#9D7BFF", "osa-red": "#E5484D", "amber": "#F2C14E", "green": "#7EE2A8" } },
+  { id: "ayu-dark", name: "Ayu Dark", tokens: { "bg": "#0B0E14", "card": "#11151C", "soft": "#1A212E", "ink": "#E6E1CF", "muted": "#8A919C", "line": "#232A36", "accent": "#E6B450", "osa-red": "#F07178", "amber": "#FFB454", "green": "#B8CC52" } },
+  { id: "catppuccin-mocha", name: "Catppuccin Mocha", tokens: { "bg": "#1E1E2E", "card": "#181825", "soft": "#313244", "ink": "#CDD6F4", "muted": "#A6ADC8", "line": "#45475A", "accent": "#CBA6F7", "osa-red": "#F38BA8", "amber": "#F9E2AF", "green": "#A6E3A1" } },
+  { id: "dracula", name: "Dracula", tokens: { "bg": "#282A36", "card": "#343746", "soft": "#44475A", "ink": "#F8F8F2", "muted": "#B8BCD4", "line": "#44475A", "accent": "#BD93F9", "osa-red": "#FF5555", "amber": "#F1FA8C", "green": "#50FA7B" } },
+  { id: "everforest-dark", name: "Everforest Dark", tokens: { "bg": "#2D353B", "card": "#343F44", "soft": "#3D484D", "ink": "#D3C6AA", "muted": "#9DA9A0", "line": "#475258", "accent": "#A7C080", "osa-red": "#E67E80", "amber": "#DBBC7F", "green": "#A7C080" } },
+  { id: "github-dark", name: "GitHub Dark", tokens: { "bg": "#0D1117", "card": "#161B22", "soft": "#21262D", "ink": "#E6EDF3", "muted": "#8B949E", "line": "#30363D", "accent": "#2F81F7", "osa-red": "#F85149", "amber": "#D29922", "green": "#3FB950" } },
+  { id: "gruvbox-dark", name: "Gruvbox Dark", tokens: { "bg": "#282828", "card": "#32302F", "soft": "#3C3836", "ink": "#EBDBB2", "muted": "#A89984", "line": "#504945", "accent": "#FABD2F", "osa-red": "#FB4934", "amber": "#FABD2F", "green": "#B8BB26" } },
+  { id: "linear-dark", name: "Linear Dark", tokens: { "bg": "#0F1011", "card": "#17181A", "soft": "#23252A", "ink": "#F7F8F8", "muted": "#8A8F98", "line": "#23252A", "accent": "#5E6AD2", "osa-red": "#E5484D", "amber": "#F2C14E", "green": "#4CB782" } },
+  { id: "lobster", name: "Lobster", tokens: { "bg": "#1A0F0F", "card": "#261616", "soft": "#382020", "ink": "#FBEDED", "muted": "#C4A6A6", "line": "#3A2424", "accent": "#FF5C47", "osa-red": "#FF3B30", "amber": "#FFB454", "green": "#6EE7A0" } },
+];
+
+export const LAYOUT_VARIANTS: { id: Settings["layoutVariant"]; name: string; sub: string }[] = [
+  { id: "claude", name: "A · Claude", sub: "Ekran czatu jak Claude: 4 ikony, aktywna piguła 72×44, Code z niebieską kropką" },
+  { id: "muse-dock", name: "B · Muse dock · domyślny", sub: "Dock 6 ikon: Czat / Przestrzenie / Pomysły / Aktualności / Zadania / Agent, badge z prawdziwych liczników" },
+  { id: "osa-premium", name: "C · OSA Premium", sub: "Układ v20: dock z etykietami i lista wątków na starcie czatu" },
+  { id: "android-pulpit", name: "D · Android Pulpit", sub: "Launcher w stylu Androida jako moduł Pulpit D (nie domyślny ekran): widget statusu, siatka ikon, foldery" },
+];
+
+export const HOME_MODES: { id: Settings["homeMode"]; name: string; sub: string }[] = [
+  { id: "agent", name: "1 · Agent · domyślny", sub: "Pulpit główny: maskotka 168px, czat główny z dymkami, SOUL/MEMORY, siatka 32 modułów" },
+  { id: "code-dev", name: "2 · Code Dev", sub: "CodeSpace / Mini IDE jako ekran główny: worker, pliki, terminal, git diff, zadania i PR" },
+  { id: "ai-chat", name: "3 · AI Czat", sub: "Czat główny jak w przestrzeni: przypięty wątek, composer Message OSA…" },
+];
+
+export const DOCK_MODULES: { id: Settings["dockItems"][number]; name: string }[] = [
+  { id: "chat", name: "Czat" }, { id: "spaces", name: "Przestrzenie" },
+  { id: "ideas", name: "Pomysły" }, { id: "feed", name: "Aktualności" },
+  { id: "tasks", name: "Zadania" },
+  { id: "agent", name: "Agent" }, { id: "code", name: "Code" },
+  { id: "guardian", name: "Guardian" }, { id: "tavern", name: "Karczma" },
+  { id: "networkgate", name: "Network Gate" }, { id: "skills", name: "Skills" },
+  { id: "map", name: "Mapa" },
+  { id: "settings", name: "Ustawienia" },
+];
+export const DOCK_DEFAULT: Settings["dockItems"] = ["chat", "spaces", "ideas", "feed", "tasks", "agent"];
+
 export function fontStack(id: Settings["font"]): string {
   return FONTS.find((f) => f.id === id)?.stack ?? FONTS[0]!.stack;
 }
 
-/** Rozwiązany motyw + zmienne CSS dla całej aplikacji. */
+/** Rozwiązany motyw + zmienne CSS. v20: paleta z PREMIUM_THEMES
+ * (domyślnie OSA Premium Dark jak Claude app dark); istniejące
+ * appearance/accent/font użytkownika zostają — akcent nadpisuje
+ * akcent motywu, wybór motywu ustawia akcent motywu. */
 export function themeVars(s: Settings, systemDark: boolean): { dark: boolean; vars: Record<string, string> } {
-  const dark = s.appearance === "dark" || (s.appearance === "system" && systemDark);
-  if (!dark) {
-    return {
-      dark,
-      vars: {
-        "--bg": "#f2f2f7", "--surface": "#ffffff", "--surface-2": "#e8e8f0",
-        "--text": "#14141f", "--dim": "#62627a", "--border": "#d9d9e6",
-        "--accent": s.accent, "--on-accent": "#ffffff",
-      },
-    };
-  }
-  const bg =
-    s.darkBackground === "midnight"
-      ? { "--bg": "#05051f", "--surface": "#171736", "--surface-2": "#1e1e42", "--border": "#2a2a55" }
-      : s.darkBackground === "gray"
-        ? { "--bg": "#1c1c1e", "--surface": "#2c2c2e", "--surface-2": "#3a3a3c", "--border": "#48484a" }
-        : { "--bg": "#000000", "--surface": "#171717", "--surface-2": "#232323", "--border": "#2e2e2e" };
+  const theme = PREMIUM_THEMES.find((t) => t.id === s.themeId) ?? PREMIUM_THEMES[0]!;
+  const dark = !theme.light;
+  const tk = theme.tokens;
   return {
     dark,
-    vars: { ...bg, "--text": "#f5f5f7", "--dim": "#9a9aa5", "--accent": s.accent, "--on-accent": "#ffffff" },
+    vars: {
+      "--bg": tk.bg!, "--surface": tk.card!, "--surface-2": tk.soft!,
+      "--text": tk.ink!, "--dim": tk.muted!, "--border": tk.line!,
+      "--accent": s.accent, "--on-accent": "#ffffff",
+      "--osa-red": tk["osa-red"]!, "--amber": tk.amber!, "--green": tk.green!,
+      "--working": tk.green!, "--soon": tk.amber!, "--broken": tk["osa-red"]!,
+      "--space-surface": tk.card!, "--space-surface-alt": tk.soft!,
+      "--space-muted": tk.muted!, "--space-border": tk.line!, "--space-accent": s.accent,
+    },
   };
 }
 
@@ -163,6 +199,161 @@ export function LookFeelScreen({
         <h1 className="text-2xl font-extrabold">Look &amp; Feel</h1>
       </div>
 
+      <SettingsCard>
+        <p className="pb-1 text-[15px] font-extrabold" style={{ color: "var(--dim)" }}>Ekran główny 1 / 2 / 3</p>
+        <p className="pb-3 text-sm font-semibold" style={{ color: "var(--dim)" }}>Główny przełącznik startu apki i powrotu home. Szybka zmiana też na ekranie głównym. Wybór trwały, niezależny od motywu i układu A/B/C/D.</p>
+        <div className="flex flex-col" role="radiogroup" aria-label="Ekran główny 1 2 3">
+          {HOME_MODES.map((m) => (
+            <button key={m.id} type="button" role="radio" aria-checked={s.homeMode === m.id}
+              aria-label={`Ekran główny: ${m.name}`}
+              onClick={() => onChange({ homeMode: m.id })}
+              className="flex items-center gap-3 border-b px-2 py-3 text-left last:border-0"
+              style={{ borderColor: "var(--border)" }}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-extrabold">{m.name}</span>
+                <span className="block text-sm font-semibold" style={{ color: "var(--dim)" }}>{m.sub}</span>
+              </span>
+              {s.homeMode === m.id && <Check size={20} strokeWidth={3.5} style={{ color: "var(--accent)" }} />}
+            </button>
+          ))}
+        </div>
+      </SettingsCard>
+
+      <div className="pt-4" />
+      <SettingsCard>
+        <p className="pb-1 text-[15px] font-extrabold" style={{ color: "var(--dim)" }}>Układ A / B / C / D</p>
+        <p className="pb-3 text-sm font-semibold" style={{ color: "var(--dim)" }}>Styl docka i przestrzeni (Przestrzenie w docku). Niezależny od motywu i ekranu głównego 1/2/3, zapisuje się i przetrwa restart.</p>
+        <div className="flex flex-col" role="radiogroup" aria-label="Tryb ekranu głównego">
+          {LAYOUT_VARIANTS.map((l) => (
+            <button key={l.id} type="button" role="radio" aria-checked={s.layoutVariant === l.id}
+              aria-label={`Tryb ekranu głównego: ${l.name}`}
+              onClick={() => onChange({ layoutVariant: l.id })}
+              className="flex items-center gap-3 border-b px-2 py-3 text-left last:border-0"
+              style={{ borderColor: "var(--border)" }}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-extrabold">{l.name}</span>
+                <span className="block text-sm font-semibold" style={{ color: "var(--dim)" }}>{l.sub}</span>
+              </span>
+              {s.layoutVariant === l.id && <Check size={20} strokeWidth={3.5} style={{ color: "var(--accent)" }} />}
+            </button>
+          ))}
+        </div>
+      </SettingsCard>
+
+      <div className="pt-4" />
+      <SettingsCard>
+        <p className="pb-1 text-[15px] font-extrabold" style={{ color: "var(--dim)" }}>Edytowalny dół · dock</p>
+        <p className="pb-3 text-sm font-semibold" style={{ color: "var(--dim)" }}>Wybierz 3–6 modułów, ustaw kolejność strzałkami. Działa w trybach 1/2/3 i układach A/B/C/D, zapisuje się na żywo.</p>
+        <div className="flex flex-col" aria-label="Moduły w docku">
+          {s.dockItems.map((id, i) => {
+            const mod = DOCK_MODULES.find((m) => m.id === id);
+            const move = (dir: -1 | 1) => {
+              const next = [...s.dockItems]; const j = i + dir;
+              if (j < 0 || j >= next.length) return;
+              [next[i], next[j]] = [next[j]!, next[i]!]; onChange({ dockItems: next });
+            };
+            return (
+              <div key={id} className="flex items-center gap-2 border-b px-2 py-2.5 last:border-0" style={{ borderColor: "var(--border)" }}>
+                <span className="w-6 text-center text-sm font-extrabold" style={{ color: "var(--dim)" }}>{i + 1}</span>
+                <span className="min-w-0 flex-1 text-[16px] font-extrabold">{mod?.name ?? id}</span>
+                <button type="button" aria-label={`Dock: ${mod?.name} w górę`} disabled={i === 0} onClick={() => move(-1)} className="rounded-full px-3 py-1.5 font-extrabold disabled:opacity-30" style={{ background: "var(--surface-2)" }}>↑</button>
+                <button type="button" aria-label={`Dock: ${mod?.name} w dół`} disabled={i === s.dockItems.length - 1} onClick={() => move(1)} className="rounded-full px-3 py-1.5 font-extrabold disabled:opacity-30" style={{ background: "var(--surface-2)" }}>↓</button>
+                <button type="button" aria-label={`Dock: usuń ${mod?.name}`} disabled={s.dockItems.length <= 3}
+                  onClick={() => onChange({ dockItems: s.dockItems.filter((x) => x !== id) })}
+                  className="rounded-full px-3 py-1.5 font-extrabold disabled:opacity-30" style={{ background: "var(--surface-2)", color: "var(--osa-red)" }}>✕</button>
+              </div>
+            );
+          })}
+        </div>
+        <p className="pt-4 pb-2 text-sm font-extrabold" style={{ color: "var(--dim)" }}>Dodaj moduł {s.dockItems.length >= 6 ? "(maks. 6)" : ""}</p>
+        <div className="flex flex-wrap gap-2">
+          {DOCK_MODULES.filter((m) => !s.dockItems.includes(m.id)).map((m) => (
+            <button key={m.id} type="button" aria-label={`Dock: dodaj ${m.name}`} disabled={s.dockItems.length >= 6}
+              onClick={() => onChange({ dockItems: [...s.dockItems, m.id] })}
+              className="rounded-full px-4 py-2 text-sm font-extrabold disabled:opacity-30" style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}>
+              + {m.name}
+            </button>
+          ))}
+        </div>
+        <div className="pt-5">
+          <SettingsToggle label="Etykiety pod ikonami docka" value={s.dockLabels}
+            sub="Nazwy modułów pod ikonami na dole. Wyłączone = same ikony."
+            onChange={(v) => onChange({ dockLabels: v })} />
+        </div>
+        <button type="button" aria-label="Resetuj dock do domyślnego"
+          onClick={() => onChange({ dockItems: DOCK_DEFAULT, dockLabels: true })}
+          className="mt-4 w-full rounded-full py-3 font-extrabold"
+          style={{ background: "var(--surface-2)", color: "var(--text)", border: "1px solid var(--border)" }}>
+          Reset docka
+        </button>
+      </SettingsCard>
+
+      <div className="pt-4" />
+      <SettingsCard>
+        <p className="pb-1 text-[15px] font-extrabold" style={{ color: "var(--dim)" }}>Motion · animacje</p>
+        <p className="pb-3 text-sm font-semibold" style={{ color: "var(--dim)" }}>Przełączane na żywo i trwałe. Reduced motion wyłącza wszystko niezależnie od ustawień.</p>
+        <p className="pb-2 text-sm font-extrabold" style={{ color: "var(--dim)" }}>Intensywność</p>
+        <div className="flex rounded-full p-1" style={{ background: "var(--surface-2)" }} role="radiogroup" aria-label="Motion: intensywność">
+          {([["off","Off"],["subtle","Subtelne"],["normal","Normalne"],["full","Pełne"]] as const).map(([id,name]) => (
+            <button key={id} type="button" role="radio" aria-checked={s.motionIntensity === id}
+              aria-label={`Motion intensywność: ${name}`} onClick={() => onChange({ motionIntensity: id })}
+              className="flex-1 rounded-full py-2.5 text-sm font-extrabold"
+              style={s.motionIntensity === id ? { background: "var(--border)" } : { color: "var(--dim)" }}>{name}</button>
+          ))}
+        </div>
+        <p className="pt-5 pb-2 text-sm font-extrabold" style={{ color: "var(--dim)" }}>Przejścia widoków</p>
+        <div className="flex rounded-full p-1" style={{ background: "var(--surface-2)" }} role="radiogroup" aria-label="Motion: przejścia widoków">
+          {([["fade","Fade"],["slide","Slide"],["scale","Scale"],["none","Brak"]] as const).map(([id,name]) => (
+            <button key={id} type="button" role="radio" aria-checked={s.motionTransition === id}
+              aria-label={`Motion przejścia: ${name}`} onClick={() => onChange({ motionTransition: id })}
+              className="flex-1 rounded-full py-2.5 text-sm font-extrabold"
+              style={s.motionTransition === id ? { background: "var(--border)" } : { color: "var(--dim)" }}>{name}</button>
+          ))}
+        </div>
+        <div className="flex flex-col gap-5 pt-6">
+          <SettingsToggle label="Animacja docka i composera" value={s.motionDock}
+            sub="Aktywna ikona docka rośnie, composer wjeżdża przy otwarciu czatu."
+            onChange={(v) => onChange({ motionDock: v })} />
+          <SettingsToggle label="Ruch maskotki" value={s.animateCharacters}
+            sub="Maskotka oddycha i porusza się przy pracy agenta."
+            onChange={(v) => onChange({ animateCharacters: v })} />
+          <SettingsToggle label="Animacje list i kart" value={s.motionLists}
+            sub="Karty i wiersze list wjeżdżają kaskadowo."
+            onChange={(v) => onChange({ motionLists: v })} />
+          <SettingsToggle label="Reduced motion" value={s.reduceMotion}
+            sub="Twardy stop: wyłącza animacje i przejścia w całej aplikacji."
+            onChange={(v) => onChange({ reduceMotion: v })} />
+        </div>
+      </SettingsCard>
+
+      <div className="pt-4" />
+      <SettingsCard>
+        <p className="pb-1 text-[15px] font-extrabold" style={{ color: "var(--dim)" }}>Motyw premium</p>
+        <p className="pb-3 text-sm font-semibold" style={{ color: "var(--dim)" }}>Jeden domyślny: OSA Premium Dark. Reszta do wyboru, przełącza się na żywo i zapisuje.</p>
+        <div className="flex flex-col" role="radiogroup" aria-label="Motyw premium">
+          {PREMIUM_THEMES.map((t) => (
+            <button key={t.id} type="button" role="radio" aria-checked={s.themeId === t.id}
+              aria-label={`Motyw: ${t.name}${t.id === "osa-premium-dark" ? " (domyślny)" : ""}`}
+              onClick={() => onChange({ themeId: t.id, accent: t.tokens.accent, appearance: t.light ? "light" : "dark" })}
+              className="flex items-center gap-3 border-b px-2 py-3 text-left last:border-0"
+              style={{ borderColor: "var(--border)" }}>
+              <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold"
+                style={{ background: t.tokens.soft, color: t.tokens.ink, border: `1px solid ${t.tokens.line}` }}>Aa</span>
+              <span className="min-w-0 flex-1 text-[16px] font-extrabold">{t.name}{t.id === "osa-premium-dark" ? " · domyślny" : ""}</span>
+              <span aria-hidden className="h-4 w-4 shrink-0 rounded-full" style={{ background: t.tokens.accent }} />
+              {s.themeId === t.id && <Check size={20} strokeWidth={3.5} style={{ color: "var(--accent)" }} />}
+            </button>
+          ))}
+        </div>
+        <button type="button" aria-label="Przywróć motyw domyślny OSA Premium Dark"
+          onClick={() => onChange({ themeId: "osa-premium-dark", accent: "#D97757", appearance: "dark" })}
+          className="mt-4 w-full rounded-full py-3 font-extrabold"
+          style={{ background: "var(--surface-2)", color: "var(--text)", border: "1px solid var(--border)" }}>
+          Przywróć ustawienia domyślne
+        </button>
+      </SettingsCard>
+
+      <div className="pt-4" />
       <SettingsCard>
         <p className="pb-3 text-[15px] font-extrabold" style={{ color: "var(--dim)" }}>Appearance</p>
         <div className="flex rounded-full p-1" style={{ background: "var(--surface-2)" }} role="radiogroup" aria-label="Appearance">

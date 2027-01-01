@@ -26,6 +26,7 @@ import {
   Mic,
   MoreHorizontal,
   Pencil,
+  Pin,
   Plus,
   Receipt,
   RotateCcw,
@@ -41,6 +42,9 @@ import hoodedBg from "./assets/hooded-bg.webp";
 import { Mascot, type MascotState } from "./Mascot";
 import { LoadingIndicator, type Settings } from "./LookFeel";
 import { agentStatusColor, agentStatusLabel, connectionShortLabel } from "./AgentSettings";
+import { buildTrace, classifyIntent, type DetailLevel } from "./harness";
+import { RichBlocks } from "./RichBlocks";
+import { clearPendingConnect, readPendingConnect, type PendingConnect } from "./connectAgent";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -229,6 +233,8 @@ function LinkPreviews({
   );
 }
 
+// Answer Harness: kroki prawdziwe (zapis/kontekst/generowanie/zapis),
+// intencja i trasa klasyfikowane z promptu — zero fabrykowanego CoT.
 const STEPS = ["Zapis wiadomości", "Kontekst wątku + łańcuch + repo + portfel Devnet", "Generowanie odpowiedzi", "Zapis odpowiedzi"];
 
 function WorkingBar({
@@ -318,6 +324,8 @@ function WorkingBar({
 
 function AssistantMsg({
   m,
+  prompt,
+  detailLevel,
   onCopy,
   onSeal,
   sealing,
@@ -328,6 +336,8 @@ function AssistantMsg({
   onOpenLink,
 }: {
   m: Msg;
+  prompt: string;
+  detailLevel: DetailLevel;
   onCopy: (t: string) => void;
   onSeal: (m: Msg) => void;
   sealing: boolean;
@@ -364,7 +374,7 @@ function AssistantMsg({
             onClick={() => setThoughtOpen(!thoughtOpen)}
             className="flex items-center gap-1.5 font-extrabold text-white"
           >
-            Thought{" "}
+            Reasoning summary providera{" "}
             <ChevronRight
               size={18}
               className={`text-white/60 transition-transform ${thoughtOpen ? "rotate-90" : ""}`}
@@ -391,6 +401,7 @@ function AssistantMsg({
       {!streaming && prefs.linkPreviews && (
         <LinkPreviews text={m.content} onOpenLink={onOpenLink} />
       )}
+      {!streaming && <RichBlocks prompt={prompt} answer={m.content} messageId={m.id} />}
       {!streaming && prefs.memoryUpdates && m.contextCount != null && (
         <p className="mt-2 flex items-center gap-1.5 px-1 text-[13px] font-bold text-white/45">
           <Brain size={15} aria-hidden /> Memory updated · wątek i kontekst zapisane
@@ -414,13 +425,22 @@ function AssistantMsg({
       </button>
       {pillOpen && (
         <div className="mt-2 space-y-1.5 rounded-[22px] bg-[#101024]/90 px-4 py-3 backdrop-blur">
-          {STEPS.map((s) => (
-            <p key={s} className="flex items-center gap-2 text-sm font-bold text-white/75">
-              <CheckCircle2 size={16} className="text-[#2ee06f]" /> {s} · Done
+          {buildTrace({
+            prompt, agentName: m.agentName ?? "agent", connection: connectionText,
+            durationMs: m.durationMs, contextCount: m.contextCount,
+            thought: m.thought, detailLevel, finishedAt: m.createdAt,
+          }).map((step) => (
+            <p key={step.id} className="flex items-start gap-2 text-sm font-bold text-white/75">
+              <CheckCircle2 size={16} className={step.status === "done" ? "mt-0.5 shrink-0 text-[#2ee06f]" : "mt-0.5 shrink-0 text-[#FF9F0A]"} />
+              <span>{step.label}: {step.detail}
+                <span className="block text-[11px] font-semibold text-white/40">
+                  {step.status} · źródło: {step.source}{step.at ? ` · ${new Date(step.at).toLocaleTimeString("pl-PL")}` : ""}
+                </span>
+              </span>
             </p>
           ))}
           <p className="pt-1 text-[13px] font-semibold text-white/45">
-            Kroki tej przestrzeni; odpowiedź przez {connectionText}. Łańcuch z pełnymi hashami, repo z GitHub API i saldo portfela Devnet czytane server-side. Agent nie wykonuje mutacji — pieczęć tylko gate'em człowieka.
+            Answer Harness: tylko prawdziwe kroki; reasoning summary tylko od providera i oznaczone. Poziom szczegółowości: Ustawienia globalne → Harness.
           </p>
         </div>
       )}
@@ -469,6 +489,9 @@ export function ChatScreen({
   onAgent,
   onOpenReceipt,
   bottomNav,
+  homeModeSwitch,
+  initialConversationId,
+  openList,
 }: {
   agentName: string;
   fleet: ApiResponse<typeof api, "getState">["fleet"];
@@ -479,13 +502,19 @@ export function ChatScreen({
   onAgent: () => void;
   onOpenReceipt: (id: number) => void;
   bottomNav?: ReactNode;
+  homeModeSwitch?: ReactNode;
+  // v44 P0/P1: wejście z pulpitu/docka otwiera przypięty wątek,
+  // lista tylko na jawne żądanie (moduł Czaty / menu …).
+  initialConversationId?: number | null;
+  openList?: boolean;
 }) {
   const qc = useQueryClient();
-  const [view, setView] = useState<"list" | "chat">("list");
-  const [convId, setConvId] = useState<number | null>(null);
+  const [view, setView] = useState<"list" | "chat">(openList ? "list" : "chat");
+  const [convId, setConvId] = useState<number | null>(initialConversationId ?? null);
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [threadsOpen, setThreadsOpen] = useState(false);
   const [onlyAnswered, setOnlyAnswered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -500,7 +529,74 @@ export function ChatScreen({
   const [linkViewer, setLinkViewer] = useState<string | null>(null);
   const [streamAfterId, setStreamAfterId] = useState<number | null>(null);
   const [liveListening, setLiveListening] = useState(false);
+  // v35: pending „Polecenie dla agenta” z Podpinek → karta Gate 0.
+  const [pendingConnect, setPendingConnect] = useState<PendingConnect | null>(null);
+  const [gateBusy, setGateBusy] = useState(false);
+  const [gateResult, setGateResult] = useState<ApiResponse<typeof api, "connectGateAgentApprove"> | null>(null);
+  const [gateShownSteps, setGateShownSteps] = useState(0);
+  useEffect(() => {
+    const pending = readPendingConnect();
+    if (pending) {
+      setPendingConnect(pending);
+      setDraft(pending.command);
+      setConvId(null);
+      setView("chat");
+    }
+    // tylko przy wejściu do czatu z karty Podpinki
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!gateResult) return;
+    setGateShownSteps(0);
+    const t = setInterval(() => {
+      setGateShownSteps((n) => {
+        if (n >= gateResult.steps.length) {
+          clearInterval(t);
+          return n;
+        }
+        return n + 1;
+      });
+    }, 650);
+    return () => clearInterval(t);
+  }, [gateResult]);
+  async function decideConnectGate(approve: boolean) {
+    if (!pendingConnect || gateBusy) return;
+    setGateBusy(true);
+    try {
+      const r = approve
+        ? await api.connectGateAgentApprove({ gateId: pendingConnect.gateId, gateApproved: true })
+        : await api.connectGateAgentReject({ gateId: pendingConnect.gateId, gateApproved: true });
+      setGateResult(r);
+      setPendingConnect(null);
+      clearPendingConnect();
+      void qc.invalidateQueries({ queryKey: ["connectGate"] });
+      void qc.invalidateQueries({ queryKey: ["dockerSandbox"] });
+      void qc.invalidateQueries({ queryKey: ["state"] });
+    } catch (e) {
+      setNotice({ text: `UNKNOWN: Gate 0 padła (${e instanceof Error ? e.message : String(e)}). Nic nie wykonano.` });
+    } finally {
+      setGateBusy(false);
+    }
+  }
   const recRef = useRef<{ stop: () => void } | null>(null);
+  // Harness detail + limit z ustawień globalnych (jedyne źródło prawdy).
+  const globalQ = useQuery({ queryKey: ["globalSettings"], queryFn: () => api.getGlobalSettings({}) });
+  const usageQ = useQuery({ queryKey: ["usageLimit"], queryFn: () => api.getUsageLimit({}) });
+  const desktopQ = useQuery({ queryKey: ["mainDesktop"], queryFn: () => api.getMainDesktop({}) });
+  const pinnedId = desktopQ.data?.pinnedConversationId ?? null;
+  const pinMain = useMutation({
+    mutationFn: (id: number | null) => api.pinMainConversation({ conversationId: id, gateApproved: true }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["mainDesktop"] });
+      setNotice({ text: "Czat główny zaktualizowany (pulpit pokazuje przypięty wątek)." });
+    },
+  });
+  const newThread = useMutation({
+    mutationFn: () => api.createConversation({}),
+    onSuccess: (r) => { invalidate(); openChat(r.conversationId); },
+    onError: () => setNotice({ text: "Nie udało się utworzyć wątku." }),
+  });
+  const harnessDetail: DetailLevel = globalQ.data?.settings.harness.detailLevel ?? "full";
   const prefs: ChatPrefs = {
     toolCalls: overrides.toolCalls ?? settings.chatShowToolCalls,
     thinking: overrides.thinking ?? settings.chatShowThinking,
@@ -667,6 +763,7 @@ export function ChatScreen({
     setView("chat");
     setFailed(false);
     setMenuOpen(false);
+    setThreadsOpen(false);
   }
   function submit(textRaw?: string) {
     const text = (textRaw ?? draft).trim();
@@ -677,6 +774,7 @@ export function ChatScreen({
     setFailed(false);
     setWorkingOpen(true);
     if (settings.chatDismissKeyboard) inputRef.current?.blur();
+    if (view === "list") { setConvId(null); setView("chat"); setThreadsOpen(false); }
     send.mutate(text);
   }
   function copyText(t: string) {
@@ -794,65 +892,164 @@ export function ChatScreen({
       (!search.trim() || `${c.title} ${c.preview}`.toLowerCase().includes(search.trim().toLowerCase())),
   );
 
-  return (
-    <div
-      className={`relative mx-auto flex w-full max-w-xl flex-col overflow-hidden ${dark ? "bg-[#05050f] text-white" : "chat-light bg-[#f2f2f7] text-[#14141f]"}`}
-      style={{ height: `calc(100dvh / ${textZoom})`, zoom: textZoom } as CSSProperties}
-    >
-      <SafeAreaTopScrim backgroundColor={dark ? "#05050f" : "#f2f2f7"} />
-      {settings.backgroundArtwork && (
-        <img
-          src={hoodedBg}
-          alt=""
-          aria-hidden
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_78%] opacity-70"
-        />
-      )}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background: dark
-            ? "linear-gradient(180deg, rgba(5,5,15,.88) 0%, rgba(5,5,15,.45) 34%, rgba(5,5,15,.35) 62%, rgba(5,5,15,.82) 100%)"
-            : settings.backgroundArtwork
-              ? "linear-gradient(180deg, rgba(242,242,247,.92) 0%, rgba(242,242,247,.55) 34%, rgba(242,242,247,.45) 62%, rgba(242,242,247,.9) 100%)"
-              : "transparent",
+  // v44 P1: układ czatu jak przestrzeń jest domyślny niezależnie od
+  // layoutVariant docka; dawny android-pulpit nie jest ekranem czatu.
+  const premiumLayout = true;
+  const pulpitLayout = false;
+  const waveform = (color: string) => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill={color} aria-hidden>
+      <rect x="2.6" y="9" width="2.6" height="6" rx="1.3" />
+      <rect x="6.8" y="6" width="2.6" height="12" rx="1.3" />
+      <rect x="11" y="3.5" width="2.6" height="17" rx="1.3" />
+      <rect x="15.2" y="6.5" width="2.6" height="11" rx="1.3" />
+      <rect x="19.4" y="9.5" width="2.6" height="5" rx="1.3" />
+    </svg>
+  );
+  const attachPanel = attachOpen ? (
+    <div className="mx-3 mb-2 overflow-hidden rounded-[24px] border border-white/10 bg-[#262626]/97 backdrop-blur">
+      {TEMPLATES.map((t) => (
+        <button
+          key={t.label}
+          type="button"
+          aria-label={`Wstaw: ${t.label}`}
+          onClick={() => {
+            setDraft((d) => (d ? `${d}\n${t.text}` : t.text));
+            setAttachOpen(false);
+            inputRef.current?.focus();
+          }}
+          className="flex w-full items-center gap-3 border-b border-white/6 px-5 py-3.5 text-left font-extrabold last:border-0"
+        >
+          <MessageSquareText size={20} className="text-[#2ee06f]" /> {t.label}
+        </button>
+      ))}
+    </div>
+  ) : null;
+  const usageBanner = usageQ.data ? (
+    <div className="mx-3 mb-2 rounded-[22px] border border-white/10 bg-[#101024]/90 px-4 py-2.5 backdrop-blur" role="status">
+      <p className="text-[13px] font-extrabold text-white/90">
+        Limit dziś: {usageQ.data.todayMessages} wiad. · ok. {usageQ.data.todayTokensApprox} tok.
+        {usageQ.data.limit > 0
+          ? ` · miesiąc ${usageQ.data.used}/${usageQ.data.limit}${usageQ.data.remaining != null ? `, zostało ${usageQ.data.remaining}` : ""} · ${usageQ.data.status}`
+          : ""}
+      </p>
+      <p className="text-[11px] font-semibold text-white/50">
+        {usageQ.data.detail} · źródło: {usageQ.data.source} · akt. {new Date(usageQ.data.updatedAt).toLocaleTimeString("pl-PL")}
+        {usageQ.data.status === "LIMIT" ? " · Upgrade: GATED (zero płatności bez osobnej zgody)" : ""}
+      </p>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full rounded-full" style={{
+          width: `${usageQ.data.limit > 0 ? Math.min(100, (usageQ.data.used / usageQ.data.limit) * 100) : 0}%`,
+          background: usageQ.data.status === "LIMIT" ? "#FF453A" : usageQ.data.status === "WARNING" ? "#FF9F0A" : "#2ee06f",
+        }} />
+      </div>
+    </div>
+  ) : null;
+  const composer = (
+    <div className="osa-composer px-3 pb-safe">
+      <form
+        aria-label="Composer czatu"
+        className="mb-3 flex items-end gap-2"
+        style={
+          premiumLayout
+            ? { background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 30, padding: "6px 6px 6px 8px" }
+            : pulpitLayout
+              ? { background: dark ? "#333336" : "#E9E9EC", border: `1px solid ${dark ? "#48484A" : "#D8D8DC"}`, borderRadius: 32, padding: 8, boxShadow: "0 4px 18px rgba(0,0,0,.35)" }
+              : { background: dark ? "#262626" : "#FFFFFF", border: `1px solid ${dark ? "#333333" : "#E5E0D8"}`, borderRadius: 32, padding: 8 }
+        }
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
         }}
-      />
-
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-        {view === "list" && (
-          <>
-            <header className="flex items-center justify-between px-4 pt-2">
-              <CircleBtn label="Wróć do OSA Proof" onClick={onExit}>
-                <ArrowLeft size={22} />
-              </CircleBtn>
-              <div className="flex gap-3">
-                <CircleBtn
-                  label={onlyAnswered ? "Pokaż wszystkie wątki" : "Filtr: tylko wątki z odpowiedzią"}
-                  onClick={() => setOnlyAnswered(!onlyAnswered)}
-                >
-                  <ListFilter size={22} className={onlyAnswered ? "text-[#2ee06f]" : ""} />
-                </CircleBtn>
-                <CircleBtn label="Szukaj w wątkach" onClick={() => setSearchOpen(!searchOpen)}>
-                  <Search size={22} />
-                </CircleBtn>
-              </div>
-            </header>
-            {searchOpen && (
-              <div className="px-4 pt-3">
-                <input
-                  aria-label="Szukaj w wątkach"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Szukaj w wątkach…"
-                  autoFocus
-                  className="w-full rounded-full border border-white/10 bg-[#101024]/90 px-5 py-3 font-bold text-white outline-none placeholder:text-white/40"
-                />
-              </div>
+      >
+        <button
+          type="button"
+          aria-label="Wstaw szablon wiadomości"
+          onClick={() => setAttachOpen(!attachOpen)}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+          style={
+            premiumLayout
+              ? { color: "var(--text)" }
+              : pulpitLayout
+                ? { background: dark ? "#48484A" : "#FFFFFF", color: dark ? "#FFFFFF" : "#1C1C1E" }
+                : { background: dark ? "#333333" : "#F0EBE3", color: dark ? "#FFFFFF" : "#1F1E1D" }
+          }
+        >
+          <Plus size={premiumLayout ? 26 : 20} strokeWidth={1.6} />
+        </button>
+        <textarea
+          {...FIELDS.sendMessage.text}
+          ref={inputRef}
+          aria-label={`Wiadomość do ${agentName}`}
+          value={draft}
+          rows={1}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          placeholder="Message OSA…"
+          className={`max-h-32 min-h-11 flex-1 resize-none bg-transparent px-1 py-2.5 text-[16px] outline-none ${premiumLayout ? "font-bold text-white placeholder:text-white/40" : pulpitLayout ? "font-normal placeholder:text-[#AEAEB2]" : "font-normal placeholder:text-[#999999]"}`}
+          style={{ color: pulpitLayout && dark ? "#FFFFFF" : undefined }}
+        />
+        <button
+          type="button"
+          aria-label="Dyktuj wiadomość (mikrofon)"
+          onClick={dictate}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+          style={
+            premiumLayout
+              ? { background: "var(--surface-2)", color: "var(--text)" }
+              : pulpitLayout
+                ? { color: dark ? "#D1D1D6" : "#636366" }
+                : { color: "#999999" }
+          }
+        >
+          <Mic size={20} strokeWidth={1.6} />
+        </button>
+        {draft.trim() ? (
+          <button
+            type="submit"
+            aria-label="Wyślij wiadomość"
+            disabled={busy}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+            style={
+{ background: "#FFFFFF", color: "#000000" }
+            }
+          >
+            <ArrowUp size={24} strokeWidth={2} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={
+              settings.chatCollapsedVoiceButton === "live-voice"
+                ? liveListening
+                  ? "Zatrzymaj Live voice"
+                  : "Live voice — dyktowanie na żywo"
+                : "Dyktuj wiadomość (Voice message)"
+            }
+            aria-pressed={liveListening}
+            onClick={dictate}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${liveListening ? "mascot-badge" : ""}`}
+            style={
+{ background: "#FFFFFF", color: "#000000" }
+            }
+          >
+            {premiumLayout ? (
+              settings.chatCollapsedVoiceButton === "live-voice" ? <AudioLines size={22} /> : <Mic size={22} />
+            ) : (
+              waveform("#000000")
             )}
-            {fleetSelector(false)}
-            <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-28">
+          </button>
+        )}
+      </form>
+    </div>
+  );
+  const threadsContent = (
+    <>
+
               {convs.isPending && (<div className="flex flex-col items-center pt-10"><LoadingIndicator variant={settings.loadingIndicator} size={48} /><p className="pt-3 font-bold text-white/60">Ładuję wątki…</p></div>)}
               {convs.error && (
                 <p className="pt-10 text-center font-bold text-[#ff8a8a]">Nie udało się wczytać wątków.</p>
@@ -892,7 +1089,7 @@ export function ChatScreen({
                       <Mascot size={52} state="idle" label={`Maskotka agenta ${agentName}`} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-[17px] font-black tracking-wide">{c.agentName ?? fleet.agents[0]?.name ?? agentName}</span>
+                          <span className="truncate text-[17px] font-black tracking-wide">{c.agentName ?? fleet.agents[0]?.name ?? agentName}{pinnedId === c.id ? " · główny" : ""}</span>
                           <span className="flex shrink-0 items-center gap-1.5 text-[15px] font-extrabold text-white/75">
                             <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-[#e33]" />
                             {timeLabel(c.updatedAt)}
@@ -908,6 +1105,18 @@ export function ChatScreen({
                     </button>
                     <button
                       type="button"
+                      aria-label={pinnedId === c.id
+                        ? `Odepnij czat główny: ${c.title}`
+                        : `Przypnij jako czat główny: ${c.title}`}
+                      aria-pressed={pinnedId === c.id}
+                      onClick={() => pinMain.mutate(pinnedId === c.id ? null : c.id)}
+                      className="mt-2 shrink-0 p-1.5"
+                      style={{ color: pinnedId === c.id ? "#2ee06f" : "rgba(255,255,255,.35)" }}
+                    >
+                      <Pin size={18} fill={pinnedId === c.id ? "currentColor" : "none"} />
+                    </button>
+                    <button
+                      type="button"
                       aria-label={`Usuń wątek: ${c.title}`}
                       onClick={() => setConfirmDelete(c.id)}
                       className="mt-2 shrink-0 p-1.5 text-white/35"
@@ -917,15 +1126,140 @@ export function ChatScreen({
                   </div>
                 ))}
               </div>
+                </>
+  );
+
+  const chatBg = dark ? (premiumLayout ? "#05050f" : pulpitLayout ? "#141218" : "#191919") : pulpitLayout ? "#FEF7FF" : "#f2f2f7";
+
+  return (
+    <div
+      className={`relative mx-auto flex w-full max-w-xl flex-col overflow-hidden ${dark ? "text-white" : "chat-light text-[#14141f]"}`}
+      style={{ background: chatBg, height: `calc(100dvh / ${textZoom})`, zoom: textZoom } as CSSProperties}
+    >
+      <SafeAreaTopScrim backgroundColor={chatBg} />
+      {premiumLayout && settings.backgroundArtwork && (
+        <img
+          src={hoodedBg}
+          alt=""
+          aria-hidden
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_78%] opacity-70"
+        />
+      )}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: dark
+            ? premiumLayout
+              ? "linear-gradient(180deg, rgba(5,5,15,.88) 0%, rgba(5,5,15,.45) 34%, rgba(5,5,15,.35) 62%, rgba(5,5,15,.82) 100%)"
+              : "transparent"
+            : settings.backgroundArtwork
+              ? "linear-gradient(180deg, rgba(242,242,247,.92) 0%, rgba(242,242,247,.55) 34%, rgba(242,242,247,.45) 62%, rgba(242,242,247,.9) 100%)"
+              : "transparent",
+        }}
+      />
+
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+        {view === "list" && (
+          <>
+            <header className="flex items-center justify-between px-4 pt-2">
+              <CircleBtn label="Wróć do OSA Proof" onClick={onExit}>
+                <ArrowLeft size={22} />
+              </CircleBtn>
+              <div className="flex gap-3">
+                <CircleBtn
+                  label={onlyAnswered ? "Pokaż wszystkie wątki" : "Filtr: tylko wątki z odpowiedzią"}
+                  onClick={() => setOnlyAnswered(!onlyAnswered)}
+                >
+                  <ListFilter size={22} className={onlyAnswered ? "text-[#2ee06f]" : ""} />
+                </CircleBtn>
+                <CircleBtn label="Szukaj w wątkach" onClick={() => setSearchOpen(!searchOpen)}>
+                  <Search size={22} />
+                </CircleBtn>
+                <CircleBtn label="Nowy czat" onClick={() => newThread.mutate()}>
+                  <Plus size={22} />
+                </CircleBtn>
+              </div>
+            </header>
+            {homeModeSwitch && <div className="px-4 pt-3">{homeModeSwitch}</div>}
+            {searchOpen && (
+              <div className="px-4 pt-3">
+                <input
+                  aria-label="Szukaj w wątkach"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Szukaj w wątkach…"
+                  autoFocus
+                  className="w-full rounded-full border border-white/10 bg-[#101024]/90 px-5 py-3 font-bold text-white outline-none placeholder:text-white/40"
+                />
+              </div>
+            )}
+            {fleetSelector(false)}
+            <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-28">
+              {threadsContent}
+
+              {(pendingConnect || gateResult) && (
+                <div className="rounded-[26px] border border-violet-400/40 bg-[#171733]/95 p-5 shadow-lg" role="dialog" aria-label="Gate 0 podpinki">
+                  <div className="text-[12px] font-black tracking-widest text-violet-300">GATE 0 · PODPINKA</div>
+                  {pendingConnect && (
+                    <>
+                      <p className="mt-2 text-[19px] font-black">{pendingConnect.question}</p>
+                      <p className="mt-2 rounded-2xl bg-black/30 p-3 text-[15px] font-bold text-white/80">{pendingConnect.command}</p>
+                      <p className="mt-2 text-sm font-bold text-white/55">
+                        Polecenie jest też wpisane w polu wiadomości i skopiowane ludzkim językiem — bez surowego JSON.
+                        Bez Twojego „Zatwierdzam” agent nic nie wykona. Bramka ważna do{" "}
+                        {new Date(pendingConnect.expiresAt).toLocaleTimeString("pl-PL")}.
+                      </p>
+                      <div className="mt-4 flex gap-3">
+                        <button type="button" disabled={gateBusy}
+                          onClick={() => void decideConnectGate(true)}
+                          className="flex-1 rounded-full bg-emerald-500 py-3.5 font-black text-black disabled:opacity-50">
+                          {gateBusy ? "Wykonuję krok po kroku…" : "Zatwierdzam"}
+                        </button>
+                        <button type="button" disabled={gateBusy}
+                          onClick={() => void decideConnectGate(false)}
+                          className="flex-1 rounded-full bg-white/10 py-3.5 font-black disabled:opacity-50">
+                          Odrzucam
+                        </button>
+                      </div>
+                    </>
+                  )}
+                  {gateResult && (
+                    <>
+                      <p className="mt-2 text-[19px] font-black">
+                        {gateResult.cardName}: {gateResult.statusPl}
+                      </p>
+                      <div className="mt-3 space-y-2">
+                        {gateResult.steps.slice(0, gateShownSteps).map((st, i) => (
+                          <div key={i} className="rounded-2xl bg-black/30 p-3 text-[15px]">
+                            <b>{i + 1}. {st.label}</b>{" "}
+                            <span className={st.status === "DONE" || st.status === "CONNECTED" ? "text-emerald-300" : "text-amber-300"}>
+                              {st.status === "CONNECTED" ? "POŁĄCZONE" : st.status}
+                            </span>
+                            <div className="mt-1 font-bold text-white/70">{st.detail}</div>
+                            <div className="mt-1 text-xs font-bold text-white/40">{new Date(st.at).toLocaleString("pl-PL")}</div>
+                          </div>
+                        ))}
+                        {gateShownSteps < gateResult.steps.length && (
+                          <p className="text-sm font-bold text-white/55">Agent wykonuje kolejny krok…</p>
+                        )}
+                      </div>
+                      {gateShownSteps >= gateResult.steps.length && (
+                        <p className="mt-3 text-sm font-bold text-white/60">
+                          {gateResult.detail} Receipt podpinki #{gateResult.receiptHash.slice(0, 16)}
+                          {gateResult.keyFingerprint ? ` · klucz Ed25519 ${gateResult.keyFingerprint}` : ""} ·{" "}
+                          {new Date(gateResult.at).toLocaleString("pl-PL")}
+                        </p>
+                      )}
+                      <button type="button" onClick={() => setGateResult(null)}
+                        className="mt-4 w-full rounded-full bg-white/10 py-3 font-black">
+                        Zamknij kartę Gate 0
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </main>
-            <button
-              type="button"
-              aria-label="Nowy czat"
-              onClick={() => openChat(null)}
-              className="absolute right-5 bottom-safe-offset-28 z-20 flex h-[68px] w-[68px] items-center justify-center rounded-full border border-white/12 bg-[#14142e] shadow-2xl active:bg-[#1e1e42]"
-            >
-              <Pencil size={28} />
-            </button>
           </>
         )}
 
@@ -959,15 +1293,10 @@ export function ChatScreen({
                       </span>
                     )}
                   </span>
-                  {settings.chatWorkspaceLocation ? (
-                    <span className="flex items-center gap-1 truncate text-[12px] leading-tight font-extrabold text-white/50">
-                      <Folder size={12} aria-hidden /> OSA Proof
-                    </span>
-                  ) : convId != null && thread.data?.title ? (
-                    <span className="block truncate text-[12px] leading-tight font-extrabold text-white/50">
-                      {thread.data.title}
-                    </span>
-                  ) : null}
+                  <span className="flex items-center gap-1 truncate text-[12px] leading-tight font-extrabold text-white/50">
+                    <Folder size={12} aria-hidden /> OSA Proof
+                    {convId != null && thread.data?.title ? ` · ${thread.data.title}` : ""}
+                  </span>
                   <span className="flex items-start gap-1.5 text-[12px] leading-tight font-extrabold text-white/60">
                     <span
                       aria-hidden
@@ -1007,8 +1336,25 @@ export function ChatScreen({
                 </button>
                 <button
                   type="button"
-                  onClick={() => openChat(null)}
+                  onClick={() => { setMenuOpen(false); setView("list"); }}
                   className="flex w-full items-center gap-3 border-t border-white/8 px-5 py-3.5 text-left font-extrabold"
+                >
+                  <MessageSquareText size={20} /> Lista czatów (główny + poboczne)
+                </button>
+                {convId != null && (
+                  <button
+                    type="button"
+                    onClick={() => { setMenuOpen(false); pinMain.mutate(pinnedId === convId ? null : convId); }}
+                    className="flex w-full items-center gap-3 border-t border-white/8 px-5 py-3.5 text-left font-extrabold"
+                  >
+                    <Pin size={20} /> {pinnedId === convId ? "Odepnij czat główny" : "Przypnij jako czat główny"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={newThread.isPending}
+                  onClick={() => { setMenuOpen(false); newThread.mutate(); }}
+                  className="flex w-full items-center gap-3 border-t border-white/8 px-5 py-3.5 text-left font-extrabold disabled:opacity-40"
                 >
                   <Plus size={20} /> Nowy wątek
                 </button>
@@ -1068,20 +1414,18 @@ export function ChatScreen({
               {convId != null && thread.isPending && (
                 <p className="pt-8 text-center font-bold text-white/60">Ładuję rozmowę…</p>
               )}
-              {messages.length === 0 && !busy && (
+              {messages.length === 0 && !busy && !pendingConnect && !gateResult && (
                 <div className="pt-6">
                   <div className="flex flex-col items-center text-center">
                     <Mascot
-                      size={196}
+                      size={140}
                       state="idle"
                       interactive
                       label={`Maskotka agenta ${agentName} przy komputerze`}
                     />
                     <h1 className="mt-4 text-[24px] font-black tracking-wide">{agentName}</h1>
                     <p className="mt-1.5 max-w-[340px] font-bold text-white/60">
-                      Twój agent w OSA Proof ({connectionShortLabel(settings.agentConnection)} ·{" "}
-                      {agentStatusLabel(settings.agentStatus)}). Widzę łańcuch z pełnymi hashami, repo i portfel
-                      Devnet, CLAIM ≠ PROOF. Dawaj temat.
+                      CLAIM ≠ PROOF. Dawaj temat.
                     </p>
                   </div>
                   <div className="mt-7 space-y-2.5">
@@ -1140,6 +1484,8 @@ export function ChatScreen({
                 ) : (
                   <AssistantMsg
                     key={`${m.id}-${prefs.fold ? "fold" : "open"}`}
+                    prompt={[...messages].slice(0, messages.indexOf(m)).reverse().find((x) => x.role === "user")?.content ?? ""}
+                    detailLevel={harnessDetail}
                     connectionText={`${connectionShortLabel(settings.agentConnection)} · ${agentStatusLabel(settings.agentStatus)}`}
                     prefs={prefs}
                     chatStyle={settings.chatStyle}
@@ -1191,90 +1537,9 @@ export function ChatScreen({
                 }}
               />
             )}
-            {attachOpen && (
-              <div className="mx-3 mb-2 overflow-hidden rounded-[24px] border border-white/10 bg-[#14142e]/97 backdrop-blur">
-                {TEMPLATES.map((t) => (
-                  <button
-                    key={t.label}
-                    type="button"
-                    aria-label={`Wstaw: ${t.label}`}
-                    onClick={() => {
-                      setDraft((d) => (d ? `${d}\n${t.text}` : t.text));
-                      setAttachOpen(false);
-                      inputRef.current?.focus();
-                    }}
-                    className="flex w-full items-center gap-3 border-b border-white/6 px-5 py-3.5 text-left font-extrabold last:border-0"
-                  >
-                    <MessageSquareText size={20} className="text-[#2ee06f]" /> {t.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="px-3 pb-safe">
-              <form
-                className="mb-3 flex items-end gap-1 rounded-[30px] border border-white/10 bg-[#0d0d1d]/95 py-1.5 pr-1.5 pl-2 backdrop-blur"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submit();
-                }}
-              >
-                <button
-                  type="button"
-                  aria-label="Wstaw szablon wiadomości"
-                  onClick={() => setAttachOpen(!attachOpen)}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white"
-                >
-                  <Plus size={26} />
-                </button>
-                <textarea
-                  {...FIELDS.sendMessage.text}
-                  ref={inputRef}
-                  aria-label={`Wiadomość do ${agentName}`}
-                  value={draft}
-                  rows={1}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      submit();
-                    }
-                  }}
-                  placeholder={`Message ${agentName}…`}
-                  className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-1 py-2.5 text-[16px] font-bold text-white outline-none placeholder:text-white/40"
-                />
-                {draft.trim() ? (
-                  <button
-                    type="submit"
-                    aria-label="Wyślij wiadomość"
-                    disabled={busy}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40" style={{ background: "var(--accent)" }}
-                  >
-                    <ArrowUp size={24} />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={
-                      settings.chatCollapsedVoiceButton === "live-voice"
-                        ? liveListening
-                          ? "Zatrzymaj Live voice"
-                          : "Live voice — dyktowanie na żywo"
-                        : "Dyktuj wiadomość (Voice message)"
-                    }
-                    aria-pressed={liveListening}
-                    onClick={dictate}
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white ${liveListening ? "mascot-badge" : ""}`}
-                    style={{ background: "var(--accent)" }}
-                  >
-                    {settings.chatCollapsedVoiceButton === "live-voice" ? (
-                      <AudioLines size={22} />
-                    ) : (
-                      <Mic size={22} />
-                    )}
-                  </button>
-                )}
-              </form>
-            </div>
+            {attachPanel}
+            {messages.length > 0 && usageBanner}
+            {composer}
           </>
         )}
       </div>

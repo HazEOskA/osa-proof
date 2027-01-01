@@ -32,6 +32,92 @@
 
         </activity>
 
+
+        <!-- OSA-WIDGET-ENGINE-001: 10 widgetów + szablon Dolina Krzemowa, jeden silnik -->
+        <activity android:name=".widgets.WidgetConfigActivity" android:exported="true"
+            android:label="Konfiguracja widgetu OSA">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".widgets.YardWidgetProvider" android:exported="true" android:label="OSA YARD">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_yard" />
+        </receiver>
+        <receiver android:name=".widgets.TokyoWidgetProvider" android:exported="true" android:label="OSA TOKYO">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tokyo" />
+        </receiver>
+        <receiver android:name=".widgets.PitStopWidgetProvider" android:exported="true" android:label="OSA PIT STOP">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pitstop" />
+        </receiver>
+        <receiver android:name=".widgets.ZeroWidgetProvider" android:exported="true" android:label="OSA ZERO">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_zero" />
+        </receiver>
+        <receiver android:name=".widgets.DojoWidgetProvider" android:exported="true" android:label="OSA DOJO">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dojo" />
+        </receiver>
+        <receiver android:name=".widgets.CapsuleWidgetProvider" android:exported="true" android:label="OSA CAPSULE">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_capsule" />
+        </receiver>
+        <receiver android:name=".widgets.CashGuardWidgetProvider" android:exported="true" android:label="OSA CASH GUARD">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cashguard" />
+        </receiver>
+        <receiver android:name=".widgets.KarczmaWidgetProvider" android:exported="true" android:label="OSA KARCZMA">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_karczma" />
+        </receiver>
+        <receiver android:name=".widgets.BrainWidgetProvider" android:exported="true" android:label="OSA BRAIN">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_brain" />
+        </receiver>
+        <receiver android:name=".widgets.ProofWidgetProvider" android:exported="true" android:label="OSA PROOF">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_proof" />
+        </receiver>
+        <receiver android:name=".widgets.DolinaWidgetProvider" android:exported="true" android:label="Dolina Krzemowa">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="dev.osatechgpt.osaproof.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dolina" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

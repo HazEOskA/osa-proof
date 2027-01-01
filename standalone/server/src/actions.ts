@@ -16,9 +16,44 @@ import { asc, desc, eq, isNull } from "drizzle-orm";
 import { privileged } from "@space/privileged";
 import * as schema from "./schema";
 import { CONTRACT_REGISTRY_SEED_JSON } from "./contractRegistrySeed";
+import { tavernActions } from "./tavern";
+import { frameworkActions } from "./framework";
+import {
+  importNetworkGateRows,
+  networkGateActions,
+  readNetworkGateExport,
+  validateNetworkGateImport,
+} from "./networkGate";
+import {
+  importSkillEngineRows,
+  readSkillEngineExport,
+  skillEngineActions,
+  validateSkillEngineImport,
+} from "./skillEngine";
+import { postJson, postText, solanaRpc, walletFundingState } from "./devnetRpc";
+import {
+  ideasFeedActions, importIdeasFeedRows, readIdeasFeedExport,
+  validateIdeasFeedImport,
+} from "./ideasFeed";
+import { agentGarageActions } from "./agentGarage";
+import { connectGateActions } from "./connectGate";
+import { mainDesktopActions } from "./mainDesktop";
+import { ideSdkActions, type AnchorInfo } from "./ideSdk";
+import { parityV43Actions } from "./parityV43";
+import { dockerSandboxActions } from "./dockerSandbox";
+import { codingAgentActions } from "./codingAgent";
+import { contentAddonsActions } from "./contentAddons";
+import {
+  importWorkspaceRows, readWorkspaceExport, validateWorkspaceImport,
+  workspaceLoopsActions,
+} from "./workspaceLoops";
+import {
+  GLOBAL_SETTINGS_KEY, CLAUDE_MANIFEST, CLAUDE_MODELS, authorizeClaudeCall,
+  claudeStatus, defaultGlobalSettings, estimateClaudeCostCents,
+  mergeGlobalSettings, type GlobalSettingsV1,
+} from "./globalSettings";
 
 const GENESIS = "0".repeat(64);
-const DEVNET_RPC = "https://api.devnet.solana.com";
 
 type ReceiptRow = typeof schema.receipts.$inferSelect;
 
@@ -890,22 +925,6 @@ async function anchorWallet(
   return { privatePem, publicPem, address: b58encode(publicKey), publicKey };
 }
 
-async function solanaRpc(method: string, params: unknown[] = []): Promise<unknown> {
-  const res = await fetch(DEVNET_RPC, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    signal: AbortSignal.timeout(20000),
-  });
-  const body = (await res.json().catch(() => ({}))) as {
-    result?: unknown;
-    error?: { code?: number; message?: string };
-  };
-  if (body.error) throw new Error(body.error.message ?? `Devnet RPC error (${method})`);
-  if (!res.ok) throw new Error(`Devnet RPC HTTP ${res.status} (${method})`);
-  return body.result;
-}
-
 async function walletBalanceLamports(address: string): Promise<number> {
   const r = (await solanaRpc("getBalance", [address])) as { value?: number };
   return typeof r.value === "number" ? r.value : 0;
@@ -931,7 +950,7 @@ async function readWalletStatus(ctx: Ctx): Promise<z.infer<typeof walletStatusOu
       ok: true,
       balanceLamports: lamports,
       balanceSol: lamports / 1e9,
-      funded: lamports >= ANCHOR_MIN_LAMPORTS,
+      funded: walletFundingState(true, lamports, ANCHOR_MIN_LAMPORTS) === "FUNDED",
       checkedAt,
       error: null,
     };
@@ -1049,6 +1068,15 @@ const settingsOut = z.object({
   appearance: z.enum(["system", "light", "dark"]),
   accent: z.string(),
   darkBackground: z.enum(["midnight", "black", "gray"]),
+  themeId: z.enum(["osa-premium-dark", "osa-premium-light", "absolutely", "ayu-dark", "catppuccin-mocha", "dracula", "everforest-dark", "github-dark", "gruvbox-dark", "linear-dark", "lobster"]),
+  layoutVariant: z.enum(["claude", "muse-dock", "osa-premium", "android-pulpit"]),
+  homeMode: z.enum(["agent", "code-dev", "ai-chat"]),
+  dockItems: z.array(z.enum(["chat","spaces","ideas","feed","tasks","agent","code","guardian","tavern","networkgate","skills","widgets","map","settings"])).min(3).max(6).refine((v)=>new Set(v).size===v.length,"dock: duplikaty"),
+  dockLabels: z.boolean(),
+  motionIntensity: z.enum(["off","subtle","normal","full"]),
+  motionTransition: z.enum(["fade","slide","scale","none"]),
+  motionDock: z.boolean(),
+  motionLists: z.boolean(),
   font: z.enum(["nunito", "system", "serif", "mono", "condensed"]),
   textSizeMode: z.enum(["system", "custom"]),
   textScale: z.number(),
@@ -1948,23 +1976,18 @@ async function notifyEvent(
       let detail = "";
       try {
         const url = validateAgentUrl(cfg.webhookUrl, "Webhook powiadomień");
+        // v23: natywny transport + retry jak pluginy — goły fetch z
+        // WebView padał na CORS „Failed to fetch” w APK.
         const res =
           kind === "ntfy"
-            ? await fetch(url, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "text/plain; charset=utf-8",
-                  Title: `=?UTF-8?B?${b64encode(enc.encode(title.slice(0, 120)).buffer)}?=`,
-                  Tags: "osa-proof",
-                  "User-Agent": "OSA-Proof-Notify/1.0",
-                },
-                body: `${title}\n${body}`,
-                signal: AbortSignal.timeout(10_000),
+            ? await postWebhookWithRetry(url, `${title}\n${body}`, event, {
+                Title: `=?UTF-8?B?${b64encode(enc.encode(title.slice(0, 120)).buffer)}?=`,
+                Tags: "osa-proof",
+                "User-Agent": "OSA-Proof-Notify/1.0",
               })
-            : await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "User-Agent": "OSA-Proof-Notify/1.0" },
-                body: JSON.stringify({
+            : await postWebhookWithRetry(
+                url,
+                {
                   type: event,
                   event,
                   source: "osa-proof",
@@ -1972,15 +1995,18 @@ async function notifyEvent(
                   title,
                   body,
                   data,
-                }),
-                signal: AbortSignal.timeout(10_000),
-              });
+                },
+                event,
+                { "User-Agent": "OSA-Proof-Notify/1.0" },
+              );
         httpStatus = res.status;
-        const text = await res.text().catch(() => "");
         ok = res.status >= 200 && res.status < 300;
-        detail = ok ? `HTTP ${res.status}` : `HTTP ${res.status}: ${errorSnippet(text)}`;
+        const attemptsNote = res.attempts > 1 ? ` (próby: ${res.attempts})` : "";
+        detail = ok
+          ? `HTTP ${res.status}${attemptsNote}`
+          : `HTTP ${res.status}${attemptsNote}: ${errorSnippet(res.text) || "endpoint odrzucił dostawę"}`;
       } catch (e) {
-        detail = e instanceof Error ? e.message : "dostawa padła";
+        detail = webhookErrorPl(e);
       }
       await db.insert(schema.notificationDeliveries).values({
         channel: kind,
@@ -2024,6 +2050,12 @@ const pluginOut = z.object({
   status: agentStatusEnum,
   statusDetail: z.string(),
   statusCheckedAt: z.string().nullable(),
+  manifestVersion: z.string(),
+  permissions: z.object({
+    requested: z.array(z.string()),
+    forbidden: z.array(z.string()),
+  }),
+  source: z.string(),
 });
 
 const pluginDeliveryOut = z.object({
@@ -2063,21 +2095,75 @@ function pluginToOut(r: PluginRow): z.infer<typeof pluginOut> {
     status: r.status,
     statusDetail: r.statusDetail,
     statusCheckedAt: r.statusCheckedAt ? r.statusCheckedAt.toISOString() : null,
+    manifestVersion: "1.0.0",
+    permissions: {
+      requested: pluginEventsOf(r).map((e) => `event:${e}`),
+      forbidden: ["secret.read", "payment.execute", "gate.approve"],
+    },
+    source: "plugin-registry (SQLite) + log dostaw",
   };
+}
+
+const EXAMPLE_PLUGIN_URL = "https://example.com/osa-proof-plugin";
+
+/** Plugin URL fail-closed: https (http tylko localhost), bez credentiali w URL. */
+function validatePluginUrl(raw: string): string {
+  const url = validateAgentUrl(raw, "Plugin URL");
+  const u = new URL(url);
+  if (u.username || u.password)
+    throw new Error("Plugin URL: credentiale w URL są zakazane (sekrety tylko server-side/Keystore).");
+  const local = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "::1";
+  if (u.protocol !== "https:" && !local)
+    throw new Error("Plugin URL: wymagane https:// (http dozwolone tylko dla localhost).");
+  return url;
+}
+
+/** example.com to placeholder, nie endpoint: nigdy WORKING, nigdy wysyłka zdarzeń. */
+function isExamplePluginUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "example.com" || host.endsWith(".example.com");
+  } catch {
+    return false;
+  }
 }
 
 /** Wbudowany przykładowy plugin: wyłączony, z generycznym URL-em do podmiany. */
 async function ensurePlugins(ctx: Ctx): Promise<PluginRow[]> {
   const db = ctx.db<typeof schema>();
   const rows = await db.select().from(schema.plugins).orderBy(asc(schema.plugins.id));
-  if (rows.length > 0) return rows;
+  if (rows.length > 0) {
+    // Upgrade v19: włączony przykład z URL-em example.com (screen Osy
+    // 23.12.2026: 16 dostaw „Failed to fetch”) wyłączamy jednorazowo —
+    // to placeholder, nie prawdziwy endpoint. Pluginy z własnym URL-em
+    // użytkownika zostają bez zmian.
+    let changed = false;
+    for (const r of rows) {
+      if (r.enabled === 1 && isExamplePluginUrl(r.url)) {
+        await db
+          .update(schema.plugins)
+          .set({
+            enabled: 0,
+            status: "unverified",
+            statusDetail:
+              "Przykładowy plugin wyłączony automatycznie przy aktualizacji — example.com to nie prawdziwy endpoint. Podmień URL na własny, włącz i zrób test pinga.",
+            statusCheckedAt: new Date(),
+          })
+          .where(eq(schema.plugins.id, r.id));
+        changed = true;
+      }
+    }
+    return changed
+      ? db.select().from(schema.plugins).orderBy(asc(schema.plugins.id))
+      : rows;
+  }
   const [inserted] = await db
     .insert(schema.plugins)
     .values({
       name: "Przykład: webhook zdarzeń",
       description:
         "Przykładowy manifest pluginu OSA Proof. Podmień URL na swój endpoint, włącz plugin i zrób test pinga. Wyłączony domyślnie — nic nie wysyła.",
-      url: "https://example.com/osa-proof-plugin",
+      url: EXAMPLE_PLUGIN_URL,
       events: JSON.stringify(["receipt.sealed", "receipt.anchored", "verification.done"]),
       enabled: 0,
       isExample: 1,
@@ -2778,6 +2864,66 @@ async function readIntegrations(ctx: Ctx): Promise<z.infer<typeof integrationsSt
   return { items, globals, desktopCommander };
 }
 
+/** Czytelny po polsku powód porażki webhooka zamiast gołego „Failed to fetch”. */
+function webhookErrorPl(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  const name = e instanceof Error ? e.name : "";
+  if (name === "TimeoutError" || name === "AbortError" || /timed?\s?out|timeout/i.test(msg))
+    return "przekroczono czas oczekiwania na odpowiedź endpointu (10 s) — sprawdź, czy serwer działa i odpowiada";
+  if (/failed to fetch|network|load failed|fetch failed/i.test(msg))
+    return "brak połączenia z endpointem — sprawdź URL, sieć i czy serwer przyjmuje POST";
+  if (/ENOTFOUND|getaddrinfo|dns/i.test(msg))
+    return "nie znaleziono hosta z URL-a — sprawdź adres endpointu";
+  if (/ECONNREFUSED|connection refused/i.test(msg))
+    return "endpoint odrzucił połączenie — serwer nie nasłuchuje na tym porcie";
+  if (/certificate|ssl|tls/i.test(msg))
+    return "błąd certyfikatu TLS endpointu — sprawdź HTTPS serwera";
+  return msg.slice(0, 300);
+}
+
+const WEBHOOK_ATTEMPTS = 3;
+const WEBHOOK_BACKOFF_MS = [300, 900];
+
+/**
+ * POST webhooka z retry: do 3 prób przy błędzie sieci/timeoucie albo
+ * HTTP 429/5xx, backoff 300/900 ms. 4xx (poza 429) nie ponawiamy —
+ * endpoint świadomie odrzucił payload. Nagłówki X-OSA-* pozwalają
+ * odbiorcy deduplikować dostawy po X-OSA-Delivery.
+ */
+async function postWebhookWithRetry(
+  url: string,
+  payload: Record<string, unknown> | string,
+  event: string,
+  extraHeaders: Record<string, string> = {},
+): Promise<{ status: number; text: string; attempts: number }> {
+  const deliveryId =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= WEBHOOK_ATTEMPTS; attempt++) {
+    const headers = {
+      ...extraHeaders,
+      "X-OSA-Event": event,
+      "X-OSA-Delivery": deliveryId,
+      "X-OSA-Attempt": String(attempt),
+    };
+    try {
+      const res =
+        typeof payload === "string"
+          ? await postText(url, payload, 10_000, headers)
+          : await postJson(url, payload, 10_000, headers);
+      const retryable = res.status === 429 || res.status >= 500;
+      if (!retryable || attempt === WEBHOOK_ATTEMPTS) return { ...res, attempts: attempt };
+    } catch (e) {
+      lastError = e;
+      if (attempt === WEBHOOK_ATTEMPTS) throw new Error(webhookErrorPl(e));
+    }
+    await new Promise((r) => setTimeout(r, WEBHOOK_BACKOFF_MS[attempt - 1] ?? 900));
+  }
+  throw new Error(webhookErrorPl(lastError));
+}
+
 async function deliverToPlugin(
   ctx: Ctx,
   plugin: PluginRow,
@@ -2790,28 +2936,38 @@ async function deliverToPlugin(
   let httpStatus: number | null = null;
   let detail = "";
   try {
-    const url = validateAgentUrl(plugin.url, "Plugin URL");
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "OSA-Proof-Plugin/1.0" },
-      body: JSON.stringify({
+    const url = validatePluginUrl(plugin.url);
+    if (isExamplePluginUrl(url)) {
+      // example.com blokowany przed transportem: zero wysyłek sieciowych,
+      // dostawa zapisana lokalnie jako FAIL z polskim komunikatem.
+      throw new Error("Przykładowy URL (example.com) zablokowany — podmień na własny endpoint. Nic nie wysłano.");
+    }
+    // v19: ten sam natywny transport co RPC (CapacitorHttp w APK) —
+    // zwykły fetch z WebView padał na CORS/origin gołym „Failed to fetch”.
+    const res = await postWebhookWithRetry(
+      url,
+      {
         type: event,
         event,
         source: "osa-proof",
         occurredAt: new Date().toISOString(),
         plugin: { id: plugin.id, name: plugin.name, events: pluginEventsOf(plugin) },
         data,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
+      },
+      event,
+      { "User-Agent": "OSA-Proof-Plugin/1.0" },
+    );
     httpStatus = res.status;
-    const text = await res.text().catch(() => "");
-    ok = res.status >= 200 && res.status < 300;
-    detail = ok
-      ? `HTTP ${res.status}${text.trim() ? `: ${errorSnippet(text)}` : ""}`
-      : `HTTP ${res.status}: ${errorSnippet(text)}`;
+    const example = isExamplePluginUrl(url);
+    ok = res.status >= 200 && res.status < 300 && !example;
+    const attemptsNote = res.attempts > 1 ? ` (próby: ${res.attempts})` : "";
+    detail = example
+      ? `Przykładowy URL (example.com) — podmień na własny endpoint. HTTP ${res.status}${res.text.trim() ? `: ${errorSnippet(res.text)}` : ""}`
+      : ok
+        ? `HTTP ${res.status}${attemptsNote}${res.text.trim() ? `: ${errorSnippet(res.text)}` : ""}`
+        : `HTTP ${res.status}${attemptsNote}: ${errorSnippet(res.text) || "endpoint odrzucił dostawę"}`;
   } catch (e) {
-    detail = e instanceof Error ? e.message : "dostawa padła";
+    detail = webhookErrorPl(e);
   }
   const durationMs = Date.now() - started;
   await db.insert(schema.pluginDeliveries).values({
@@ -2841,8 +2997,10 @@ async function emitPluginEvent(
   data: Record<string, unknown>,
 ): Promise<void> {
   try {
+    const global = await readGlobalSettingsV1(ctx);
+    if (!global.plugins.enabled) return; // globalnie wyłączone pluginy = zero wysyłek
     const items = await ensurePlugins(ctx);
-    const targets = items.filter((p) => p.enabled === 1 && pluginEventsOf(p).includes(event));
+    const targets = items.filter((p) => p.enabled === 1 && pluginEventsOf(p).includes(event) && !isExamplePluginUrl(p.url));
     const results = await Promise.allSettled(targets.map((p) => deliverToPlugin(ctx, p, event, data)));
     for (let i = 0; i < results.length; i++) {
       const r = results[i];
@@ -2862,8 +3020,94 @@ async function emitPluginEvent(
   }
 }
 
+// --- Ustawienia globalne v29: jedyne źródło prawdy + Claude adapter ---
+async function readGlobalSettingsV1(ctx: Ctx): Promise<GlobalSettingsV1> {
+  const raw = await getSetting(ctx, GLOBAL_SETTINGS_KEY);
+  if (raw) {
+    try { return mergeGlobalSettings(JSON.parse(raw)); } catch { /* migracja poniżej */ }
+  }
+  // Migracja z v28: seed z istniejących ustawień modułów, bez utraty danych.
+  const legacy = await readSettings(ctx).catch(() => null);
+  const base = defaultGlobalSettings();
+  if (legacy) {
+    base.appearance = {
+      themeId: legacy.themeId, layoutVariant: legacy.layoutVariant, homeMode: legacy.homeMode,
+      dockItems: legacy.dockItems, dockLabels: legacy.dockLabels,
+      motionIntensity: legacy.motionIntensity, motionTransition: legacy.motionTransition,
+      motionDock: legacy.motionDock, motionLists: legacy.motionLists, reduceMotion: legacy.reduceMotion, viewMode: "dev",
+    };
+    base.chat = {
+      chatMode: legacy.chatMode, chatStyle: legacy.chatStyle,
+      chatStreamReplies: legacy.chatStreamReplies, chatShowToolCalls: legacy.chatShowToolCalls,
+    };
+  }
+  base.source = "global-settings (migracja z v28)";
+  await setSetting(ctx, GLOBAL_SETTINGS_KEY, JSON.stringify(base));
+  return base;
+}
+
+async function writeGlobalSettingsV1(ctx: Ctx, next: GlobalSettingsV1): Promise<GlobalSettingsV1> {
+  const merged = mergeGlobalSettings({ ...next, updatedAt: new Date().toISOString(), source: "global-settings (panel Ustawienia globalne)" });
+  await setSetting(ctx, GLOBAL_SETTINGS_KEY, JSON.stringify(merged));
+  // Write-through projekcji legacy: moduły czytające stare klucze widzą
+  // tę samą prawdę, nie rozjechaną kopię.
+  const a = merged.appearance;
+  await setSetting(ctx, "theme_id", a.themeId);
+  await setSetting(ctx, "layout_variant", a.layoutVariant);
+  await setSetting(ctx, "home_mode", a.homeMode);
+  await setSetting(ctx, "dock_items", JSON.stringify(a.dockItems));
+  await setSetting(ctx, "dock_labels", a.dockLabels ? "on" : "off");
+  await setSetting(ctx, "motion_intensity", a.motionIntensity);
+  await setSetting(ctx, "motion_transition", a.motionTransition);
+  await setSetting(ctx, "motion_dock", a.motionDock ? "on" : "off");
+  await setSetting(ctx, "motion_lists", a.motionLists ? "on" : "off");
+  await setSetting(ctx, "reduce_motion", a.reduceMotion ? "on" : "off");
+  await setSetting(ctx, "chat_mode", merged.chat.chatMode);
+  await setSetting(ctx, "chat_style", merged.chat.chatStyle);
+  await setSetting(ctx, "chat_stream_replies", merged.chat.chatStreamReplies ? "on" : "off");
+  await setSetting(ctx, "chat_show_tool_calls", merged.chat.chatShowToolCalls ? "on" : "off");
+  ctx.invalidateQueries();
+  return merged;
+}
+
+async function countAssistantMessagesThisMonth(ctx: Ctx): Promise<number> {
+  const rows = await ctx.db<typeof schema>().select().from(schema.messages);
+  const now = new Date();
+  return rows.filter((m) => m.role === "assistant"
+    && m.createdAt.getFullYear() === now.getFullYear()
+    && m.createdAt.getMonth() === now.getMonth()).length;
+}
+
+const globalSettingsV1Out = z.object({
+  version: z.literal(1),
+  appearance: z.object({
+    themeId: z.string(), layoutVariant: z.string(), homeMode: z.string(),
+    dockItems: z.array(z.string()), dockLabels: z.boolean(),
+    motionIntensity: z.string(), motionTransition: z.string(),
+    motionDock: z.boolean(), motionLists: z.boolean(), reduceMotion: z.boolean(),
+    viewMode: z.enum(["tutorial", "dev"]),
+  }),
+  agent: z.object({ soul: z.string(), memory: z.string(), pinnedConversationId: z.number().nullable() }),
+  chat: z.object({ chatMode: z.string(), chatStyle: z.string(), chatStreamReplies: z.boolean(), chatShowToolCalls: z.boolean() }),
+  widgets: z.object({ defaultTheme: z.string(), defaultProject: z.string(), defaultAgent: z.string() }),
+  plugins: z.object({ enabled: z.boolean(), requireHttps: z.boolean(), retryAttempts: z.number() }),
+  harness: z.object({ detailLevel: z.enum(["off", "summary", "full"]) }),
+  usage: z.object({ limitMessages: z.number() }),
+  contentContract: z.object({
+    enabled: z.boolean(), maxPendingIdeas: z.number(), feedPrompt: z.string(),
+  }),
+  modules: z.record(z.string(), z.boolean()),
+  releasePreset: z.enum(["full", "release1"]),
+  framework: z.object({ claude: z.object({
+    enabled: z.boolean(), model: z.string(), budgetCents: z.number(),
+    spentCents: z.number(), maxTokens: z.number(),
+  }) }),
+  updatedAt: z.string().nullable(),
+  source: z.string(),
+});
+
 async function readSettings(ctx: Ctx): Promise<z.infer<typeof settingsOut>> {
-  const keys = ["agent_name","agent_persona","agent_connection","agent_base_url","agent_model","agent_api_key","agent_webhook_url","agent_status","agent_status_detail","agent_status_checked_at","notifications","security","chat_mode","appearance","accent","dark_background","font","text_size_mode","text_scale","loading_indicator","animate_characters","reduce_motion","haptics","background_artwork","show_message_preview","chat_style","chat_dismiss_keyboard","chat_workspace_location","chat_stream_replies","chat_show_tool_calls","chat_show_thinking","chat_fold_finished_turns","chat_link_previews","chat_memory_updates","chat_open_links_in_agent","chat_activity_emoji","chat_collapsed_voice_button","chat_dictation"] as const;
+  const keys = ["agent_name","agent_persona","agent_connection","agent_base_url","agent_model","agent_api_key","agent_webhook_url","agent_status","agent_status_detail","agent_status_checked_at","notifications","security","chat_mode","appearance","accent","dark_background","theme_id","layout_variant","home_mode","dock_items","dock_labels","motion_intensity","motion_transition","motion_dock","motion_lists","font","text_size_mode","text_scale","loading_indicator","animate_characters","reduce_motion","haptics","background_artwork","show_message_preview","chat_style","chat_dismiss_keyboard","chat_workspace_location","chat_stream_replies","chat_show_tool_calls","chat_show_thinking","chat_fold_finished_turns","chat_link_previews","chat_memory_updates","chat_open_links_in_agent","chat_activity_emoji","chat_collapsed_voice_button","chat_dictation"] as const;
   const vals = await Promise.all(keys.map((k) => getSetting(ctx, k)));
   const v: Record<string, string | null> = {};
   keys.forEach((k, i) => { v[k] = vals[i] ?? null; });
@@ -2893,6 +3137,15 @@ async function readSettings(ctx: Ctx): Promise<z.infer<typeof settingsOut>> {
     appearance: v.appearance === "system" || v.appearance === "light" ? v.appearance : "dark",
     accent: v.accent && /^#[0-9a-fA-F]{6}$/.test(v.accent) ? v.accent : "#e11d2e",
     darkBackground: v.dark_background === "midnight" || v.dark_background === "gray" ? v.dark_background : "black",
+    themeId: (["osa-premium-dark", "osa-premium-light", "absolutely", "ayu-dark", "catppuccin-mocha", "dracula", "everforest-dark", "github-dark", "gruvbox-dark", "linear-dark", "lobster"] as const).includes(v.theme_id as never) ? (v.theme_id as ("osa-premium-dark" | "osa-premium-light" | "absolutely" | "ayu-dark" | "catppuccin-mocha" | "dracula" | "everforest-dark" | "github-dark" | "gruvbox-dark" | "linear-dark" | "lobster")) : "osa-premium-dark",
+    layoutVariant: v.layout_variant === "claude" || v.layout_variant === "muse-dock" || v.layout_variant === "osa-premium" || v.layout_variant === "android-pulpit" ? v.layout_variant : "muse-dock",
+    homeMode: v.home_mode === "code-dev" || v.home_mode === "ai-chat" ? v.home_mode : "agent",
+    dockItems: (() => { try { const p = JSON.parse(v.dock_items ?? "[]"); const ok = ["chat","spaces","ideas","feed","tasks","agent","code","guardian","tavern","networkgate","skills","widgets","map","settings"]; const u = Array.isArray(p) ? [...new Set(p.filter((x) => ok.includes(x)))] : []; return u.length >= 3 && u.length <= 6 ? u : ["chat","spaces","ideas","feed","tasks","agent"]; } catch { return ["chat","spaces","ideas","feed","tasks","agent"]; } })(),
+    dockLabels: v.dock_labels !== "off",
+    motionIntensity: v.motion_intensity === "off" || v.motion_intensity === "subtle" || v.motion_intensity === "full" ? v.motion_intensity : "normal",
+    motionTransition: v.motion_transition === "slide" || v.motion_transition === "scale" || v.motion_transition === "none" ? v.motion_transition : "fade",
+    motionDock: v.motion_dock !== "off",
+    motionLists: v.motion_lists !== "off",
     font: fonts.includes(v.font as typeof fonts[number]) ? (v.font as typeof fonts[number]) : "nunito",
     textSizeMode: v.text_size_mode === "custom" ? "custom" : "system",
     textScale: Number.isFinite(scale) && scale >= 85 && scale <= 125 ? scale : 100,
@@ -3128,6 +3381,269 @@ async function recordSelfHostStatus(ctx: Ctx, status: AgentStatus, detail: strin
   await setSetting(ctx, "selfhost_checked_at", new Date().toISOString());
 }
 
+
+// --- Framework (fw_*) w eksporcie/imporcie stanu ---
+// Eksport obejmuje 10 tabel fw_* (migracja 0011); import scala po kluczu
+// głównym (onConflictDoNothing — istniejący wiersz nigdy nie jest
+// nadpisywany, wersje niemutowalne zostają niemutowalne). Stary eksport
+// bez sekcji `framework` importuje się jak dotąd (wsteczna kompatybilność).
+const FW_EXPORT_TABLES = [
+  { key: "teams", table: schema.fwTeams, pk: "id", dates: ["createdAt"] },
+  { key: "missions", table: schema.fwMissions, pk: "missionId", dates: ["createdAt"] },
+  { key: "runs", table: schema.fwRuns, pk: "runId", dates: ["createdAt"] },
+  { key: "datasets", table: schema.fwDatasets, pk: "id", dates: ["createdAt"] },
+  { key: "evaluators", table: schema.fwEvaluators, pk: "evaluatorId", dates: ["createdAt"] },
+  { key: "evaluations", table: schema.fwEvaluations, pk: "id", dates: ["createdAt"] },
+  { key: "knowledgeDocs", table: schema.fwKnowledgeDocs, pk: "id", dates: ["createdAt"] },
+  { key: "deployments", table: schema.fwDeployments, pk: "deploymentId", dates: ["createdAt"] },
+  { key: "policies", table: schema.fwPolicies, pk: "policyId", dates: ["createdAt"] },
+  { key: "queue", table: schema.fwQueue, pk: "jobId", dates: ["createdAt", "runAt", "finishedAt"] },
+] as const;
+
+async function readFrameworkExport(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const out: Record<string, Record<string, unknown>[]> = {};
+  for (const t of FW_EXPORT_TABLES) {
+    const rows = (await db.select().from(t.table)) as Record<string, unknown>[];
+    out[t.key] = rows.map((row) => {
+      const clean: Record<string, unknown> = { ...row };
+      for (const d of t.dates) {
+        const v = clean[d];
+        clean[d] = v instanceof Date ? v.toISOString() : (v ?? null);
+      }
+      return clean;
+    });
+  }
+  return out;
+}
+
+/** Walidacja sekcji framework PRZED jakąkolwiek mutacją importu.
+ *  Brak sekcji = stary eksport, zwraca null. Zły kształt = throw. */
+function validateFrameworkImport(
+  parsed: Record<string, unknown>,
+): Record<string, Record<string, unknown>[]> | null {
+  if (parsed.framework === undefined || parsed.framework === null) return null;
+  const fw = parsed.framework as Record<string, unknown>;
+  if (typeof fw !== "object" || Array.isArray(fw))
+    throw new Error("Sekcja framework eksportu ma zły kształt — import odrzucony, nic nie zapisano.");
+  const out: Record<string, Record<string, unknown>[]> = {};
+  for (const t of FW_EXPORT_TABLES) {
+    const raw = fw[t.key];
+    if (raw === undefined) { out[t.key] = []; continue; }
+    if (!Array.isArray(raw))
+      throw new Error(`framework.${t.key} nie jest listą — import odrzucony, nic nie zapisano.`);
+    out[t.key] = raw.map((item, i) => {
+      if (!item || typeof item !== "object" || Array.isArray(item))
+        throw new Error(`framework.${t.key}[${i}] nie jest obiektem — import odrzucony, nic nie zapisano.`);
+      const row = { ...(item as Record<string, unknown>) };
+      const pk = row[t.pk];
+      if (typeof pk !== "string" && typeof pk !== "number")
+        throw new Error(`framework.${t.key}[${i}] bez klucza ${t.pk} — import odrzucony, nic nie zapisano.`);
+      for (const d of t.dates) {
+        const v = row[d];
+        if (v === null || v === undefined) { row[d] = null; continue; }
+        const date = typeof v === "string" || typeof v === "number" ? new Date(v) : null;
+        if (!date || Number.isNaN(date.getTime()))
+          throw new Error(`framework.${t.key}[${i}].${d} nie jest datą — import odrzucony, nic nie zapisano.`);
+        row[d] = date;
+      }
+      return row;
+    });
+  }
+  return out;
+}
+
+async function importFrameworkRows(
+  ctx: Ctx,
+  fw: Record<string, Record<string, unknown>[]> | null,
+): Promise<{ inserted: number; skipped: number }> {
+  if (!fw) return { inserted: 0, skipped: 0 };
+  const db = ctx.db<typeof schema>();
+  let inserted = 0;
+  let skipped = 0;
+  for (const t of FW_EXPORT_TABLES) {
+    const rows = fw[t.key] ?? [];
+    if (rows.length === 0) continue;
+    const before = (await db.select().from(t.table)).length;
+    for (const row of rows)
+      await db.insert(t.table).values(row as never).onConflictDoNothing();
+    const after = (await db.select().from(t.table)).length;
+    inserted += after - before;
+    skipped += rows.length - (after - before);
+  }
+  return { inserted, skipped };
+}
+
+/** Pieczętowanie receiptu w łańcuchu OSA Proof — jedyna droga zapisu
+ *  receiptu (createReceipt i commit Network Gate). Canonical JSON,
+ *  SHA-256, ogniwo prev_hash, podpis Ed25519, Merkle root, powiadomienie
+ *  i zdarzenie pluginów. Bramka człowieka jest po stronie wywołującego
+ *  (gateApproved=true w schemacie akcji). */
+async function sealReceipt(
+  ctx: Ctx,
+  args: { title: string; intent: string; payloadValue: unknown; agentName?: string },
+): Promise<ReceiptRow> {
+  const db = ctx.db<typeof schema>();
+  const payload = canonical(args.payloadValue);
+  const payloadHash = await sha256Hex(payload);
+  const rows = await allReceipts(ctx);
+  const prevHash = rows.length ? (rows[rows.length - 1]?.receiptHash ?? GENESIS) : GENESIS;
+  const createdAt = new Date();
+  const receiptHash = await receiptHashOf({
+    title: args.title,
+    intent: args.intent,
+    payloadHash,
+    prevHash,
+    createdAtIso: createdAt.toISOString(),
+  });
+  const { privatePem } = await keypair(ctx);
+  const signature = await signHash(privatePem, receiptHash);
+  const root = await merkleRoot([...rows.map((r) => r.receiptHash), receiptHash]);
+  const authorName = args.agentName ?? (await activeAgent(ctx)).agent.name;
+  const [inserted] = await db
+    .insert(schema.receipts)
+    .values({
+      agentName: authorName,
+      title: args.title,
+      intent: args.intent,
+      payload,
+      payloadHash,
+      prevHash,
+      receiptHash,
+      signature,
+      merkleRoot: root,
+      anchorStatus: "none",
+      createdAt,
+    })
+    .returning();
+  if (!inserted) throw new Error("Nie udało się zapieczętować receiptu.");
+  await notifyEvent(
+    ctx,
+    "receipt.sealed",
+    `Receipt #${inserted.id} zapieczętowany`,
+    `„${inserted.title}” · hash ${inserted.receiptHash.slice(0, 16)}… · Merkle ${inserted.merkleRoot.slice(0, 16)}…`,
+    { receiptId: inserted.id, receiptHash: inserted.receiptHash, merkleRoot: inserted.merkleRoot },
+    { receiptId: inserted.id },
+  );
+  await emitPluginEvent(ctx, "receipt.sealed", {
+    receiptId: inserted.id,
+    title: inserted.title,
+    intent: inserted.intent,
+    receiptHash: inserted.receiptHash,
+    payloadHash: inserted.payloadHash,
+    merkleRoot: inserted.merkleRoot,
+    agentName: inserted.agentName,
+    createdAt: inserted.createdAt.toISOString(),
+  });
+  return inserted;
+}
+
+/** Eksport pojedynczego receiptu (v43 SDK): format 1:1 z przestrzenią
+ *  osa-proof-receipt.v0 (ReceiptExportV0) + klucz publiczny; bez sekretów. */
+async function exportReceiptObject(ctx: Ctx, row: ReceiptRow) {
+  const { publicPem } = await keypair(ctx);
+  return {
+    format: "osa-proof-receipt.v0",
+    id: row.id,
+    title: row.title,
+    intent: row.intent,
+    payload: row.payload,
+    payloadHash: row.payloadHash,
+    prevHash: row.prevHash,
+    receiptHash: row.receiptHash,
+    signature: row.signature,
+    merkleRoot: row.merkleRoot,
+    anchorStatus: row.anchorStatus,
+    anchorTx: row.anchorTx,
+    agentName: row.agentName,
+    createdAt: row.createdAt.toISOString(),
+    publicKeyPem: publicPem,
+  };
+}
+
+/** Sprawdzenia receiptu z łańcucha (proof-core, bez anchora sieciowego):
+ *  hash payloadu, hash receiptu, podpis, prev_hash, Merkle do receiptu. */
+async function verifyReceiptChecks(ctx: Ctx, row: ReceiptRow, rows: ReceiptRow[]) {
+  const idx = rows.findIndex((r) => r.id === row.id);
+  const { publicPem } = await keypair(ctx);
+  const expectedPrev = idx <= 0 ? GENESIS : (rows[idx - 1]?.receiptHash ?? GENESIS);
+  let sigOk = false;
+  let sigKeyFp = await fingerprint(publicPem);
+  for (const k of await knownPublicKeys(ctx)) {
+    if (await verifyHash(k, row.receiptHash, row.signature)) {
+      sigOk = true; sigKeyFp = await fingerprint(k); break;
+    }
+  }
+  const checks: z.infer<typeof checkOut>[] = [
+    { name: "Hash payloadu (SHA-256 canonical JSON)",
+      ok: (await sha256Hex(row.payload)) === row.payloadHash,
+      detail: row.payloadHash.slice(0, 16) + "…" },
+    { name: "Hash receiptu",
+      ok: (await receiptHashOf({ title: row.title, intent: row.intent,
+        payloadHash: row.payloadHash, prevHash: row.prevHash,
+        createdAtIso: row.createdAt.toISOString() })) === row.receiptHash,
+      detail: row.receiptHash.slice(0, 16) + "…" },
+    { name: "Podpis Ed25519", ok: sigOk, detail: `klucz ${sigKeyFp}` },
+    { name: "Ogniwo łańcucha (prev_hash)", ok: row.prevHash === expectedPrev,
+      detail: idx === 0 ? "genesis" : `poprzedni #${rows[idx - 1]?.id ?? "?"}` },
+    { name: "Merkle root do tego receiptu",
+      ok: (await merkleRoot(rows.slice(0, idx + 1).map((r) => r.receiptHash))) === row.merkleRoot,
+      detail: row.merkleRoot.slice(0, 16) + "…" },
+  ];
+  return checks;
+}
+
+/** Weryfikacja eksportu bez bazy (proof-core): jak verifyExternal,
+ *  ale czysta funkcja — nic nie zapisuje (SDK/CLI/tamper). */
+async function verifyExportChecks(parsed: Record<string, unknown>) {
+  const str = (k: string) => (typeof parsed[k] === "string" ? (parsed[k] as string) : "");
+  const payload = str("payload"), payloadHash = str("payloadHash");
+  const receiptHash = str("receiptHash"), signature = str("signature");
+  const publicKeyPem = str("publicKeyPem");
+  const sigOk = publicKeyPem ? await verifyHash(publicKeyPem, receiptHash, signature) : false;
+  const format = str("format");
+  const checks: z.infer<typeof checkOut>[] = [
+    { name: "Format eksportu",
+      ok: format === "osa-proof-receipt.v0" || format === "osa-proof-receipt-export.v1",
+      detail: format || "brak formatu w eksporcie" },
+    { name: "Hash payloadu (SHA-256 canonical JSON)",
+      ok: payload !== "" && (await sha256Hex(payload)) === payloadHash,
+      detail: payloadHash ? payloadHash.slice(0, 16) + "…" : "brak w eksporcie" },
+    { name: "Hash receiptu",
+      ok: (await receiptHashOf({ title: str("title"), intent: str("intent"),
+        payloadHash, prevHash: str("prevHash"), createdAtIso: str("createdAt") })) === receiptHash,
+      detail: receiptHash ? receiptHash.slice(0, 16) + "…" : "brak w eksporcie" },
+    { name: "Podpis Ed25519", ok: sigOk,
+      detail: publicKeyPem ? `klucz ${await fingerprint(publicKeyPem)}` : "brak klucza publicznego" },
+  ];
+  return { result: checks.every((c) => c.ok) ? ("pass" as const) : ("fail" as const),
+    checks, title: str("title") || null };
+}
+
+/** Status anchora dla CLI (v43): prawdziwy Devnet RPC getHealth/getSlot
+ *  + saldo portfela; błąd sieci = UNKNOWN/OFFLINE z przyczyną. */
+async function anchorStatusInfo(ctx: Ctx): Promise<AnchorInfo> {
+  const rows = await allReceipts(ctx);
+  const wallet = await readWalletStatus(ctx);
+  const checkedAt = new Date().toISOString();
+  const base = { source: "Solana Devnet RPC (api.devnet.solana.com) + receipts embedded",
+    checkedAt, walletAddress: wallet.address,
+    queued: rows.filter((r) => r.anchorStatus === "queued").length,
+    anchored: rows.filter((r) => r.anchorStatus === "anchored").length };
+  try {
+    const [health, slot] = await Promise.all([
+      solanaRpc("getHealth", [], 8000), solanaRpc("getSlot", [], 8000)]);
+    return { ...base, status: "WORKING",
+      detail: `Devnet odpowiada: health=${typeof health === "string" ? health : "?"} slot=${typeof slot === "number" ? slot : "?"} saldo=${wallet.ok ? `${wallet.balanceSol ?? 0} SOL` : "UNKNOWN"}`,
+      health: typeof health === "string" ? health : null,
+      slot: typeof slot === "number" ? slot : null };
+  } catch (e) {
+    return { ...base, status: "UNKNOWN",
+      detail: `OFFLINE/UNKNOWN: Devnet RPC nie odpowiada (${e instanceof Error ? e.message : "błąd sieci"}). Nie udajemy anchora.`,
+      health: null, slot: null };
+  }
+}
+
 async function buildStateExport(ctx: Ctx) {
   const rows = await allReceipts(ctx);
   const keys = await knownPublicKeys(ctx);
@@ -3139,6 +3655,13 @@ async function buildStateExport(ctx: Ctx) {
   const notify = await readNotifyConfig(ctx);
   const wallet = await anchorWallet(ctx);
   const guide = await selfHostGuide(ctx);
+  const gsV1 = await readGlobalSettingsV1(ctx);
+  const dbExp = ctx.db<typeof schema>();
+  const convRows = await dbExp.select().from(schema.conversations)
+    .orderBy(asc(schema.conversations.id));
+  const msgRows = await dbExp.select().from(schema.messages)
+    .orderBy(asc(schema.messages.id));
+  const pinnedConv = convRows.find((c) => c.id === gsV1.agent.pinnedConversationId);
   return {
     format: "osa-proof-export",
     version: 1,
@@ -3163,6 +3686,15 @@ async function buildStateExport(ctx: Ctx) {
       appearance: settings.appearance,
       accent: settings.accent,
       darkBackground: settings.darkBackground,
+      themeId: settings.themeId,
+      layoutVariant: settings.layoutVariant,
+      homeMode: settings.homeMode,
+      dockItems: settings.dockItems,
+      dockLabels: settings.dockLabels,
+      motionIntensity: settings.motionIntensity,
+      motionTransition: settings.motionTransition,
+      motionDock: settings.motionDock,
+      motionLists: settings.motionLists,
       font: settings.font,
       textSizeMode: settings.textSizeMode,
       textScale: settings.textScale,
@@ -3231,6 +3763,26 @@ async function buildStateExport(ctx: Ctx) {
       events: notify.events,
       webhookUrlSet: Boolean(notify.webhookUrl),
     },
+    // v44: pulpit + czaty — import na świeżej bazie odtwarza to, co
+    // użytkownik widzi na wejściu (SOUL/MEMORY/View/pin/rozmowy).
+    desktop: {
+      soul: gsV1.agent.soul, memory: gsV1.agent.memory,
+      viewMode: gsV1.appearance.viewMode,
+      pinnedConversationTitle: pinnedConv?.title ?? null,
+    },
+    conversations: convRows.map((c) => ({
+      title: c.title, agentName: c.agentName,
+      createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString(),
+      messages: msgRows.filter((m) => m.conversationId === c.id).map((m) => ({
+        role: m.role, content: m.content, thought: m.thought,
+        agentName: m.agentName, createdAt: m.createdAt.toISOString(),
+      })),
+    })),
+    framework: await readFrameworkExport(ctx),
+    networkGate: await readNetworkGateExport(ctx),
+    skillEngine: await readSkillEngineExport(ctx),
+    ideasFeed: await readIdeasFeedExport(ctx),
+    workspaceLoops: await readWorkspaceExport(ctx),
     selfHost: guide,
   };
 }
@@ -3335,7 +3887,9 @@ async function agentContext(
   const globals = await readGlobalSettings(ctx);
   const desktopCommander = await readDesktopCommander(ctx);
   const integrationsLine = `Biblioteka integracji i ustawienia globalne (server-side): globalny model ${globals.model}, globalny harness ${globals.harness}, globalny profil MCP ${globals.mcpProfile}. DeepSeek Harness i modele DeepSeek coding są wybieralne w Code, ale wykonawca/klucz decydują o statusie GATED — nie udawaj wykonania. Desktop Commander Remote MCP: kontrakt GATED READ_ONLY, połączenie dziś UNKNOWN, endpoint ${desktopCommander.endpoint}, OAuth, urządzenie ${desktopCommander.device}, domyślna powłoka ${desktopCommander.defaultShell}, wymagany nagłówek User-Agent: ${desktopCommander.requiredUserAgent} (bez niego HTTP 403). Ostatni twardy dowód: 12.12.2026 list-tools PASS. Allowlista ${desktopCommander.allowlist.length ? desktopCommander.allowlist.join(", ") : "pusta (start)"}; etap 1 wyłącznie list_devices, get_config osobno zatwierdzane. Osobny backend OAuth tej przestrzeni nie jest podpięty i nie wolno kopiować credentiala Muse. Zapisy i komendy PowerShella poza scope; każde przyszłe wywołanie wyłącznie gate'em człowieka + receipt bez sekretów, z czatu nie wywołujesz narzędzi. Karty benchmarkowe GATED w bibliotece: Muse Glimmer 1.5 NVFP4 (DGX Spark) — agent 8/8, regresja OK, kod mały 3/3, rysunki 51/52, arkusz 24/25, 30B/17 GB wag, 14 tok/s baza i 25 tok/s DFlash-2, ale brak Sparka/zdalnego endpointu i nie pójdzie na laptopie 16 GB ani S22; qwen3.8 (Ollama) — agent 7/8, regresja FAIL, kod mały 3/3, rysunki 43/52, arkusz 0/25, GATED do bramki regresji/receiptu. Obie to cudzy benchmark p1, limit 32k, DGX Spark GB10, nie dowód na sprzęcie użytkownika — bez endpointu i kluczy nie udawaj ich wykonania. Sekrety integracji nie znajdują się w tym kontekście.`;
-  const system = `${persona}
+  const gsV1 = await readGlobalSettingsV1(ctx);
+  const soulMemory = [gsV1.agent.soul.trim() ? "--- SOUL (pulpit) ---\n"+gsV1.agent.soul.trim() : "", gsV1.agent.memory.trim() ? "--- MEMORY (pulpit) ---\n"+gsV1.agent.memory.trim() : ""].filter(Boolean).join("\n\n");
+  const system = `${persona}${soulMemory ? "\n\n"+soulMemory : ""}
 
 --- Kontekst dowodowy OSA Proof (fakty, odczyt server-side przed tą odpowiedzią; pełne hashe, nie prefiksy) ---
 Połączenie tego czatu: ${connectionLabel(active.connection)}; nazwa agenta: ${active.name}; status połączenia: ${active.status === "working" ? "WORKING" : active.status === "fail" ? "FAIL" : "NIEZWERYFIKOWANY"}${active.statusDetail ? ` (${active.statusDetail})` : ""}.
@@ -3741,13 +4295,36 @@ async function chatReply(
     ctx.invalidateQueries();
     return { ok: true, error: null };
   } catch (e) {
+    // Lokalny fallback OFFLINE/LOCAL (v31): bez internetu i bez API
+    // agent odpowiada lokalnie z prawdziwego stanu embedded — jasno
+    // oznaczony, zero fikcji, wiadomość i odpowiedź trwałe w bazie.
     const reason = e instanceof Error ? e.message : "generowanie padło";
-    await recordAgentStatus(ctx, "fail", `Czat agenta ${agent.name}: ${reason}`, agent.id);
+    const lastUser = [...context].reverse().find((m) => m.role === "user")?.content ?? "";
+    const [receiptRows, ideaRows, proposalRows, taskRows] = await Promise.all([
+      db.select().from(schema.receipts),
+      db.select().from(schema.ideas),
+      db.select().from(schema.ngProposals).where(eq(schema.ngProposals.status, "pending")),
+      db.select().from(schema.codeTasks).where(eq(schema.codeTasks.status, "blocked")),
+    ]);
+    const reply =
+      `[OFFLINE/LOCAL] ${agent.name} działa lokalnie w apce — brak sieci albo API (${reason}). ` +
+      `Twoja wiadomość jest zapisana trwale. Stan z bazy embedded: receipti ${receiptRows.length} ` +
+      `(anchored ${receiptRows.filter((r) => r.anchorStatus === "anchored").length}), ` +
+      `pomysły pending ${ideaRows.filter((i) => i.status === "new").length}, ` +
+      `propozycje na bramce ${proposalRows.length}, zadania Code blocked ${taskRows.length}. ` +
+      (lastUser ? `Na Twoje „${lastUser.slice(0, 160)}”: lokalnie mogę pokazać Pomysły, Aktualności, garaż sieci agentów i receipti; ` : "") +
+      `pełna odpowiedź modelu wróci po podpięciu API/sieci — konfiguracja API przetrwa restart i aktualizację. CLAIM ≠ PROOF.`;
+    await db.insert(schema.messages).values({
+      conversationId, role: "assistant", content: reply,
+      thought: "OFFLINE/LOCAL fallback: deterministyczna odpowiedź z embedded SQLite, bez modelu i sieci.",
+      durationMs: Date.now() - started, contextCount: context.length, agentName: agent.name,
+    });
+    await db.update(schema.conversations).set({ updatedAt: new Date() })
+      .where(eq(schema.conversations.id, conversationId));
+    await recordAgentStatus(ctx, "fail",
+      `Czat agenta ${agent.name}: ${reason} — odpowiedział lokalny fallback OFFLINE/LOCAL.`, agent.id);
     ctx.invalidateQueries();
-    return {
-      ok: false,
-      error: `${agent.name} nie odpowiedział — ${reason} Wiadomość zapisana, spróbuj ponownie.`,
-    };
+    return { ok: true, error: null };
   }
 }
 
@@ -5377,63 +5954,17 @@ export const Actions = {
     }),
     response: z.object({ receipt: receiptOut }),
     async handler(ctx, args) {
-      const db = ctx.db<typeof schema>();
       let payloadValue: unknown;
       try {
         payloadValue = JSON.parse(args.payloadText) as unknown;
       } catch {
         payloadValue = { text: args.payloadText };
       }
-      const payload = canonical(payloadValue);
-      const payloadHash = await sha256Hex(payload);
-      const rows = await allReceipts(ctx);
-      const prevHash = rows.length ? (rows[rows.length - 1]?.receiptHash ?? GENESIS) : GENESIS;
-      const createdAt = new Date();
-      const receiptHash = await receiptHashOf({
+      const inserted = await sealReceipt(ctx, {
         title: args.title,
         intent: args.intent,
-        payloadHash,
-        prevHash,
-        createdAtIso: createdAt.toISOString(),
-      });
-      const { privatePem } = await keypair(ctx);
-      const signature = await signHash(privatePem, receiptHash);
-      const root = await merkleRoot([...rows.map((r) => r.receiptHash), receiptHash]);
-      const authorName = args.agentName ?? (await activeAgent(ctx)).agent.name;
-      const [inserted] = await db
-        .insert(schema.receipts)
-        .values({
-          agentName: authorName,
-          title: args.title,
-          intent: args.intent,
-          payload,
-          payloadHash,
-          prevHash,
-          receiptHash,
-          signature,
-          merkleRoot: root,
-          anchorStatus: "none",
-          createdAt,
-        })
-        .returning();
-      if (!inserted) throw new Error("Nie udało się zapieczętować receiptu.");
-      await notifyEvent(
-        ctx,
-        "receipt.sealed",
-        `Receipt #${inserted.id} zapieczętowany`,
-        `„${inserted.title}” · hash ${inserted.receiptHash.slice(0, 16)}… · Merkle ${inserted.merkleRoot.slice(0, 16)}…`,
-        { receiptId: inserted.id, receiptHash: inserted.receiptHash, merkleRoot: inserted.merkleRoot },
-        { receiptId: inserted.id },
-      );
-      await emitPluginEvent(ctx, "receipt.sealed", {
-        receiptId: inserted.id,
-        title: inserted.title,
-        intent: inserted.intent,
-        receiptHash: inserted.receiptHash,
-        payloadHash: inserted.payloadHash,
-        merkleRoot: inserted.merkleRoot,
-        agentName: inserted.agentName,
-        createdAt: inserted.createdAt.toISOString(),
+        payloadValue,
+        agentName: args.agentName,
       });
       ctx.invalidateQueries();
       return { receipt: toOut(inserted) };
@@ -5833,7 +6364,7 @@ export const Actions = {
     },
   }),
 
-  updateGlobalSettings: defineAction({
+  updateCodeGlobals: defineAction({
     description:
       "Zapisuje 3 ustawienia globalne server-side: globalny model, globalny harness i globalny profil MCP. Obowiązują w sekcji Code (domyślny model/harness zadania) i jako domyślny profil MCP agenta.",
     request: z.object({
@@ -6108,6 +6639,15 @@ export const Actions = {
       appearance: z.enum(["system", "light", "dark"]).optional(),
       accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
       darkBackground: z.enum(["midnight", "black", "gray"]).optional(),
+      themeId: z.enum(["osa-premium-dark", "osa-premium-light", "absolutely", "ayu-dark", "catppuccin-mocha", "dracula", "everforest-dark", "github-dark", "gruvbox-dark", "linear-dark", "lobster"]).optional(),
+      layoutVariant: z.enum(["claude", "muse-dock", "osa-premium", "android-pulpit"]).optional(),
+      homeMode: z.enum(["agent", "code-dev", "ai-chat"]).optional(),
+      dockItems: z.array(z.enum(["chat","spaces","ideas","feed","tasks","agent","code","guardian","tavern","networkgate","skills","widgets","map","settings"])).min(3).max(6).refine((v)=>new Set(v).size===v.length,"dock: duplikaty").optional(),
+      dockLabels: z.boolean().optional(),
+      motionIntensity: z.enum(["off","subtle","normal","full"]).optional(),
+      motionTransition: z.enum(["fade","slide","scale","none"]).optional(),
+      motionDock: z.boolean().optional(),
+      motionLists: z.boolean().optional(),
       font: z.enum(["nunito", "system", "serif", "mono", "condensed"]).optional(),
       textSizeMode: z.enum(["system", "custom"]).optional(),
       textScale: z.number().int().min(85).max(125).optional(),
@@ -6189,6 +6729,15 @@ export const Actions = {
       if (args.appearance !== undefined) await setSetting(ctx, "appearance", args.appearance);
       if (args.accent !== undefined) await setSetting(ctx, "accent", args.accent);
       if (args.darkBackground !== undefined) await setSetting(ctx, "dark_background", args.darkBackground);
+      if (args.themeId !== undefined) await setSetting(ctx, "theme_id", args.themeId);
+      if (args.layoutVariant !== undefined) await setSetting(ctx, "layout_variant", args.layoutVariant);
+      if (args.homeMode !== undefined) await setSetting(ctx, "home_mode", args.homeMode);
+      if (args.dockItems !== undefined) await setSetting(ctx, "dock_items", JSON.stringify(args.dockItems));
+      if (args.dockLabels !== undefined) await setSetting(ctx, "dock_labels", args.dockLabels ? "on" : "off");
+      if (args.motionIntensity !== undefined) await setSetting(ctx, "motion_intensity", args.motionIntensity);
+      if (args.motionTransition !== undefined) await setSetting(ctx, "motion_transition", args.motionTransition);
+      if (args.motionDock !== undefined) await setSetting(ctx, "motion_dock", args.motionDock ? "on" : "off");
+      if (args.motionLists !== undefined) await setSetting(ctx, "motion_lists", args.motionLists ? "on" : "off");
       if (args.font !== undefined) await setSetting(ctx, "font", args.font);
       if (args.textSizeMode !== undefined) await setSetting(ctx, "text_size_mode", args.textSizeMode);
       if (args.textScale !== undefined) await setSetting(ctx, "text_scale", String(args.textScale));
@@ -6961,7 +7510,12 @@ export const Actions = {
     }),
     response: z.object({ plugin: pluginOut }),
     async handler(ctx, args) {
-      const url = validateAgentUrl(args.url, "Plugin URL");
+      const url = validatePluginUrl(args.url);
+      if (args.enabled === true && isExamplePluginUrl(url)) {
+        throw new Error(
+          "Nie włączę pluginu z przykładowym URL-em example.com — podmień URL na własny endpoint i dopiero włącz.",
+        );
+      }
       await ensurePlugins(ctx);
       const [inserted] = await ctx
         .db<typeof schema>()
@@ -6999,7 +7553,7 @@ export const Actions = {
       const items = await ensurePlugins(ctx);
       const row = items.find((p) => p.id === args.id);
       if (!row) throw new Error("Nie ma takiego pluginu.");
-      const url = args.url !== undefined ? validateAgentUrl(args.url, "Plugin URL") : undefined;
+      const url = args.url !== undefined ? validatePluginUrl(args.url) : undefined;
       const eventsJson =
         args.events !== undefined ? JSON.stringify([...new Set(args.events)]) : undefined;
       const manifestChanged =
@@ -7009,6 +7563,11 @@ export const Actions = {
       if (args.description !== undefined) patch.description = args.description;
       if (url !== undefined) patch.url = url;
       if (eventsJson !== undefined) patch.events = eventsJson;
+      if (args.enabled === true && isExamplePluginUrl(url ?? row.url)) {
+        throw new Error(
+          "Nie włączę pluginu z przykładowym URL-em example.com — podmień URL na własny endpoint i dopiero włącz.",
+        );
+      }
       if (args.enabled !== undefined) patch.enabled = args.enabled ? 1 : 0;
       if (manifestChanged) {
         patch.status = "unverified";
@@ -7284,6 +7843,11 @@ export const Actions = {
       } catch {
         throw new Error("To nie jest poprawny JSON eksportu OSA Proof.");
       }
+      const frameworkIn = validateFrameworkImport(parsed);
+      const networkGateIn = validateNetworkGateImport(parsed);
+      const skillEngineIn = validateSkillEngineImport(parsed);
+      const ideasFeedIn = validateIdeasFeedImport(parsed);
+      const workspaceIn = validateWorkspaceImport(parsed);
       if (parsed.format !== "osa-proof-export")
         throw new Error("Brak formatu osa-proof-export — to nie jest eksport z Settings → Self-Hosted.");
       const rawReceipts = Array.isArray(parsed.receipts) ? parsed.receipts : [];
@@ -7402,6 +7966,9 @@ export const Actions = {
         ["chatMemoryUpdates", "chat_memory_updates"],
         ["chatOpenLinksInAgent", "chat_open_links_in_agent"],
         ["chatActivityEmoji", "chat_activity_emoji"],
+        ["dockLabels", "dock_labels"],
+        ["motionDock", "motion_dock"],
+        ["motionLists", "motion_lists"],
       ];
       for (const [field, key] of boolKeys) {
         if (typeof sIn[field] === "boolean")
@@ -7412,6 +7979,11 @@ export const Actions = {
         ["chatMode", "chat_mode", ["standard", "compact"]],
         ["appearance", "appearance", ["system", "light", "dark"]],
         ["darkBackground", "dark_background", ["midnight", "black", "gray"]],
+        ["themeId", "theme_id", ["osa-premium-dark", "osa-premium-light", "absolutely", "ayu-dark", "catppuccin-mocha", "dracula", "everforest-dark", "github-dark", "gruvbox-dark", "linear-dark", "lobster"]],
+        ["layoutVariant", "layout_variant", ["claude", "muse-dock", "osa-premium", "android-pulpit"]],
+        ["homeMode", "home_mode", ["agent", "code-dev", "ai-chat"]],
+        ["motionIntensity", "motion_intensity", ["off","subtle","normal","full"]],
+        ["motionTransition", "motion_transition", ["fade","slide","scale","none"]],
         ["font", "font", ["nunito", "system", "serif", "mono", "condensed"]],
         ["textSizeMode", "text_size_mode", ["system", "custom"]],
         ["chatStyle", "chat_style", ["standard", "bubbles"]],
@@ -7421,6 +7993,11 @@ export const Actions = {
       for (const [field, key, allowed] of enumKeys) {
         if (typeof sIn[field] === "string" && allowed.includes(sIn[field] as string))
           await setSetting(ctx, key, sIn[field] as string);
+      }
+      if (Array.isArray(sIn.dockItems)) {
+        const okDock = ["chat","spaces","ideas","feed","tasks","agent","code","guardian","tavern","networkgate","skills","widgets","map","settings"];
+        const u = [...new Set(sIn.dockItems.filter((x) => typeof x === "string" && okDock.includes(x)))];
+        if (u.length >= 3 && u.length <= 6) await setSetting(ctx, "dock_items", JSON.stringify(u));
       }
       if (typeof sIn.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(sIn.accent))
         await setSetting(ctx, "accent", sIn.accent);
@@ -7570,7 +8147,74 @@ export const Actions = {
         );
         await setSetting(ctx, "notify_events", JSON.stringify(events));
       }
-      const detail = `${audit.detail} ${replacedLocalReceipts > 0 ? `Zastąpiono lokalny łańcuch (${replacedLocalReceipts} receiptów) eksportem za gate'em człowieka. ` : ""}Zaimportowano receiptów: ${toInsert.length}, pominięto już obecnych: ${receipts.length - toInsert.length}; fleet scalony: ${fleetTouched} agentów (bez kluczy API), pluginów: ${pluginsTouched}, MCP bez tokenu, kanał powiadomień bez URL-a — sekrety wpisz na tej instancji i zrób testy połączeń. Merkle root ${audit.merkleRoot}.`;
+      // v44: pulpit (SOUL/MEMORY/View) + rozmowy z eksportu. Starszy
+      // eksport bez tych pól importuje się jak dotąd (uczciwy brak).
+      let convImported = 0, convSkipped = 0;
+      const desktopIn = (parsed.desktop ?? {}) as Record<string, unknown>;
+      const convsIn = Array.isArray(parsed.conversations) ? parsed.conversations : [];
+      {
+        const existingConvs = await db.select().from(schema.conversations);
+        const existingMsgs = await db.select().from(schema.messages)
+          .orderBy(asc(schema.messages.id));
+        const seen = new Set(existingConvs.map((c) => {
+          const mine = existingMsgs.filter((m) => m.conversationId === c.id);
+          return `${c.title}\u0000${mine.length}\u0000${mine[mine.length - 1]?.content ?? ""}`;
+        }));
+        let pinnedId: number | null = null;
+        for (const raw of convsIn.slice(0, 500)) {
+          const c = (raw ?? {}) as Record<string, unknown>;
+          const title = typeof c.title === "string" && c.title.trim()
+            ? c.title.trim().slice(0, 200) : "Wątek z importu";
+          const msgsIn = (Array.isArray(c.messages) ? c.messages : [])
+            .slice(0, 2000)
+            .map((m: any) => ({
+              role: m?.role === "assistant" ? "assistant" : "user",
+              content: typeof m?.content === "string" ? m.content.slice(0, 20000) : "",
+              thought: typeof m?.thought === "string" ? m.thought.slice(0, 20000) : null,
+              agentName: typeof m?.agentName === "string" ? m.agentName.slice(0, 60) : null,
+              createdAt: typeof m?.createdAt === "string" && !Number.isNaN(Date.parse(m.createdAt))
+                ? new Date(m.createdAt) : new Date(),
+            }))
+            .filter((m: any) => m.content.length > 0);
+          const key = `${title}\u0000${msgsIn.length}\u0000${msgsIn[msgsIn.length - 1]?.content ?? ""}`;
+          if (seen.has(key)) { convSkipped++; continue; }
+          seen.add(key);
+          const [row] = await db.insert(schema.conversations).values({
+            title,
+            agentName: typeof c.agentName === "string" ? c.agentName.slice(0, 60) : null,
+            createdAt: typeof c.createdAt === "string" && !Number.isNaN(Date.parse(c.createdAt))
+              ? new Date(c.createdAt) : new Date(),
+            updatedAt: typeof c.updatedAt === "string" && !Number.isNaN(Date.parse(c.updatedAt))
+              ? new Date(c.updatedAt) : new Date(),
+          }).returning();
+          if (!row) { convSkipped++; continue; }
+          for (const m of msgsIn)
+            await db.insert(schema.messages).values({ conversationId: row.id, ...m });
+          convImported++;
+          if (desktopIn.pinnedConversationTitle === title) pinnedId = row.id;
+        }
+        if (pinnedId == null && typeof desktopIn.pinnedConversationTitle === "string") {
+          const all = await db.select().from(schema.conversations);
+          pinnedId = all.find((c) => c.title === desktopIn.pinnedConversationTitle)?.id ?? null;
+        }
+        if (typeof desktopIn.soul === "string" || typeof desktopIn.memory === "string"
+            || desktopIn.viewMode === "tutorial" || desktopIn.viewMode === "dev"
+            || pinnedId != null) {
+          const gs = await readGlobalSettingsV1(ctx);
+          if (typeof desktopIn.soul === "string") gs.agent.soul = desktopIn.soul.slice(0, 20000);
+          if (typeof desktopIn.memory === "string") gs.agent.memory = desktopIn.memory.slice(0, 20000);
+          if (desktopIn.viewMode === "tutorial" || desktopIn.viewMode === "dev")
+            gs.appearance.viewMode = desktopIn.viewMode;
+          if (pinnedId != null) gs.agent.pinnedConversationId = pinnedId;
+          await writeGlobalSettingsV1(ctx, gs);
+        }
+      }
+      const fwImported = await importFrameworkRows(ctx, frameworkIn);
+      const ngImported = await importNetworkGateRows(ctx, networkGateIn);
+      const skImported = await importSkillEngineRows(ctx, skillEngineIn);
+      const ideasImported = await importIdeasFeedRows(ctx, ideasFeedIn);
+      const wsImported = await importWorkspaceRows(ctx, workspaceIn);
+      const detail = `${audit.detail} ${replacedLocalReceipts > 0 ? `Zastąpiono lokalny łańcuch (${replacedLocalReceipts} receiptów) eksportem za gate'em człowieka. ` : ""}Zaimportowano receiptów: ${toInsert.length}, pominięto już obecnych: ${receipts.length - toInsert.length}; fleet scalony: ${fleetTouched} agentów (bez kluczy API), pluginów: ${pluginsTouched}, framework fw_*: +${fwImported.inserted} wierszy (pominięto istniejących: ${fwImported.skipped}), Network Gate ng_*: +${ngImported.inserted} wierszy (pominięto istniejących: ${ngImported.skipped}), Skill Engine skills/skill_*: +${skImported.inserted} wierszy (pominięto istniejących: ${skImported.skipped}), Pomysły ideas: +${ideasImported.inserted} (pominięto istniejących: ${ideasImported.skipped}), Workspace Loops: +${wsImported.inserted} (pominięto: ${wsImported.skipped}), rozmowy: +${convImported} (pominięto duplikatów: ${convSkipped}), SOUL/MEMORY/View z eksportu (gdy obecne), MCP bez tokenu, kanał powiadomień bez URL-a — sekrety wpisz na tej instancji i zrób testy połączeń. Merkle root ${audit.merkleRoot}.`;
       await recordSelfHostStatus(ctx, "working", detail);
       ctx.invalidateQueries();
       return {
@@ -7787,18 +8431,7 @@ export const Actions = {
     async handler() {
       const checkedAt = new Date().toISOString();
       try {
-        const call = async (method: string) => {
-          const res = await fetch(DEVNET_RPC, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method }),
-            signal: AbortSignal.timeout(12000),
-          });
-          if (!res.ok) throw new Error(`RPC HTTP ${res.status}`);
-          const body = (await res.json()) as { result?: unknown; error?: { message?: string } };
-          if (body.error) throw new Error(body.error.message ?? "RPC error");
-          return body.result;
-        };
+        const call = async (method: string) => solanaRpc(method, [], 12000);
         const [health, slot] = await Promise.all([call("getHealth"), call("getSlot")]);
         return {
           ok: true,
@@ -8137,6 +8770,24 @@ export const Actions = {
     },
   }),
 
+  createConversation: defineAction({
+    description:
+      "Tworzy nowy pusty wątek czatu z aktywnym agentem (pulpit „+ Nowy” / czat „Nowy wątek”, v44). Wiadomości dokłada sendMessage; pusty wątek pokazuje maskotkę i „CLAIM ≠ PROOF. Dawaj temat.”.",
+    request: z.object({ title: z.string().trim().min(1).max(120).optional() }),
+    response: z.object({ conversationId: z.number(), title: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const agent = await agentById(ctx, null);
+      const [row] = await db.insert(schema.conversations).values({
+        title: args.title ?? "Nowy wątek",
+        agentId: agent.id, agentName: agent.name,
+      }).returning();
+      if (!row) throw new Error("Nie udało się utworzyć wątku.");
+      ctx.invalidateQueries();
+      return { conversationId: row.id, title: row.title };
+    },
+  }),
+
   listConversations: defineAction({
     description:
       "Listuje wątki czatu z agentem użytkownika w OSA Proof, najnowsze na górze, z podglądem ostatniej wiadomości.",
@@ -8247,6 +8898,18 @@ export const Actions = {
     }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
+      // Limit UI (v29): prawdziwy licznik odpowiedzi w miesiącu,
+      // miękka bramka upgrade GATED — zero płatności bez osobnej zgody.
+      const global = await readGlobalSettingsV1(ctx);
+      if (global.usage.limitMessages > 0) {
+        const used = await countAssistantMessagesThisMonth(ctx);
+        if (used >= global.usage.limitMessages) {
+          throw new Error(
+            `LIMIT: wykorzystano ${used}/${global.usage.limitMessages} odpowiedzi w tym miesiącu. ` +
+            "Upgrade jest GATED — zero płatności bez osobnej zgody; limit zmienisz w Ustawieniach globalnych.",
+          );
+        }
+      }
       let conversationId = args.conversationId;
       if (conversationId == null) {
         const agent = await agentById(ctx, args.agentId ?? null);
@@ -8279,5 +8942,280 @@ export const Actions = {
     async handler(ctx, args) {
       return chatReply(ctx, args.conversationId);
     },
+  }),
+
+
+  // --- Ustawienia globalne + Framework Claude (v29) ---
+  getGlobalSettings: defineAction({
+    description: "Jedyna warstwa ustawień globalnych APK (motywy/home/dock/motion/czat/widgety/pluginy/framework Claude) ze źródłem i czasem; migracja z v28 bez utraty danych.",
+    request: z.object({}),
+    response: z.object({ settings: globalSettingsV1Out }),
+    async handler(ctx) {
+      return { settings: await readGlobalSettingsV1(ctx) };
+    },
+  }),
+
+  updateGlobalSettings: defineAction({
+    description: "Zapis ustawień globalnych (jedyne źródło prawdy) z write-through do projekcji legacy modułów. Częściowy patch sekcji.",
+    request: z.object({ patch: z.record(z.string(), z.unknown()) }),
+    response: z.object({ settings: globalSettingsV1Out }),
+    async handler(ctx, args) {
+      const cur = await readGlobalSettingsV1(ctx);
+      const deep = (a: any, b: any): any => {
+        if (!b || typeof b !== "object" || Array.isArray(b)) return b ?? a;
+        const out = { ...(a ?? {}) };
+        for (const [k, v] of Object.entries(b)) out[k] = deep(out[k], v);
+        return out;
+      };
+      // spentCents Claude zmienia tylko rozliczenie wywołania, nie panel.
+      const patch = JSON.parse(JSON.stringify(args.patch)) as any;
+      if (patch?.framework?.claude) delete patch.framework.claude.spentCents;
+      const next = mergeGlobalSettings(deep(cur, patch), cur);
+      return { settings: await writeGlobalSettingsV1(ctx, next) };
+    },
+  }),
+
+  resetGlobalSettings: defineAction({
+    description: "Reset ustawień globalnych do domyślnych v29 (spentCents Claude zachowane jako historia kosztów).",
+    request: z.object({ gateApproved: z.boolean() }),
+    response: z.object({ settings: globalSettingsV1Out }),
+    async handler(ctx, args) {
+      if (!args.gateApproved) throw new Error("Gate 0: reset ustawień globalnych wymaga autoryzacji człowieka.");
+      const cur = await readGlobalSettingsV1(ctx);
+      const next = defaultGlobalSettings();
+      next.framework.claude.spentCents = cur.framework.claude.spentCents;
+      return { settings: await writeGlobalSettingsV1(ctx, next) };
+    },
+  }),
+
+  getUsageLimit: defineAction({
+    description: "Prawdziwy licznik użycia czatu (odpowiedzi w bieżącym miesiącu z bazy) vs limit z ustawień globalnych; upgrade GATED, zero płatności.",
+    request: z.object({}),
+    response: z.object({
+      used: z.number(), limit: z.number(), remaining: z.number().nullable(),
+      todayMessages: z.number(), todayTokensApprox: z.number(),
+      status: z.string(), detail: z.string(), source: z.string(), updatedAt: z.string(),
+    }),
+    async handler(ctx) {
+      const global = await readGlobalSettingsV1(ctx);
+      const used = await countAssistantMessagesThisMonth(ctx);
+      const limit = global.usage.limitMessages;
+      const remaining = limit > 0 ? Math.max(0, limit - used) : null;
+      const status = limit <= 0 ? "UNLIMITED" : used >= limit ? "LIMIT" : used >= limit * 0.8 ? "WARNING" : "OK";
+      const allMsgs = await ctx.db<typeof schema>().select().from(schema.messages);
+      const now = new Date();
+      const today = allMsgs.filter((m) =>
+        m.createdAt.getFullYear() === now.getFullYear()
+        && m.createdAt.getMonth() === now.getMonth()
+        && m.createdAt.getDate() === now.getDate());
+      const todayChars = today.reduce((sum, m) => sum + m.content.length + (m.thought?.length ?? 0), 0);
+      return {
+        used, limit, remaining, status,
+        todayMessages: today.length,
+        todayTokensApprox: todayChars === 0 ? 0 : Math.ceil(todayChars / 4),
+        detail: status === "LIMIT"
+          ? "Limit osiągnięty — upgrade GATED (zero płatności bez osobnej zgody)"
+          : status === "UNLIMITED" ? "Limit wyłączony w ustawieniach globalnych"
+          : `Zostało ${remaining} odpowiedzi w tym miesiącu`,
+        source: "messages (SQLite) + ustawienia globalne",
+        updatedAt: new Date().toISOString(),
+      };
+    },
+  }),
+
+  fwClaudeStatus: defineAction({
+    description: "Status adaptera Claude (Anthropic) w frameworku: manifest, uprawnienia, modele, budżet CASH GUARD, status GATED/READY ze źródłem i czasem. Klucz nigdy nie wraca do klienta.",
+    request: z.object({}),
+    response: z.object({
+      manifest: z.unknown(),
+      models: z.array(z.object({ id: z.string(), name: z.string() })),
+      status: z.object({
+        status: z.string(), source: z.string(), updatedAt: z.string().nullable(),
+        detail: z.string(), model: z.string(), hasKey: z.boolean(), enabled: z.boolean(),
+        budgetCents: z.number(), spentCents: z.number(), remainingCents: z.number(),
+      }),
+    }),
+    async handler(ctx) {
+      const global = await readGlobalSettingsV1(ctx);
+      const hasKey = Boolean(await getSetting(ctx, "claude_api_key"));
+      return {
+        manifest: CLAUDE_MANIFEST,
+        models: CLAUDE_MODELS.map((m) => ({ id: m.id, name: m.name })),
+        status: claudeStatus(global, hasKey),
+      };
+    },
+  }),
+
+  fwClaudeSetKey: defineAction({
+    description: "Zapis/usunięcie klucza Anthropic wyłącznie server-side (nigdy w UI/logach/bundlu; odpowiedź tylko hasKey). Pusty klucz = usunięcie.",
+    request: z.object({ apiKey: z.string().max(300), gateApproved: z.boolean() }),
+    response: z.object({ hasKey: z.boolean() }),
+    async handler(ctx, args) {
+      if (!args.gateApproved) throw new Error("Gate 0: zapis klucza Claude wymaga autoryzacji człowieka.");
+      await setSetting(ctx, "claude_api_key", args.apiKey.trim());
+      ctx.invalidateQueries();
+      return { hasKey: Boolean(args.apiKey.trim()) };
+    },
+  }),
+
+  fwClaudeCall: defineAction({
+    description: "Wywołanie Claude za Gate 0 + osobną zgodą na koszt + budżetem CASH GUARD; receipt per wywołanie (hash promptu, model, tokeny, koszt). Bez klucza/zgody/budżetu: GATED, zero wywołań sieciowych.",
+    request: z.object({
+      prompt: z.string().min(1).max(20000),
+      gateApproved: z.boolean(),
+      paidConsent: z.boolean(),
+    }),
+    response: z.object({
+      ok: z.boolean(), status: z.string(), detail: z.string(),
+      text: z.string().nullable(), model: z.string(),
+      inputTokens: z.number(), outputTokens: z.number(), costCents: z.number(),
+      receipt: z.object({
+        promptSha256: z.string(), model: z.string(), costCents: z.number(),
+        at: z.string(), source: z.string(),
+      }).nullable(),
+    }),
+    async handler(ctx, args) {
+      const global = await readGlobalSettingsV1(ctx);
+      const cl = global.framework.claude;
+      const apiKey = (await getSetting(ctx, "claude_api_key")) ?? "";
+      const estIn = Math.ceil(args.prompt.length / 4);
+      const estimated = estimateClaudeCostCents(cl.model, estIn, cl.maxTokens);
+      const auth = authorizeClaudeCall({
+        global, hasKey: Boolean(apiKey),
+        gateApproved: args.gateApproved, paidConsent: args.paidConsent,
+        estimatedCents: estimated,
+      });
+      const promptSha256 = await sha256Hex(args.prompt);
+      if (!auth.allowed) {
+        return {
+          ok: false, status: auth.status, detail: auth.reason, text: null,
+          model: cl.model, inputTokens: 0, outputTokens: 0, costCents: 0, receipt: null,
+        };
+      }
+      // Żywe wywołanie Anthropic Messages API — tylko po autoryzacji powyżej.
+      let res: Response;
+      try {
+        res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model: cl.model, max_tokens: cl.maxTokens,
+            messages: [{ role: "user", content: args.prompt }],
+          }),
+        });
+      } catch (e) {
+        return {
+          ok: false, status: "OFFLINE",
+          detail: `Brak połączenia z Anthropic: ${e instanceof Error ? e.message : String(e)}`,
+          text: null, model: cl.model, inputTokens: 0, outputTokens: 0, costCents: 0, receipt: null,
+        };
+      }
+      const body = (await res.json().catch(() => ({}))) as any;
+      if (!res.ok) {
+        return {
+          ok: false, status: "FAIL",
+          detail: `Anthropic HTTP ${res.status}: ${String(body?.error?.message ?? "błąd providera").slice(0, 200)}`,
+          text: null, model: cl.model, inputTokens: 0, outputTokens: 0, costCents: 0, receipt: null,
+        };
+      }
+      const inputTokens = Number(body?.usage?.input_tokens ?? estIn);
+      const outputTokens = Number(body?.usage?.output_tokens ?? 0);
+      const costCents = estimateClaudeCostCents(cl.model, inputTokens, outputTokens);
+      const text = Array.isArray(body?.content)
+        ? body.content.filter((b: any) => b?.type === "text").map((b: any) => String(b.text ?? "")).join("")
+        : "";
+      const next = mergeGlobalSettings(global, global);
+      next.framework.claude.spentCents = cl.spentCents + costCents;
+      await writeGlobalSettingsV1(ctx, next);
+      return {
+        ok: true, status: "WORKING", detail: "Wywołanie Claude rozliczone w CASH GUARD",
+        text, model: cl.model, inputTokens, outputTokens, costCents,
+        receipt: {
+          promptSha256, model: cl.model, costCents,
+          at: new Date().toISOString(), source: "framework:claude-adapter",
+        },
+      };
+    },
+  }),
+
+  // Karczma v1: rejestr sesji CLI/agentów + polling zdarzeń
+  // (server/src/tavern.ts, kontrakt shared/tavern-session.ts).
+  ...tavernActions,
+  // OSA Framework wg docs (server/src/framework.ts): Team Graph/misje/
+  // runy/proof, Layers, Intelligence, datasets/evaluators/knowledge,
+  // control plane, trust, Delivery Lab, API catalog — akcje fw*.
+  ...frameworkActions,
+  // Network Gate (v22, server/src/networkGate.ts): sygnalizacja
+  // GO/WAIT/STOP, budżety, kill switch, propose -> bramka człowieka ->
+  // commit -> receipt przez sealReceipt (ten sam łańcuch co createReceipt).
+  // Koncepcja inspirowana Network-AI (MIT, Jovan Marinovic), kod własny OSA.
+  ...networkGateActions(sealReceipt),
+  // Skill Engine (OSA-SKILL-ENGINE-001 Faza 1, server/src/skillEngine.ts):
+  // katalog S01–S25, import nieaktywny bez uprawnień, aktywacja bramką,
+  // RUN tylko przez prawdziwy executor builtin, artefakt + receipt.
+  ...skillEngineActions(sealReceipt),
+  // Pomysły + Aktualności (v30, server/src/ideasFeed.ts): trwałe
+  // pomysły za Gate 0, import z lokalnej kolejki propozycji, feed
+  // z prawdziwych zdarzeń embedded, badge'y docka.
+  ...ideasFeedActions(),
+  // Sieć agentów / garaż projektowy (v31 EXPERIMENTAL): połączenia,
+  // kontakty, wspólne cele, obserwowalność; statusy ze źródłem i czasem.
+  ...agentGarageActions(),
+  // OSA CONNECT GATE (v32): podpinki na klik, QR, kreator, receipty.
+  ...connectGateActions(),
+  // Docker Sandbox (v33): karta w Podpinkach + CodeSpace live,
+  // kredyt 50 USD, sesja 1h, exec z receiptem, redakcja sekretów.
+  ...dockerSandboxActions(),
+  // v39 naprawy: domyślny backend Mini IDE = Docker Sandbox,
+  // coding framework (S05 → Harness → Gate 0 → exec → receipt),
+  // bramka sieciowa agenta (allowlista dev, Komenda 0, receipty).
+  ...codingAgentActions(),
+  // v40: kącik contentowo-workflow + addons/plugins self-hosted.
+  ...contentAddonsActions(),
+  // v41: Workspace Loops — CodeSpace Mini IDE przebudowane na
+  // Workspace (Loops/Context/Skills), prawdziwe metryki, Gate 0 +
+  // receipt mutacji (sealReceipt jak Network Gate / Skill Engine).
+  ...workspaceLoopsActions(sealReceipt),
+  ...mainDesktopActions(),
+  // v43: OSA IDE + SDK — 8 akcji na tym samym proof-core (seal/verify/
+  // eksport/anchor wstrzyknięte, zero duplikacji krypto), fale z dowodu
+  // w łańcuchu, pakiet osa-proof-sdk v0.1.0, CLI osa.
+  ...ideSdkActions({
+    seal: sealReceipt,
+    receipts: allReceipts,
+    exportReceipt: exportReceiptObject,
+    verifyRow: async (ctx, id) => {
+      const rows = await allReceipts(ctx);
+      const row = rows.find((r) => r.id === id);
+      if (!row) return null;
+      const checks = await verifyReceiptChecks(ctx, row, rows);
+      return { result: checks.every((c) => c.ok) ? "pass" as const : "fail" as const,
+        checks, receipt: row };
+    },
+    verifyExport: verifyExportChecks,
+    anchorStatus: anchorStatusInfo,
+    keyInfo: async (ctx) => {
+      const { publicPem } = await keypair(ctx);
+      return { publicKeyPem: publicPem, keyFingerprint: await fingerprint(publicPem) };
+    },
+  }),
+  // Parytet v43: P1/P2 + aliasy 1:1 na istniejących akcjach (deps.call
+  // deleguje do handlerów tego rejestru z walidacją schematów).
+  ...parityV43Actions({
+    seal: sealReceipt,
+    call: async (name, ctx, args) => {
+      const def = (Actions as Record<string, any>)[name];
+      if (!def) throw new Error(`Brak akcji ${name} w rejestrze embedded.`);
+      const result = await def.handler(ctx, def.request.parse(args ?? {}));
+      const parsed = def.response.safeParse(result);
+      if (!parsed.success)
+        throw new Error(`Schema mismatch ${name}: ${JSON.stringify(parsed.error.issues).slice(0, 300)}`);
+      return parsed.data;
+    },
+    actionNames: () => Object.keys(Actions),
   }),
 } satisfies ActionsModule;

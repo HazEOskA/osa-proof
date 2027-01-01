@@ -184,3 +184,149 @@ bez szyfrogramu).
 ## OSA Guardian Mobile v1
 
 Kontekstowy asystent w APK: TEACH/GUIDE offline, EXECUTE tylko przez istniejącą akcję `createReceipt` za Human Gate, VERIFY/RECOVERY i komendy 0–9. Dokumentacja: `docs/guardian/OSA_GUARDIAN_IMPLEMENTATION_v1.0.md`; testy: `bun run test:guardian`.
+
+## Network Gate (APK v22, versionCode 22 / 1.20)
+
+Koordynacja agentów w apce: sygnalizacja GO/WAIT/STOP per agent, budżety
+tokenów/kosztów per agent i globalny (0 = bez limitu), kill switch
+(globalny STOP blokuje commity), przepływ propose → bramka człowieka →
+commit → receipt Ed25519 w istniejącym łańcuchu OSA Proof, audit log
+(propose/approve/reject/commit/kill/budget-block). Propose bez bramki
+nie commituje; odrzucenie nie pieczętuje receiptu. Wejście: ikona
+Network Gate na pulpicie D + hub (sekcja Agent). Akcje ng* (120 akcji
+razem), migracja `0012_network_gate.sql` (tabele ng_agents/ng_proposals/
+ng_audit), export/import stanu obejmuje ng_*.
+
+Koncepcja inspirowana Network-AI (MIT, autor: Jovan Marinovic,
+github.com/Jovancoding/Network-AI) — implementacja w 100% własna OSA,
+bez kopiowania kodu upstream. Test: `bun scripts/test-network-gate.ts`.
+
+## Pomysły + Aktualności (APK v30, versionCode 30 / 1.28)
+
+Sekcje jak dolne sekcje Muse, koniec GATED atrapy Pomysłów z v29.
+Pomysły: własne (tytuł/opis) trwałe w embedded SQLite (tabela `ideas`,
+migracja `0014_ideas_feed.sql`), statusy nowy/w toku/odrzucony/zrobiony,
+mutacje za Gate 0 (confirm w apce + `gateApproved=true`), import z
+lokalnej kolejki propozycji (`ng_proposals` pending + `fw_queue` queued,
+dedup `sourceRef`) tylko z prawdziwych danych — brak propozycji = GATED
+z powodem, findings Researcherów nie są wymyślane. Eksport/import razem
+z konfiguracją (sekcja `ideasFeed`).
+Aktualności (Feed): wpisy wyłącznie z prawdziwych zdarzeń embedded
+(receipti, anchory, rejestr kontraktu, PR-y z cache GitHub, pluginy,
+weryfikacje, powiadomienia, pomysły, system), źródło+czas per wpis,
+filtry kategorii, klik = szczegóły/receipt/pomysł/link, status źródeł
+UNKNOWN z powodem, pusta baza = uczciwy pusty stan. Dock:
+Czat/Przestrzenie/Pomysły/Zadania/Agent, Aktualności konfigurowalne
+w docku (moduł `feed`) + profil agenta/pulpit D; badge tylko prawdziwe
+liczniki (nowe pomysły, nieprzeczytane aktualności). Akcje
+`ideasList/ideasCreate/ideasUpdate/ideasDelete/ideasImportQueue/
+feedList/feedMarkRead/ideasFeedBadges` (150 akcji razem),
+`server/src/ideasFeed.ts`, klient `client/src/IdeasFeed.tsx`.
+Test: `bun scripts/test-ideas-feed-v30.ts` (12 PASS).
+
+## OSA IDE + SDK + parytet przestrzeni (APK v43, versionCode 43 / 1.41)
+
+Port modułu IDE+SDK z przestrzeni osa-proof (E2E prod PASS 5/5) oraz
+domknięcie luk parytetu (przestrzeń 176 akcji, standalone v42 202,
+wspólne 93; nadwyżka APK fw*/Karczma/Docker zachowana). Razem
+**285 akcji embedded** (176/176 nazw przestrzeni), pakiet `dev.osatechgpt.osaproof`, podpis debug
+jak v42, bez nowej migracji (magazyny v43 w `settings`, upgrade bez
+utraty danych/konfiguracji/podpinek).
+
+- IDE+SDK (`server/src/ideSdk.ts`, UI `client/src/IdeSdk.tsx`, wejścia
+  pulpit/hub Agent/Ustawienia Dev/mapa funkcji): 8 akcji
+  `idesdkstate/runsdke2e/sdkseal/sdkverifyreceipt/sdkverifyexport/
+  sdkexportreceipt/sdkpackage/osacli` na istniejącym proof-core
+  (canonical JSON/SHA-256/Ed25519/prev_hash/Merkle, zero duplikacji
+  krypto). E2E: seal → verify → verify eksportu bez bazy → tamper
+  FAIL → wektor starszego receiptu, werdykt receiptem. Eksport
+  receiptu: format `osa-proof-receipt.v0` 1:1 z przestrzenią
+  (verify przyjmuje też starszy `osa-proof-receipt-export.v1`).
+  Fale 1:1 z przestrzenią: S1 SDK core (seal/verify/verify eksportu
+  offline), S2 klient HTTP + Gate (propose→bramka człowieka→commit,
+  anchor, E2E przeciw standalone + 401 bez tokenu) GATED, S3
+  publikacja npm (nazwa+licencja decyzja właściciela) GATED, I1
+  edytor plików Context, I2 terminal + git za bramką GATED (komendy
+  bramkami Docker Sandbox, merge tylko człowiek), I3 panel agenta
+  (czat/Code/Network Gate/koszty/kill switch, dowód prompt→receipt)
+  GATED, CLI. S1/I1/CLI WORKING tylko po dowodzie w łańcuchu tej
+  bazy. Pakiet `osa-proof-sdk` core v0.1.0 (zero zależności, license
+  UNLICENSED, main/exports `src/index.ts`, engines node>=20) do
+  pobrania w apce; publikacja npm GATED (S3). IDE plików Context z zakładkami,
+  podświetleniem i diffem, zapis za Gate 0 z receiptem, sekret
+  BLOCKED. CLI `osa help/sdk e2e/receipt verify|seal/anchor status`
+  (Devnet na żywo albo uczciwe UNKNOWN/OFFLINE).
+- Parytet (`server/src/parityV43.ts`): 75 akcji P1/P2/aliasów na
+  istniejących modułach (sesje skilli z odrębnym weryfikatorem,
+  connect ack/agent-requests/pairing RSA-OAEP, rich blocks
+  server-side, record hubu/audyty/testy frameworku i widgetów, flagi,
+  cele Network Gate CRUD, aliasy nazw 1:1 API). GATED uczciwie:
+  `generatecontentfromwork` bez inference = BLOCKED, native sync
+  widgetów GATED, Meta tylko ręcznie, Termux privileged embedded
+  GATED. Mapowanie nazw 176/176: 93 wspólne (baseline audytu
+  koordynatora) + 8 IDE+SDK + 75 parytet v43 (62 P1/P2/aliasy + 13
+  domykających: `callclaude/getclaudeframework/exportskill/
+  exportskillmarketplace/exportskillpassport/importskill/
+  importskillpassport/getskillreplay/rollbackskill/runskilltests/
+  saveskillworkflow/setskillactive/ngsetbudget` — cienkie delegacje,
+  Gate 0 przy mutacji/płatności, aktywacja skillu tylko po PASS
+  testera). Nadwyżka APK zachowana poza mapowaniem.
+- Testy: `bun scripts/test-ide-sdk-v43.ts`,
+  `bun scripts/test-parity-v43.ts`, `bun run typecheck`,
+  `bun scripts/tester-env.ts`.
+
+## P0+P1 wg audytu 1:1 (APK v44, versionCode 44 / 1.42)
+
+Claim „1:1" dla v43 WYCOFANY (parytet nazw akcji 176/176 ≠ ekrany).
+v44 domyka P0+P1 z audytu `audyt-1do1-przestrzen-vs-apk-v43-2026-12-28.md`;
+P2/P3 (Loops/Skills/Network/Podpinki w układzie przestrzeni, preset
+Release 1, bundlowane fonty) OTWARTE. Werdykt wizualny należy do Osy;
+runtime na Galaxy A56 5G UNKNOWN do jego testu.
+
+- Wejście: ciemny splash OSA (logo/maskotka, tło #0a0a0c) we wszystkich
+  gęstościach zamiast białego Capacitora; Guardian onboarding i
+  pływający overlay zdjęte z domyślnej ścieżki — Guardian jest modułem
+  siatki (embedded), nie nakładką na każdym ekranie.
+- Pulpit główny: nagłówek ⚙ Ustawienia / 🔔 Powiadomienia z badge /
+  View ikona (GraduationCap/Code2), maskotka 168 px ze stanami
+  z prawdziwej roboty + badge + nazwa + linia statusu, sheet
+  Potwierdzenia/Ruchy z decyzjami W SHEECIE (Zatwierdź/Odrzuć/+Wątek,
+  chipy Gate 0/Network/Skill/Podpinka/Pomysł, pusty stan jak
+  przestrzeń; sheet/edytor przez portal do body — fixed w animowanym
+  widoku lądował poza viewportem), SOUL/MEMORY Edytuj + placeholder
+  przestrzeni + edytor 6 wierszy bez natywnego confirm, czat główny
+  (ostatnie 12 dymków + composer „Napisz do OSA…" w miejscu, Pełny
+  czat/Odepnij, klik otwiera przypięty wątek), czaty poboczne max 8
+  z pinezką i „+ Nowy", siatka 5 kolumn × 32 moduły w kolejności
+  audytu (okrągła ikona 52 px + napis 11 px; samouczek: wiersze
+  z podpowiedziami, dev schowane).
+- Dock 6 ikon (Czat/Przestrzenie/Pomysły/Aktualności/Zadania/Agent)
+  + badge z prawdziwych liczników, etykiety w samouczku i czytelne
+  przy 390 px, konfiguracja z ustawień/importu. Domyślny layout
+  muse-dock; android-pulpit („Coffee and OSA time?") tylko jawny
+  wybór / moduł Pulpit D, nie domyślny czat.
+- Import stanu: UI pierwszego startu przy pustej bazie + wejście
+  w ustawieniach (plik eksportu przestrzeni, Gate 0, istniejące
+  exportState/importState; eksport niesie desktop SOUL/MEMORY/View/pin
+  i rozmowy z wiadomościami, import merge z dedupem). QR całego stanu
+  nie przeniesie (parowanie QR = dane połączenia, eksport za duży) —
+  ograniczenie nazwane w UI. Bez importu uczciwy pusty stan.
+- Back stack: powrót do poprzedniego ekranu (historia widoków +
+  natywny przycisk wstecz Androida), nie launcher/Settings.
+- Czat domyślny jak przestrzeń: nagłówek awatar+nazwa+„OSA Proof"/
+  tytuł wątku+status, menu …, pusty wątek maskotka 196 px „CLAIM ≠
+  PROOF. Dawaj temat.", composer „Message OSA…", „Limit dziś: N wiad.
+  · ok. N tok.", lista główny+poboczne z pinezką i nowym wątkiem
+  (nowa akcja `createConversation`, razem 286 akcji).
+- Hub Agent = ekran huba przestrzeni: karta agenta maskotka 172 px
+  + ostatni receipt, 14 modułów Agent (dev siatka 4 kol.), Replay/
+  Kontrakt/Ustawienia globalne 1 klik; stary hub ustawieniowy EN nie
+  jest ekranem Agent (ustawienia agenta z huba/ustawień).
+- IDE+SDK 1 klik z pulpitu, huba Agent i Ustawień Dev; zakładki
+  „SDK S1 / IDE I1 / CLI", podtytuł „Jedna powierzchnia API, trzy
+  twarze…", wiersze fal źródło/czas/receipt, linia łańcucha; E2E
+  bez regresji.
+- Testy: `bun scripts/test-1do1-v44.ts` (20 PASS) + tester-env;
+  screenshoty klienta 390×844 w release `osa-v44-screenshots/`
+  (przestrzeń: referencja opisowa z audytu, bez porównania
+  obraz-obraz).

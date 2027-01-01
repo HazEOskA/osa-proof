@@ -26,13 +26,16 @@
    tu wyborem projektowym (Look & Feel: Dark), nie auto-inwersją. */
 :root {
   color-scheme: dark;
-  --bg: #05051f;
-  --surface: #171736;
-  --surface-2: #1e1e42;
-  --text: #f4f4ff;
-  --dim: #9a9ac0;
-  --border: #2a2a55;
-  --accent: #2b4bff;
+  --bg: #131313;
+  --surface: #212121;
+  --surface-2: #3a3a3a;
+  --text: #f5f5f5;
+  --dim: #a3a3a3;
+  --border: #2e2e2e;
+  --accent: #d97757;
+  --osa-red: #e5484d;
+  --amber: #f2c14e;
+  --green: #6ee7a0;
   --on-accent: #ffffff;
   --working: #34d399;
   --soon: #fbbf24;
@@ -45,26 +48,16 @@
   --space-accent: var(--accent);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #05051f;
-    --surface: #171736;
-    --surface-2: #1e1e42;
-    --text: #f4f4ff;
-    --dim: #9a9ac0;
-    --border: #2a2a55;
-    --accent: #2b4bff;
-    --on-accent: #ffffff;
-  }
-}
+/* v20: domyślny OSA Premium Dark niezależnie od systemowego schematu;
+   wybór motywu w Look & Feel nadpisuje zmienne inline z themeVars(). */
 
 body {
-  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: Inter, Satoshi, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
 }
 
 .mono {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 /* Maskotka agenta (Mascot.tsx): postać z grafiki Osy — czarny kaptur,
@@ -236,3 +229,52 @@ html[data-reduce-motion="on"] .cli-cursor { animation: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .code-drawer { animation: none; } }
 html[data-reduce-motion="on"] .code-drawer { animation: none !important; }
+
+/* v20 premium: serif tylko wordmark/nagłówek główny, biały pill primary */
+.wordmark { font-family: Newsreader, "Source Serif 4", Georgia, serif; }
+.pill-primary { background: #f5f5f5; color: #131313; border-radius: 999px; }
+
+/* v24 Motion: intensywność/przejścia/dock/listy z Look & Feel.
+   Atrybuty na <html>: data-motion, data-transition, data-motion-dock,
+   data-motion-lists; reduced motion i off = twardy stop. */
+:root { --motion-ms: 260ms; --motion-shift: 14px; --motion-scale: .985; }
+html[data-motion="subtle"] { --motion-ms: 160ms; --motion-shift: 6px; --motion-scale: .995; }
+html[data-motion="full"] { --motion-ms: 420ms; --motion-shift: 26px; --motion-scale: .965; }
+@keyframes osa-view-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes osa-view-slide { from { opacity: 0; transform: translateY(var(--motion-shift)); } to { opacity: 1; transform: none; } }
+@keyframes osa-view-scale { from { opacity: 0; transform: scale(var(--motion-scale)); } to { opacity: 1; transform: none; } }
+html[data-motion="subtle"] .osa-view, html[data-motion="normal"] .osa-view, html[data-motion="full"] .osa-view {
+  animation-duration: var(--motion-ms); animation-timing-function: cubic-bezier(.22,.9,.28,1); animation-fill-mode: both;
+}
+html[data-transition="fade"] .osa-view { animation-name: osa-view-fade; }
+html[data-transition="slide"] .osa-view { animation-name: osa-view-slide; }
+html[data-transition="scale"] .osa-view { animation-name: osa-view-scale; }
+html[data-transition="none"] .osa-view, html[data-motion="off"] .osa-view { animation: none !important; }
+@keyframes osa-card-in { from { opacity: 0; transform: translateY(calc(var(--motion-shift) * .7)); } to { opacity: 1; transform: none; } }
+html[data-motion-lists="on"][data-motion="subtle"] .osa-view main > *,
+html[data-motion-lists="on"][data-motion="normal"] .osa-view main > *,
+html[data-motion-lists="on"][data-motion="full"] .osa-view main > * {
+  animation: osa-card-in var(--motion-ms) cubic-bezier(.22,.9,.28,1) both;
+}
+html[data-motion-lists="on"] .osa-view main > *:nth-child(2) { animation-delay: 35ms; }
+html[data-motion-lists="on"] .osa-view main > *:nth-child(3) { animation-delay: 70ms; }
+html[data-motion-lists="on"] .osa-view main > *:nth-child(4) { animation-delay: 105ms; }
+html[data-motion-lists="on"] .osa-view main > *:nth-child(5) { animation-delay: 140ms; }
+html[data-motion-lists="on"] .osa-view main > *:nth-child(n+6) { animation-delay: 175ms; }
+html[data-motion-dock="on"][data-motion="subtle"] .osa-dock-btn,
+html[data-motion-dock="on"][data-motion="normal"] .osa-dock-btn,
+html[data-motion-dock="on"][data-motion="full"] .osa-dock-btn { transition: transform var(--motion-ms) cubic-bezier(.34,1.4,.4,1); }
+html[data-motion-dock="on"] .osa-dock-btn:active { transform: scale(.92); }
+html[data-motion-dock="on"] .osa-dock-btn[aria-current="page"] .osa-dock-icon { transform: scale(1.12); }
+.osa-dock-icon { transition: transform var(--motion-ms) cubic-bezier(.34,1.4,.4,1); display: inline-grid; place-items: center; }
+@keyframes osa-composer-in { from { opacity: 0; transform: translateY(var(--motion-shift)); } to { opacity: 1; transform: none; } }
+html[data-motion-dock="on"][data-motion="subtle"] .osa-composer,
+html[data-motion-dock="on"][data-motion="normal"] .osa-composer,
+html[data-motion-dock="on"][data-motion="full"] .osa-composer { animation: osa-composer-in var(--motion-ms) cubic-bezier(.22,.9,.28,1) both; }
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
+  animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .osa-view, .osa-view main > *, .osa-composer { animation: none !important; }
+  .osa-dock-btn, .osa-dock-icon { transition: none !important; }
+}
