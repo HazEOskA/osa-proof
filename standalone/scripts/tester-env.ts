@@ -238,10 +238,10 @@ const hubEvidence = HUB_ROWS.map((row) => {
 
 // v50: baseline liczników hubu — regresja statusu ma wywalić werdykt.
 const hubBaselineOk =
-  HUB_ROWS.length === 75 && counts.WORKING === 56 && counts.GATED === 9 &&
-  counts.BLOCKED === 2 && counts.UNKNOWN === 8;
+  HUB_ROWS.length === 76 && counts.WORKING === 56 && counts.GATED === 9 &&
+  counts.BLOCKED === 2 && counts.UNKNOWN === 9;
 const allFail = [
-  ...(hubBaselineOk ? [] : ["hub-baseline-75-56/9/2/8"]),
+  ...(hubBaselineOk ? [] : ["hub-baseline-76-56/9/2/9"]),
   ...(buildResult && buildResult.status === "FAIL" ? [buildResult.suite] : []),
   ...suites.filter((s) => s.status === "FAIL").map((s) => s.suite),
   ...probes.filter((p) => p.status === "FAIL").map((p) => `smoke:${p.probe}`),

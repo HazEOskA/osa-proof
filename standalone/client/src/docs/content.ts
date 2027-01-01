@@ -85,7 +85,7 @@ OSA Proof to **warstwa dowodowa dla agentów AI** w telefonie. Agent może gada�
 - **286 akcji** embedded (176/176 nazw przestrzeni) w stanie v50 / 1.48 (pakiet \`dev.osatechgpt.osaproof\`).
 - **Trzy tryby główne**: 1 Agent, 2 Code Dev, 3 AI Czat — plus układy ekranu A/B/C/D i 11 motywów premium.
 - **Podpinki na klik**: GitHub, Google, MCP, Docker Sandbox i inne — agent pyta kartą Gate 0, zanim cokolwiek podepnie.
-- **Hub testowy z czerwonym światłem**: audyt 75 funkcji mówi wprost, co działa (56 WORKING), a co nie (9 GATED, 2 BLOCKED, 8 UNKNOWN).
+- **Hub testowy z czerwonym światłem**: audyt 76 funkcji mówi wprost, co działa (56 WORKING), a co nie (9 GATED, 2 BLOCKED, 9 UNKNOWN).
 
 > Ta dokumentacja opisuje aplikację mobilną i działa offline. Statusy przy sekcjach są uczciwe: GATED i BLOCKED nie udają WORKING, a UNKNOWN znaczy brak dowodu z urządzenia.
 
@@ -508,7 +508,7 @@ Wersja v37 / 1.35 zmieniła wyłącznie logo aplikacji (wyjątek od czerwonego �
 
 Hub testowy mówi wprost: **co wprowadzaliśmy od v1 do v41 i co faktycznie działa** wg dowodu — testu lokalnego, sondy w apce albo urządzenia. GATED nie udaje PASS, UNKNOWN nie udaje WORKING.
 
-## Stan bieżący (v50): 75 funkcji — 56 WORKING / 9 GATED / 2 BLOCKED / 8 UNKNOWN
+## Stan bieżący (v50 + desktop 0.1.0): 76 funkcji — 56 WORKING / 9 GATED / 2 BLOCKED / 9 UNKNOWN
 
 ## Audyt 68 funkcji — historyczny (v41, 26.12.2026; audyt bazowy v36: 60 funkcji 37/8/4/11)
 
@@ -521,7 +521,7 @@ Hub testowy mówi wprost: **co wprowadzaliśmy od v1 do v41 i co faktycznie dzia
 
 ## Czerwone światło
 
-19 z 75 funkcji nie ma statusu WORKING, więc obowiązuje **STOP dla nowych funkcji** do czasu domknięcia braków. v39 to tylko naprawy i środowisko testerskie (tester-env, domyślny backend Docker Sandbox, coding framework, bramka sieciowa agenta) — czerwone światło zostaje.
+20 z 76 funkcji nie ma statusu WORKING, więc obowiązuje **STOP dla nowych funkcji** do czasu domknięcia braków. v39 to tylko naprawy i środowisko testerskie (tester-env, domyślny backend Docker Sandbox, coding framework, bramka sieciowa agenta) — czerwone światło zostaje.
 
 ## Testuj wszystko
 
@@ -561,7 +561,7 @@ NeurOSA to **wspólna pamięć agentów** ekosystemu OSA, dostępna przez MCP: r
 | Skill Engine | S01–S25 komplet |
 | Widgety | 10 + szablon Dolina Krzemowa |
 | Motywy / układy | 11 motywów, układy A/B/C/D, tryby 1/2/3 |
-| Audyt hubu | 75 funkcji: 56 WORKING / 9 GATED / 2 BLOCKED / 8 UNKNOWN |
+| Audyt hubu | 76 funkcji: 56 WORKING / 9 GATED / 2 BLOCKED / 9 UNKNOWN |
 | Suite'y testowe | tester-env v39: wszystkie suite'y + smoke + probe bundla (raport JSON+MD) |
 
 ## Słownik statusów
@@ -598,7 +598,7 @@ Nie, jeśli instalujesz jako aktualizację bez odinstalowania. Dane, konfiguracj
 
 ## Dlaczego hub pokazuje czerwone światło?
 
-Bo 19 z 75 funkcji nie ma statusu WORKING (9 GATED, 2 BLOCKED, 8 UNKNOWN). Czerwone światło to STOP dla nowych funkcji do czasu domknięcia braków — uczciwy stan zamiast dokładania kolejnych modułów na niepewny fundament.
+Bo 20 z 76 funkcji nie ma statusu WORKING (9 GATED, 2 BLOCKED, 9 UNKNOWN). Czerwone światło to STOP dla nowych funkcji do czasu domknięcia braków — uczciwy stan zamiast dokładania kolejnych modułów na niepewny fundament.
 
 ## Czat odpowiada [OFFLINE/LOCAL]. Czy coś się zepsuło?
 

@@ -390,3 +390,19 @@ runtime na Galaxy A56 5G UNKNOWN do jego testu.
   persona/feed-prompt, kontakty garażu, Login/EndpointSettings +
   tryb remote, `allowBackup`/szyfrowanie sekretów at-rest, transport
   workera PC, podpis release (debug = NO-GO publiczny).
+
+## Desktop 0.1.0 — Windows / Linux / macOS (01.01.2027, baza v50)
+
+Ten sam klient i embedded runtime co APK, powłoka Electron
+(`desktop/main.cjs`), UI tylko pod PC (`client/src/desktop.css`,
+≥1024 px + mysz: dock→lewy rail 84 px, karty home 4 w rzędzie,
+czat 860 px, ustawienia 2 kolumny; mobile bez zmian). Natywny fetch
+z main process zastępuje CapacitorHttp (anchor/Docker bez CORS),
+flush bazy przed zamknięciem, protokół `app://osa`, CSP, sandbox.
+Pakiety: Win NSIS+portable x64, macOS dmg+zip arm64+x64 (unsigned,
+Gatekeeper/SmartScreen — instrukcje w `desktop/README.md`), Linux
+AppImage+deb x64. CI matrix: `.github/workflows/desktop.yml`.
+Assety binarne w repo jako `desktop/assets-bundle.json`
+(base64+SHA-256, snapshot GitHub jest UTF-8 only), odtwarzanie
+`node desktop/scripts/restore-assets.mjs`. Hub: 76 funkcji
+(56/9/2/9), desktop UNKNOWN do testu Win/Mac przez Osę.

@@ -844,7 +844,7 @@ export function App() {
   const bottomNav = data ? createPortal(
     <nav
       aria-label="Kategorie OSA Proof"
-      className="fixed inset-x-0 bottom-0 z-30 pb-safe"
+      className="osa-dock fixed inset-x-0 bottom-0 z-30 pb-safe"
       style={
         layoutVariant === "osa-premium"
           ? category === "agent" && view === "cli"
@@ -860,7 +860,7 @@ export function App() {
       }
     >
       <div
-        className="mx-auto grid w-full max-w-xl px-1 pt-1.5 pb-3"
+        className="osa-dock-grid mx-auto grid w-full max-w-xl px-1 pt-1.5 pb-3"
         style={{ gridTemplateColumns: `repeat(${dockItems.length}, minmax(0, 1fr))` }}
       >
         {dockItems.map((item) => {
@@ -948,7 +948,7 @@ export function App() {
       {/* v47/v48: home ma composer tuż nad dockiem (flex/100dvh
           w HomeV46), więc padding dołu = wysokość docka + odstęp,
           nie pb-36 (144 px martwej przestrzeni — defekt v46). */}
-      <main data-guardian-target="main" className={`relative mx-auto w-full px-4 ${home ? "pb-[calc(76px/var(--osa-zoom,1))]" : "pb-36"} ${wide ? "max-w-6xl" : "max-w-xl"}`}>{children}</main>
+      <main data-guardian-target="main" className={`osa-main ${wide ? "osa-main-wide" : ""} ${home ? "osa-main-home" : ""} relative mx-auto w-full px-4 ${home ? "pb-[calc(76px/var(--osa-zoom,1))]" : "pb-36"} ${wide ? "max-w-6xl" : "max-w-xl"}`}>{children}</main>
       {bottomNav}
       {notice && createPortal(
         <div
@@ -1217,7 +1217,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-x-3 gap-y-6 px-1 pt-8">
+          <div className="osa-apps-grid grid grid-cols-4 gap-x-3 gap-y-6 px-1 pt-8">
             {apps.map((a) => (
               <button
                 key={a.label}
@@ -3391,7 +3391,7 @@ export function App() {
         </div>
         <h2 className="pt-7 pb-1 text-[20px] font-extrabold">Moduły</h2>
         <p className="pb-3 font-semibold text-[var(--dim)]">Przytrzymaj, aby przypiąć — kafelek otwiera prawdziwy moduł.</p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="osa-modules-grid grid grid-cols-2 gap-3">
           {GUARDIAN_TILES.map((tile) => (
             <button key={tile.id} type="button" data-guardian-target={`tile-${tile.id}`}
               aria-label={`${tile.label} — ${tile.sub}, status ${tile.status}`}

@@ -54,6 +54,37 @@ async function ensureNativeBridge(): Promise<void> {
   );
 }
 
+// Desktop (Electron): natywny fetch z main process = odpowiednik
+// CapacitorHttp z APK. Solana RPC zwraca 403 dla obcego originu,
+// Docker API blokuje CORS — bez tego transportu anchor/Docker na
+// desktopie byłyby gorsze niż w APK. Ten sam kontrakt co natywny.
+const osaDesktop = typeof window !== "undefined" ? window.osaDesktop : undefined;
+if (!Capacitor.isNativePlatform() && osaDesktop?.fetch) {
+  const desktopFetch = osaDesktop.fetch;
+  setRpcTransport(async (url, payload, timeoutMs, headers) => {
+    const res = await desktopFetch({
+      method: "POST", url,
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(payload),
+      timeoutMs,
+    });
+    let body: unknown = {};
+    try { body = JSON.parse(res.bodyText); } catch { body = {}; }
+    return { status: res.status, body };
+  });
+  setDockerTransport(async (method, url, headers, body, timeoutMs) => {
+    const res = await desktopFetch({
+      method, url,
+      headers: { "Content-Type": "application/json", ...headers },
+      body: body == null ? null : typeof body === "string" ? body : JSON.stringify(body),
+      timeoutMs,
+    });
+    let parsed: unknown = res.bodyText;
+    try { parsed = JSON.parse(res.bodyText); } catch { /* tekst zostaje */ }
+    return { status: res.status, body: parsed, location: res.headers?.location };
+  });
+}
+
 if (Capacitor.isNativePlatform()) {
   setRpcTransport(async (url, payload, timeoutMs, headers) => {
     await ensureNativeBridge();
@@ -260,6 +291,8 @@ if (typeof document !== "undefined") {
   void CapacitorApp.addListener("appStateChange", ({ isActive }) => {
     if (!isActive) void persistNow();
   }).catch(() => {});
+  // Desktop: main process daje ~1,2 s na flush przed wyjściem.
+  try { window.osaDesktop?.onFlushRequest(() => { void persistNow(); }); } catch { /* nie desktop */ }
   // Poproś o trwały storage (anty-eviction IndexedDB).
   try { void navigator.storage?.persist?.(); } catch { /* ignore */ }
 }

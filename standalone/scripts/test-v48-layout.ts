@@ -55,7 +55,7 @@ await check("1 natywny: brak paddingu dołu kurczącego WebView, tło okna brąz
 await check("2 dock: fixed bottom-0 poza zoomem shella (portal do body), safe-area", () => {
   assert(app.includes("const bottomNav = data ? createPortal("), "dock przez portal");
   assert(app.includes("</nav>, document.body,"), "portal do body, poza zoomem");
-  assert(app.includes('className="fixed inset-x-0 bottom-0 z-30 pb-safe"'),
+  assert(app.includes('className="osa-dock fixed inset-x-0 bottom-0 z-30 pb-safe"'),
     "dock zakotwiczony przy dolnej krawędzi + pb-safe/env");
   assert(app.includes("px-1 pt-1.5 pb-3"), "wewnętrzny padding dołu docka");
   assert(app.includes('"--osa-zoom": shellZoom'), "shell wystawia --osa-zoom");

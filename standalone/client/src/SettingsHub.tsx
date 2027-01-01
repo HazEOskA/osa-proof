@@ -80,7 +80,7 @@ const CATS: Cat[] = [
 
 export function SettingsHub({ go }: { go: (view: string) => void }) {
   return (
-    <div className="space-y-5 pt-2">
+    <div className="osa-settings space-y-5 pt-2">
       {CATS.map((cat) => (
         <section key={cat.title} aria-label={`Ustawienia: ${cat.title}`}>
           <h2 className="flex items-center gap-2 px-1 pb-2 text-[15px] font-black tracking-wide">

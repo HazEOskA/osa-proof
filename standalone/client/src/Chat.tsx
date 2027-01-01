@@ -1134,7 +1134,7 @@ export function ChatScreen({
 
   return (
     <div
-      className={`relative mx-auto flex w-full max-w-xl flex-col overflow-hidden ${dark ? "text-white" : "chat-light text-[#14141f]"}`}
+      className={`osa-chat-root relative mx-auto flex w-full max-w-xl flex-col overflow-hidden ${dark ? "text-white" : "chat-light text-[#14141f]"}`}
       style={{ background: chatBg, height: `calc(100dvh / ${textZoom})`, zoom: textZoom } as CSSProperties}
     >
       <SafeAreaTopScrim backgroundColor={chatBg} />

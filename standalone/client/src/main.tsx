@@ -7,6 +7,7 @@ import { App } from "./App";
 import { hydrateDurableConfig } from "./durable-config";
 import { PairWizard, stashPendingPairingLink, takePendingPairingLink } from "./PairWizard";
 import "./theme.css";
+import "./desktop.css";
 
 // Skan kodu QR zwykłym aparatem telefonu otwiera link osaproof://pair.
 // Kreator parowania pokazuje się od razu i kończy połączenie sam.

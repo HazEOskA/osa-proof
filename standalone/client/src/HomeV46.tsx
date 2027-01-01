@@ -120,10 +120,10 @@ export function HomeV46({
   ];
 
   const drawerEl = drawer ? createPortal(
-    <div className="fixed inset-0 z-[80]" role="dialog" aria-label="Panel czatów">
+    <div className="osa-drawer-wrap fixed inset-0 z-[80]" role="dialog" aria-label="Panel czatów">
       <button type="button" aria-label="Zamknij panel czatów" className="absolute inset-0 bg-black/60"
         onClick={() => setDrawer(false)} />
-      <aside className="absolute inset-y-0 left-0 flex w-[82%] max-w-[340px] flex-col p-4"
+      <aside className="osa-drawer absolute inset-y-0 left-0 flex w-[82%] max-w-[340px] flex-col p-4"
         style={{ background: "var(--surface)", borderRight: "1px solid var(--border)", color: "var(--text)" }}>
         <div className="flex items-center gap-2">
           <span className="flex-1 text-xl font-black tracking-wide">OSA</span>
@@ -265,8 +265,8 @@ export function HomeV46({
   const pill = { background: SPACE_PALETTE.pill, border: "1px solid var(--border)" } as const;
 
   return (
-    <div className="relative flex min-h-[calc((100dvh-76px)/var(--osa-zoom,1))] flex-col" style={{ background: SPACE_PALETTE.bg }}>
-      <header className="flex items-center gap-2 pt-1">
+    <div className="osa-home relative flex min-h-[calc((100dvh-76px)/var(--osa-zoom,1))] flex-col" style={{ background: SPACE_PALETTE.bg }}>
+      <header className="osa-home-header flex items-center gap-2 pt-1">
         <button type="button" aria-label={`Otwórz panel czatów, potwierdzeń: ${pending}`} onClick={() => setDrawer(true)}
           className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full" style={pill}>
           <Menu size={20} />
@@ -303,7 +303,7 @@ export function HomeV46({
       {/* v48: sekcja środkowa rośnie (flex-1), a wolną przestrzeń
           biorą karty 2×2 — koniec martwej dziury między tipem
           Gate 0 a composerem (spacer flex-1 z v47 usunięty). */}
-      <div className="flex w-full flex-1 flex-col items-center pt-3 text-center">
+      <div className="osa-home-body flex w-full flex-1 flex-col items-center pt-3 text-center">
         {/* Maskotka Guardian jak w przestrzeni: kolorowa grafika
             (order/card-guardian, kadr z kulą), pigułka statusu u dołu,
             bez czerwonej kropki v45. */}
@@ -339,7 +339,7 @@ export function HomeV46({
             <Folder size={17} /> Pytaj zawsze <ChevronDown size={14} />
           </button>
         </div>
-        <div className="grid w-full max-w-xl flex-1 grid-cols-2 grid-rows-2 gap-2.5 pt-4 text-left">
+        <div className="osa-home-cards grid w-full max-w-xl flex-1 grid-cols-2 grid-rows-2 gap-2.5 pt-4 text-left">
           {cards.map((c) => (
             <button key={c.title} type="button" onClick={c.act}
               className="flex flex-col items-start justify-center rounded-3xl p-3.5 text-left"
@@ -353,7 +353,7 @@ export function HomeV46({
         </div>
         <button type="button" onClick={() => setSheet(true)}
           aria-label={pending > 0 ? `Gate 0 czeka: ${pending} decyzji` : "Gate 0 czysty: 0 decyzji"}
-          className="mt-3.5 flex w-full max-w-xl items-center gap-2 text-left text-[13px] font-bold"
+          className="osa-home-tip mt-3.5 flex w-full max-w-xl items-center gap-2 text-left text-[13px] font-bold"
           style={{ color: "var(--dim)" }}>
           <Lightbulb size={17} style={{ color: "#FF9F0A" }} className="shrink-0" />
           <span className="min-w-0 flex-1">
@@ -369,7 +369,7 @@ export function HomeV46({
           screenie v47) — wolny pion biorą karty, composer stoi
           tuż pod tipem i tuż nad dockiem. Sticky na niskie ekrany,
           offset kompensowany zoomem shella. */}
-      <form className="sticky bottom-[calc(70px/var(--osa-zoom,1))] z-20 mt-3 flex items-center gap-1.5 rounded-full p-1.5 shadow-xl"
+      <form className="osa-home-composer sticky bottom-[calc(70px/var(--osa-zoom,1))] z-20 mt-3 flex items-center gap-1.5 rounded-full p-1.5 shadow-xl"
         style={{ background: SPACE_PALETTE.pill, border: "1px solid var(--border)" }}
         onSubmit={(e) => { e.preventDefault(); openChat(mainConversationId); }}>
         <button type="button" aria-label="Więcej możliwości" onClick={() => go("hub")}

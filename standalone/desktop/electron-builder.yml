@@ -1,0 +1,57 @@
+# OSA Proof Desktop 0.1.0 (baza APK v50) — Windows / Linux / macOS.
+# Unsigned świadomie (zero budżetu na certyfikaty): Windows SmartScreen
+# i macOS Gatekeeper pokażą ostrzeżenie — instrukcje w desktop/README.md.
+# Podpis/notaryzacja = GATED do decyzji Osy. Auto-update wyłączony.
+appId: dev.osatechgpt.osaproof
+productName: OSA Proof
+copyright: Copyright © 2027 Bartosz Osiński
+directories:
+  output: release
+  buildResources: desktop/build
+files:
+  - dist-client/**
+  - desktop/main.cjs
+  - desktop/preload.cjs
+  - package.json
+asar: true
+artifactName: OSA-Proof-${version}-${os}-${arch}.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  # Baza embedded (userData) przeżywa odinstalowanie/reinstalację.
+  deleteAppDataOnUninstall: false
+  shortcutName: OSA Proof
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  category: public.app-category.developer-tools
+dmg:
+  title: OSA Proof ${version}
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Development
+  maintainer: Bartosz Osiński <osabarca@gmail.com>
+  synopsis: Verifiable AI agent execution — sealed receipts, human gate
+  description: >-
+    OSA Proof Desktop: ten sam kod co APK v50. Agent pyta przed działaniem
+    (Gate 0) i pieczętuje każdy krok receiptem Ed25519. Baza lokalna na
+    komputerze, zero kont na start. CLAIM != PROOF.
+deb:
+  priority: optional
