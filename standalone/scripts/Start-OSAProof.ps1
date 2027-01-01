@@ -54,6 +54,7 @@ $script:PhoneUrl = ''
 $script:BackendProcess = $null
 $script:BackendMethod = ''
 $script:BackendStartedByScript = $false
+$script:PairStartError = ''
 
 function Say([string]$Text) { Write-Host $Text }
 function Ok([string]$Text) { Write-Host "[OK] $Text" -ForegroundColor Green }
@@ -168,7 +169,8 @@ function Prepare-PairEnv {
         try { $script:PairToken = Get-BridgeToken } catch { }
     }
     if (-not $script:PhoneUrl) {
-        try { $script:PhoneUrl = (Get-PhoneAddress).Url } catch { }
+        if ($env:OSA_PAIR_PUBLIC_URL) { $script:PhoneUrl = $env:OSA_PAIR_PUBLIC_URL.Trim().TrimEnd('/') }
+        else { try { $script:PhoneUrl = (Get-PhoneAddress).Url } catch { } }
     }
 }
 
@@ -367,14 +369,14 @@ function Start-Bridge {
 function Get-BridgeToken {
     # Czyta klucz bridge'a z jego konfiguracji. Wartosc NIGDY nie trafia
     # na ekran ani do logu - zwracamy ja tylko do szyfrowania w pamieci.
-    foreach ($name in @('OSA_BRIDGE_TOKEN', 'MCP_TOKEN', 'NEUROSA_MCP_TOKEN')) {
+    foreach ($name in @('OSA_BRIDGE_TOKEN', 'MCP_HTTP_TOKEN', 'MCP_TOKEN', 'NEUROSA_MCP_TOKEN')) {
         $val = [Environment]::GetEnvironmentVariable($name)
         if ($val -and $val.Trim().Length -ge 8) { return $val.Trim() }
     }
     if ((Get-DockerState) -ne 'dziala') { return $null }
     $envLines = & docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $BridgeContainer 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $envLines) { return $null }
-    $candidates = @('MCP_TOKEN', 'NEUROSA_MCP_TOKEN', 'OSA_MCP_TOKEN', 'BRIDGE_TOKEN',
+    $candidates = @('MCP_HTTP_TOKEN', 'MCP_TOKEN', 'NEUROSA_MCP_TOKEN', 'OSA_MCP_TOKEN', 'BRIDGE_TOKEN',
                     'AUTH_TOKEN', 'API_TOKEN', 'BEARER_TOKEN', 'TOKEN')
     $found = @{}
     foreach ($line in $envLines) {
@@ -730,18 +732,100 @@ function Start-PhonePairingQr {
     # bez tokenu). Start tylko z tego komputera (localhost).
     # Zwraca obiekt {code, link, expiresAt} albo $null, gdy backend nie
     # ma kompletu OSA_PAIR_* albo adres bazy nie jest https.
+    # Backend w Dockerze widzi ruch z hosta Windows przez NAT Dockera
+    # (adres gateway, nie 127.0.0.1) i odrzuca /pair/start kodem 403 -
+    # wtedy wolamy endpoint WEWNATRZ kontenera (docker exec, localhost
+    # kontenera). /pair/start dalej nie jest otwarty na siec.
+    $script:PairStartError = ''
     try {
         $r = Invoke-RestMethod -Uri "$script:BaseUrl/pair/start" -Method Post -TimeoutSec 10
         if ($r.link -and ([string]$r.link).StartsWith('osaproof://pair')) { return $r }
-    } catch { }
+        $script:PairStartError = 'backend odpowiedzial bez linku osaproof://pair'
+    } catch {
+        $script:PairStartError = Get-ActionError $_
+    }
+    if ((Get-DockerState) -eq 'dziala') {
+        $running = (& docker ps --filter "name=^/osa-proof-backend$" --format '{{.Names}}' 2>$null)
+        if ($running) {
+            $js = "const r=await fetch('http://127.0.0.1:$Port/pair/start',{method:'POST'});console.log(await r.text())"
+            try {
+                $raw = & docker exec osa-proof-backend bun -e $js 2>$null
+                if ($LASTEXITCODE -eq 0 -and $raw) {
+                    $r = ($raw -join "`n") | ConvertFrom-Json
+                    if ($r.link -and ([string]$r.link).StartsWith('osaproof://pair')) { return $r }
+                    if ($r.error) { $script:PairStartError = [string]$r.error }
+                }
+            } catch {
+                $script:PairStartError = Get-ActionError $_
+            }
+        }
+    }
     return $null
+}
+
+function Test-BridgeCors {
+    # Apka (Capacitor) dziala z originu https://localhost. Jesli bridge
+    # NeurOSA nie ma tego originu w MCP_HTTP_ALLOWED_ORIGINS, preflight
+    # CORS pada (403) i telefon konczy parowanie bledem mimo dobrego
+    # tokenu. Sprawdzamy sam preflight (bez tokenu) i mowimy wprost,
+    # co dopisac w konfiguracji bridge'a (zyje poza tym repo).
+    if (-not $script:PairMcpUrl) { return }
+    try {
+        $resp = Invoke-WebRequest -Uri $script:PairMcpUrl -Method Options -TimeoutSec 10 -UseBasicParsing -Headers @{
+            Origin = 'https://localhost'
+            'Access-Control-Request-Method' = 'POST'
+            'Access-Control-Request-Headers' = 'authorization,content-type,mcp-protocol-version'
+        }
+        $acao = [string]$resp.Headers['Access-Control-Allow-Origin']
+        if ($acao -eq 'https://localhost' -or $acao -eq '*') { return }
+        Warn "Bridge nie potwierdza originu aplikacji (CORS). Telefon moze odrzucic polaczenie."
+    } catch {
+        Warn "Bridge odrzuca preflight CORS z aplikacji (origin https://localhost)."
+    }
+    Say "  Dopisz do MCP_HTTP_ALLOWED_ORIGINS bridge'a NeurOSA:"
+    Say "  https://localhost,http://localhost,capacitor://localhost"
+    Say "  i odtworz kontener bridge'a. Szczegoly: scripts\README-PC.md."
 }
 
 # ------------------------------------------------------------------ adresy
 
+function Get-TailscaleHttpsAddress {
+    # Adres https backendu z Tailscale Serve/Funnel (np.
+    # https://komputer.tailXXXX.ts.net:8443 -> 127.0.0.1:8787).
+    # Apka wymaga https dla adresu zgloszenia (/pair/claim), wiec sam
+    # adres http://<tailscale-ip>:8787 nie wystarczy. Jesli Serve dla
+    # portu backendu nie istnieje, probujemy postawic go na 8443
+    # (tylko tailnet, nie publiczny Funnel). Zwraca $null, gdy sie nie da.
+    if (-not (Test-Command 'tailscale')) { return $null }
+    foreach ($attempt in 1..2) {
+        try {
+            $status = (& tailscale serve status 2>$null) -join "`n"
+            $pattern = '(https://[^\s]+)\s*\(Funnel on\)|https://[^\s]+'
+            $current = ''
+            foreach ($line in ($status -split "`n")) {
+                if ($line -match '^(https://\S+)') { $current = $Matches[1] }
+                if ($current -and $line -match "proxy http://127\.0\.0\.1:$Port(\s|$)") {
+                    return @{ Url = $current.TrimEnd('/'); Kind = 'Tailscale https' }
+                }
+            }
+        } catch { }
+        if ($attempt -eq 1) {
+            try {
+                & tailscale serve --bg --https=8443 "http://127.0.0.1:$Port" 2>$null | Out-Null
+                if ($LASTEXITCODE -ne 0) { return $null }
+            } catch { return $null }
+        }
+    }
+    return $null
+}
+
 function Get-PhoneAddress {
-    # Adres, pod ktorym telefon zobaczy baze: najpierw Tailscale (dziala
-    # tez poza domem), potem siec domowa.
+    # Adres, pod ktorym telefon zobaczy baze: najpierw https przez
+    # Tailscale Serve (wymagany przez apke), potem Tailscale http
+    # (dziala tez poza domem, ale parowanie QR moze wymagac https),
+    # na koncu siec domowa.
+    $https = Get-TailscaleHttpsAddress
+    if ($https) { return $https }
     if (Test-Command 'tailscale') {
         try {
             $ip = (& tailscale ip -4 2>$null | Select-Object -First 1)
@@ -862,8 +946,13 @@ function Start-Pairing([bool]$BridgeRunning) {
         Say "Sparuj kodem z telefonu - instrukcja pod kodem QR."
     }
 
-    $phone = Get-PhoneAddress
+    if ($env:OSA_PAIR_PUBLIC_URL) {
+        $phone = @{ Url = $env:OSA_PAIR_PUBLIC_URL.Trim().TrimEnd('/'); Kind = 'OSA_PAIR_PUBLIC_URL' }
+    } else {
+        $phone = Get-PhoneAddress
+    }
     $script:PhoneUrl = $phone.Url
+    Test-BridgeCors
 
     # Kod QR dla telefonu: link osaproof://pair z backendu (kontrakt APK).
     # Jesli backend wystartowal bez OSA_PAIR_*, a znamy juz adres bazy
@@ -917,6 +1006,12 @@ function Start-Pairing([bool]$BridgeRunning) {
         } elseif (-not $script:BackendStartedByScript) {
             Say "Baza dziala z wczesniejszego startu, bez ustawien parowania telefonu."
             Say "Zatrzymaj baze i kliknij skrypt jeszcze raz - postawi ja z parowaniem QR."
+        } elseif ($script:PhoneUrl -notlike 'https://*') {
+            Say "Adres zgloszenia musi zaczynac sie od https://, zeby telefon polaczyl sie bezpiecznie."
+            Say "Postaw Tailscale Serve: tailscale serve --bg --https=8443 http://127.0.0.1:$Port"
+            Say "albo ustaw OSA_PAIR_PUBLIC_URL=https://twoj-adres i kliknij skrypt jeszcze raz."
+        } elseif ($script:PairStartError) {
+            Say "Backend odrzucil start parowania: $script:PairStartError"
         } else {
             Say "Adres bazy musi zaczynac sie od https://, zeby telefon polaczyl sie bezpiecznie."
         }

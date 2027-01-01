@@ -102,12 +102,17 @@ a akcja `pairMcpFromQr` kończy parowanie:
 ```
 osaproof://pair?d=<base64url(JSON)>
 {"v":1,"m":"https://twoj-komputer.tailXXXX.ts.net/mcp",
- "c":"http://100.101.102.103:8787/pair/claim","k":"ABCD-EFGH","e":1790000000}
+ "c":"https://twoj-komputer.tailXXXX.ts.net:8443/pair/claim","k":"ABCD-EFGH","e":1790000000}
 ```
 
 - `m` — adres bazy (endpoint MCP bridge'a NeurOSA, https),
 - `c` — adres zgłoszenia parowania na komputerze (`/pair/claim`
-  backendu standalone, `server/pairing.ts`),
+  backendu standalone, `server/pairing.ts`); **musi być https** —
+  apka odrzuca zgłoszenie po http. Skrypt wykrywa Tailscale
+  Serve/Funnel dla portu backendu, a gdy go nie ma, próbuje postawić
+  Serve (tylko tailnet): `tailscale serve --bg --https=8443
+  http://127.0.0.1:8787`. Własny adres https wymusisz env
+  `OSA_PAIR_PUBLIC_URL=https://twoj-adres`.
 - `k` — jednorazowy kod parowania, ważny 10 minut, w backendzie tylko hash,
 - `e` — termin ważności (sekundy od epoki),
 - `n` — opcjonalna nazwa komputera (skrypt jej nie ustawia: krótszy
@@ -123,9 +128,13 @@ Jak skrypt to spina: przy starcie backendu ustawia mu env
 `OSA_PAIR_MCP_URL` (adres bridge'a: `-BridgeUrl`, env komputera albo
 ustawienia bazy), `OSA_PAIR_TOKEN` (klucz bridge'a z env albo z
 konfiguracji jego kontenera Dockera — tylko pamięć i env backendu,
-nigdy ekran/logi/QR) i `OSA_PAIR_PUBLIC_URL` (adres bazy osiągalny
-z telefonu: Tailscale albo sieć domowa). Potem bierze link z
-`POST /pair/start` (tylko localhost) i rysuje go jako QR lokalnie,
+nigdy ekran/logi/QR) i `OSA_PAIR_PUBLIC_URL` (adres https zgłoszenia osiągalny z telefonu:
+Tailscale Serve albo własny `OSA_PAIR_PUBLIC_URL`). Klucz bridge'a
+skrypt szuka też pod nazwą `MCP_HTTP_TOKEN` (env i konfiguracja
+kontenera). Potem bierze link z `POST /pair/start` (tylko localhost;
+gdy backend działa w Dockerze i widzi hosta przez NAT Dockera,
+skrypt woła endpoint wewnątrz kontenera przez `docker exec`, więc
+`/pair/start` dalej nie jest otwarty na sieć) i rysuje go jako QR lokalnie,
 bez usług zewnętrznych. Jeśli adres bazy był znany dopiero z ustawień
 działającej bazy, skrypt raz restartuje backend, który sam uruchomił
 (dane w `data\` bez zmian).
@@ -144,6 +153,22 @@ tylko do adresu bazy, a parowanie kończy kod wpisany ręcznie
 w aplikacji. Leczenie: zatrzymać bazę i kliknąć `.bat` jeszcze raz,
 ewentualnie z `-BridgeUrl https://twoj-adres/mcp`.
 
-Uwaga bezpieczeństwa: zgłoszenie `c` idzie po http w sieci lokalnej /
-Tailscale. Token jest szyfrowany kluczem telefonu, więc podsłuch go
-nie odszyfruje, ale nie wystawiaj portu bazy do internetu.
+Uwaga bezpieczeństwa: zgłoszenie `c` idzie po https (Tailscale Serve,
+tylko tailnet). Token jest szyfrowany kluczem telefonu, więc podsłuch
+go nie odszyfruje, ale nie wystawiaj portu bazy do internetu.
+
+## Bridge NeurOSA: CORS dla aplikacji (wymagane)
+
+Apka OSA Proof (Capacitor) działa z originu `https://localhost`.
+Jeśli bridge NeurOSA nie ma tego originu na allowliście, preflight
+CORS zwraca 403 i telefon kończy parowanie błędem mimo dobrego
+tokenu (claim przechodzi, test `initialize + tools/list` pada).
+Konfiguracja bridge'a żyje poza tym repo (jego compose), więc dopisz
+tam do `MCP_HTTP_ALLOWED_ORIGINS`:
+
+```
+https://localhost,http://localhost,capacitor://localhost
+```
+
+i odtwórz kontener bridge'a. Skrypt przy parowaniu sam sprawdza
+preflight z originu aplikacji i wypisuje tę instrukcję, gdy pada.

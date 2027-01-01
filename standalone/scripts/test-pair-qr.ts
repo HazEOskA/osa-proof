@@ -237,6 +237,38 @@ await check("claim bez kodu z ekranu: brak szyfrogramu", async () => {
   assert(!text.includes("encryptedToken"), "szyfrogram mimo złego kodu");
 });
 
+
+// --- regresje luk wykrytych na żywo 23.12.2026 (skrypt PC + docs).
+// Bez Windows/Dockera sprawdzamy kontrakt statycznie: nazwy, fallback
+// i komunikaty muszą istnieć w skrypcie i README, inaczej flow na
+// klik znowu padnie u świeżego użytkownika.
+const ps1 = readFileSync(join(import.meta.dir, "Start-OSAProof.ps1"), "utf8");
+const readmePc = readFileSync(join(import.meta.dir, "README-PC.md"), "utf8");
+
+await check("luka 1: skrypt zna token MCP_HTTP_TOKEN (env i kontener)", async () => {
+  const hits = ps1.split("MCP_HTTP_TOKEN").length - 1;
+  assert(hits >= 2, `MCP_HTTP_TOKEN występuje ${hits}x, oczekiwano env + docker inspect`);
+});
+
+await check("luka 2: /pair/start ma fallback docker exec wewnątrz kontenera", async () => {
+  assert(ps1.includes("docker exec osa-proof-backend bun -e"), "brak fallbacku docker exec");
+  assert(ps1.includes("/pair/start"), "brak wywołania /pair/start");
+});
+
+await check("luka 3: adres zgłoszenia https przez Tailscale Serve", async () => {
+  assert(ps1.includes("tailscale serve --bg --https=8443"), "brak auto-Serve https");
+  assert(ps1.includes("OSA_PAIR_PUBLIC_URL"), "brak override OSA_PAIR_PUBLIC_URL");
+  assert(readmePc.includes("musi być https"), "README nie mówi o wymogu https");
+});
+
+await check("luka 4: CORS originu aplikacji udokumentowany i diagnozowany", async () => {
+  for (const origin of ["https://localhost", "http://localhost", "capacitor://localhost"]) {
+    assert(readmePc.includes(origin), `README bez originu ${origin}`);
+  }
+  assert(readmePc.includes("MCP_HTTP_ALLOWED_ORIGINS"), "README bez MCP_HTTP_ALLOWED_ORIGINS");
+  assert(ps1.includes("Test-BridgeCors"), "skrypt bez diagnostyki preflight CORS");
+});
+
 console.log(`\npair-qr test: ${pass} PASS, ${fail} FAIL`);
 computer.stop(true);
 process.exit(fail ? 1 : 0);
