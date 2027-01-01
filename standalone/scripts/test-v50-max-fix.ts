@@ -133,8 +133,8 @@ for (const [file, needle] of [
 const runtime = read("client/src/embedded/runtime.ts");
 check("runtime: kolejka zapisów + idbPutMany + integrity + fallback",
   runtime.includes("persistChain") && runtime.includes("idbPutMany") &&
-  runtime.includes("integrity_check") && runtime.includes("loadPersistCandidates") &&
-  runtime.includes("nie nadpisuję pustą"));
+  runtime.includes("integrity_check") && runtime.includes("loadAllCopies") &&
+  runtime.includes("decideRecovery") && runtime.includes("STOP bramki bazy"));
 check("runtime: błąd obu luster propagowany do akcji",
   runtime.includes("!persisted.idb && !persisted.preferences"));
 

@@ -95,3 +95,13 @@ uprawnienia `workflows` (push `.github/workflows/*` = 403, zweryfikowane),
 więc gotowy workflow leży w `desktop/ci/desktop.yml` — skopiuj go do
 `.github/workflows/desktop.yml` (GitHub UI: Add file albo własny push)
 i workflow ruszy na branchu/PR/tagu `desktop-v*`.
+
+## Bramka bazy (wydanie 4 systemy)
+
+Błąd odzyskiwania nigdy nie nadpisuje istniejących danych:
+generacje A/B per magazyn, klasyfikacja kopii (hash/długość),
+świeża baza tylko przy udowodnionym braku danych, korupcja obu
+kopii = STOP z eksportem ratunkowym, kwarantanna uszkodzonych
+bajtów przed nadpisaniem, snapshot przed migracją, starszy import
+bez bramki replace odrzucany. Dowód: `scripts/test-db-recovery-gate.ts`
+w tester-env i w CI matrix (windows/macos/ubuntu).

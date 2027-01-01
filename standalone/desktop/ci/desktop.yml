@@ -43,6 +43,8 @@ jobs:
         run: bun run typecheck
       - name: Test desktop (config, bezpieczeństwo, UI)
         run: bun scripts/test-desktop.ts
+      - name: BRAMKA BAZY (restart/aktualizacja/korupcja/migracja/import)
+        run: bun scripts/test-db-recovery-gate.ts
       - name: Build klienta
         run: bun run build:client
       - name: Cache Electrona

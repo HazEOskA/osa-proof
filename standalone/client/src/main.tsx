@@ -68,6 +68,82 @@ function PairDeepLinkOverlay() {
   );
 }
 
+
+// BRAMKA BAZY: STOP odzyskiwania = pełnoekranowy komunikat PL,
+// eksport ratunkowy i świeży start wyłącznie za bramką (fraza).
+// Żaden auto-reset: istniejące bajty zostają nietknięte.
+function RecoveryStopOverlay() {
+  const [state, setState] = useState<null | {
+    status: string; reason: string;
+    corrupt: { source: string; reason: string; bytes: number; sha256: string }[];
+  }>(null);
+  useEffect(() => {
+    let mode = "embedded";
+    try { mode = localStorage.getItem("osa-proof-mode") ?? "embedded"; } catch { /* ignore */ }
+    if (mode === "remote") return;
+    let alive = true;
+    void import("./embedded/runtime").then(async (rt) => {
+      const st = await rt.ensureRecoveryCheck();
+      if (alive && st.status === "stop") setState(st);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  if (!state) return null;
+  const downloadRescue = async () => {
+    const rt = await import("./embedded/runtime");
+    const bundle = await rt.exportRescueBundle();
+    const url = URL.createObjectURL(new Blob([bundle], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `osa-proof-rescue-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const freshStart = async () => {
+    if (!window.confirm("Świeży start usunie sloty bazy PO zapisaniu kopii w kwarantannie. Na pewno?")) return;
+    const phrase = window.prompt('Wpisz dokładnie: USUWAM BAZĘ');
+    if (phrase !== "USUWAM BAZĘ") return;
+    const rt = await import("./embedded/runtime");
+    await rt.resetDatabaseAfterGate(phrase);
+    window.location.reload();
+  };
+  return (
+    <div style={{
+      position: "fixed", inset: 0, zIndex: 200, overflowY: "auto",
+      background: "#190f0e", color: "#f3e9e2", padding: "32px 16px",
+      fontFamily: "system-ui, sans-serif",
+    }} role="alertdialog" aria-label="STOP bramki bazy">
+      <div style={{ maxWidth: 640, margin: "0 auto" }}>
+        <h1 style={{ fontSize: 26, fontWeight: 900 }}>STOP — baza wymaga decyzji</h1>
+        <p style={{ lineHeight: 1.55 }}>{state.reason}</p>
+        <p style={{ lineHeight: 1.55, color: "#b08d84" }}>
+          Nic nie zostało nadpisane ani usunięte. Pobierz eksport ratunkowy
+          (wszystkie kopie z hashami), a świeży start rób tylko świadomie za bramką.
+        </p>
+        {state.corrupt.map((c) => (
+          <p key={c.source} style={{ fontFamily: "monospace", fontSize: 13, wordBreak: "break-all" }}>
+            {c.source}: {c.reason} · {c.bytes} B · sha256 {c.sha256.slice(0, 16)}…
+          </p>
+        ))}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 20 }}>
+          <button type="button" onClick={() => void downloadRescue()}
+            style={{ padding: "14px 22px", borderRadius: 999, fontWeight: 800, background: "#f3e9e2", color: "#190f0e", border: 0 }}>
+            Pobierz eksport ratunkowy
+          </button>
+          <button type="button" onClick={() => window.location.reload()}
+            style={{ padding: "14px 22px", borderRadius: 999, fontWeight: 800, background: "#261616", color: "#f3e9e2", border: "1px solid #382222" }}>
+            Spróbuj ponownie
+          </button>
+          <button type="button" onClick={() => void freshStart()}
+            style={{ padding: "14px 22px", borderRadius: 999, fontWeight: 800, background: "transparent", color: "#e05a3a", border: "1px solid #e05a3a" }}>
+            Świeży start za bramką
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const rootEl = document.querySelector<HTMLElement>("[data-generated-space-root]");
 if (!rootEl) {
   throw new Error("missing generated space root element");
@@ -85,6 +161,7 @@ function Root() {
     <>
       <App />
       <PairDeepLinkOverlay />
+      <RecoveryStopOverlay />
     </>
   );
 }

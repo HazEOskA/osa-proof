@@ -8030,6 +8030,29 @@ export const Actions = {
       let prefix = 0;
       while (prefix < common && currentHashes[prefix] === importedHashes[prefix]) prefix++;
       const conflict = prefix < common;
+      // BRAMKA BAZY: starszy eksport (prefiks lokalnego łańcucha,
+      // lokalnie są nowsze receipti) nie może cofnąć ustawień/fleet/
+      // MCP do stanu z eksportu bez jawnej bramki replace. Równy
+      // łańcuch = idempotentny re-import, dłuższy = dokładanie.
+      const staleImport =
+        !conflict && receipts.length < current.length && prefix === receipts.length;
+      if (staleImport && !args.replaceLocalChain) {
+        const detail = `Starszy eksport: lokalnie ${current.length} receiptów, w eksporcie ${receipts.length} (eksport jest prefiksem lokalnego łańcucha). Import cofnąłby ustawienia do starszego stanu — nic nie zapisano. Jeśli świadomie chcesz zastąpić lokalny stan eksportem, zaznacz gate „Zastąp lokalny łańcuch eksportem” i importuj ponownie.`;
+        await recordSelfHostStatus(ctx, "fail", detail);
+        ctx.invalidateQueries();
+        return {
+          ok: false,
+          detail,
+          receiptsImported: 0,
+          receiptsSkipped: receipts.length,
+          merkleRoot: audit.merkleRoot,
+          conflict: true,
+          localReceipts: current.length,
+          importedReceipts: receipts.length,
+          replacedLocalReceipts: 0,
+          selfHost: await readSelfHostState(ctx),
+        };
+      }
       if (conflict && !args.replaceLocalChain) {
         const detail = `Konflikt łańcuchów: eksport rozjeżdża się z lokalnym przy pozycji ${prefix + 1} (lokalny #${current[prefix]?.id ?? "?"}, eksport #${receipts[prefix]?.id ?? "?"}; lokalnie ${current.length} receiptów, w eksporcie ${receipts.length}). Nic nie zapisano. Jeśli lokalny łańcuch to seed/startowy albo świadomie chcesz go zastąpić, zaznacz gate „Zastąp lokalny łańcuch eksportem” i importuj ponownie.`;
         await recordSelfHostStatus(ctx, "fail", detail);

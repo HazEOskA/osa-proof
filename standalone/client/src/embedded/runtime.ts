@@ -24,9 +24,13 @@ import { Preferences } from "@capacitor/preferences";
 import { setRpcTransport } from "../../../server/src/devnetRpc";
 import { setDockerTransport } from "../../../server/src/dockerSandbox";
 import {
+  classifyCopy,
+  decideRecovery,
   isAlreadyExistsError,
   makePersistMeta,
-  orderPersistCandidates,
+  pickWriteSlot,
+  sha256Hex,
+  type ClassifiedCopy,
   type PersistCopy,
 } from "./persistCore";
 
@@ -201,8 +205,25 @@ function persist(): void {
 // v17 trwałość: zapis bazy do IndexedDB da się wymusić i doczekać.
 // Wcześniej debounce 150 ms bez flush: ubity proces po parowaniu QR
 // gubił konfigurację MCP zapisaną w bazie embedded.
-const DB_PREF_KEY = "osa-proof-sqlite-v1";
-const DB_META_KEY = "osa-proof-sqlite-meta-v1";
+// BRAMKA BAZY (01.01.2027): generacje A/B per magazyn + legacy.
+// Zapis idzie do slotu starszego/uszkodzonego/pustego; najnowsza
+// zdrowa generacja zostaje nietknięta do zweryfikowanego zapisu
+// nowej (read-back hash). Uszkodzony slot przed nadpisaniem trafia
+// do kwarantanny; kwarantanna padła = slotu nie ruszamy.
+const SLOT_KEYS = {
+  idb: {
+    a: ["sqlite_a", "sqlite_a_meta"],
+    b: ["sqlite_b", "sqlite_b_meta"],
+    legacy: ["sqlite", "sqlite_meta"],
+  },
+  preferences: {
+    a: ["osa-proof-sqlite-a-v1", "osa-proof-sqlite-a-meta-v1"],
+    b: ["osa-proof-sqlite-b-v1", "osa-proof-sqlite-b-meta-v1"],
+    legacy: ["osa-proof-sqlite-v1", "osa-proof-sqlite-meta-v1"],
+  },
+} as const;
+type StoreName = keyof typeof SLOT_KEYS;
+type SlotName = "a" | "b";
 
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = "";
@@ -219,37 +240,100 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-// v31 trwałość krytyczna: baza NIE żyje tylko w IndexedDB WebView
-// (czyszczenie storage / eviction = dane znikają). Lustro bajtów
-// SQLite w natywnych Capacitor Preferences (SharedPreferences poza
-// WebView) + meta z czasem; przy starcie wygrywa nowsza kopia.
-// v50: kolejka (mutex) zapisów — akcja + pause/pagehide nie przeplatają
-// się; meta z SHA-256+długością; IDB bytes+meta atomowo w jednej tx;
-// błąd obu zapisów propagowany (CLAIM zapisano ≠ PROOF), błąd jednego
-// lustra raportowany w lastPersistError, drugie lustro ratuje dane.
+export interface RecoveryState {
+  status: "ok" | "recovered" | "stop";
+  reason: string;
+  chosenSource: string;
+  corrupt: { source: string; reason: string; bytes: number; sha256: string }[];
+  quarantined: string[];
+}
+let recoveryState: RecoveryState = {
+  status: "ok", reason: "", chosenSource: "", corrupt: [], quarantined: [],
+};
+export function getRecoveryState(): RecoveryState {
+  return recoveryState;
+}
+
+let nextGen = 1;
+// Cache klasyfikacji slotów (odczyt przy starcie, aktualizacja po zapisie).
+const slotCache: Record<StoreName, Record<SlotName, ClassifiedCopy | null>> = {
+  idb: { a: null, b: null },
+  preferences: { a: null, b: null },
+};
+
+async function quarantineCopy(copy: PersistCopy, why: string): Promise<string> {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const hash = await sha256Hex(copy.bytes);
+  const key = `quarantine:${stamp}:${copy.source}`;
+  const record = JSON.stringify({
+    why, source: copy.source, metaRaw: copy.metaRaw ?? null,
+    bytes: copy.bytes.length, sha256: hash, b64: bytesToBase64(copy.bytes),
+  });
+  // Kwarantanna w IDB (duże bajty); Preferences tylko mały ślad meta,
+  // bo localStorage/SharedPreferences mają limity — bajty ratuje IDB
+  // albo eksport ratunkowy użytkownika.
+  await idbPut("kv", key, record);
+  recoveryState.quarantined.push(key);
+  return key;
+}
+
 export interface PersistResult { idb: boolean; preferences: boolean; error: string }
 export let lastPersistError = "";
 let persistChain: Promise<unknown> = Promise.resolve();
+
+async function persistToStore(
+  store: StoreName, bytes: Uint8Array, meta: string, gen: number,
+): Promise<void> {
+  const slots = (["a", "b"] as SlotName[]).map((slot) => ({
+    slot, classified: slotCache[store][slot],
+  }));
+  const target = pickWriteSlot(slots) as SlotName;
+  const existing = slotCache[store][target];
+  if (existing && !existing.intact) {
+    // Ślad przed nadpisaniem; pad kwarantanny = slotu nie ruszamy.
+    await quarantineCopy(existing.copy, `nadpisanie uszkodzonego slotu: ${existing.reason}`);
+  }
+  const [bytesKey, metaKey] = SLOT_KEYS[store][target];
+  if (store === "idb") {
+    await idbPutMany("kv", [[bytesKey, bytes], [metaKey, meta]]);
+    const back = (await idbGet("kv", bytesKey)) as Uint8Array | undefined;
+    if (!back || (await sha256Hex(back)) !== (await sha256Hex(bytes))) {
+      throw new Error("read-back IDB: hash niezgodny po zapisie");
+    }
+  } else {
+    await Preferences.set({ key: bytesKey, value: bytesToBase64(bytes) });
+    await Preferences.set({ key: metaKey, value: meta });
+    const back = await Preferences.get({ key: bytesKey });
+    if (!back.value || (await sha256Hex(base64ToBytes(back.value))) !== (await sha256Hex(bytes))) {
+      throw new Error("read-back Preferences: hash niezgodny po zapisie");
+    }
+  }
+  slotCache[store][target] = await classifyCopy({
+    source: `${store}:${target}`, bytes, metaRaw: meta,
+  });
+  void gen;
+}
 
 function persistNow(): Promise<PersistResult> {
   if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
   const run = async (): Promise<PersistResult> => {
     if (!sqlite) return { idb: false, preferences: false, error: "brak bazy" };
+    if (recoveryState.status === "stop") {
+      return { idb: false, preferences: false, error: "STOP bramki bazy — zapis zablokowany" };
+    }
     const bytes = sqlite.export();
-    const meta = await makePersistMeta(bytes);
+    const gen = nextGen++;
+    const meta = await makePersistMeta(bytes, gen);
     const result: PersistResult = { idb: false, preferences: false, error: "" };
     try {
-      await idbPutMany("kv", [["sqlite", bytes], ["sqlite_meta", meta]]);
+      await persistToStore("idb", bytes, meta, gen);
       result.idb = true;
     } catch (e) {
       result.error = `IDB: ${e instanceof Error ? e.message : String(e)}`;
       console.error("embedded persist IDB failed", e);
     }
     try {
-      // Preferences nie ma transakcji: bytes najpierw, meta na końcu;
-      // rozjazd generacji wykrywa walidacja SHA przy starcie.
-      await Preferences.set({ key: DB_PREF_KEY, value: bytesToBase64(bytes) });
-      await Preferences.set({ key: DB_META_KEY, value: meta });
+      await persistToStore("preferences", bytes, meta, gen);
       result.preferences = true;
     } catch (e) {
       result.error = `${result.error} Preferences: ${e instanceof Error ? e.message : String(e)}`.trim();
@@ -263,21 +347,97 @@ function persistNow(): Promise<PersistResult> {
   return queued;
 }
 
-async function loadPersistCandidates(): Promise<PersistCopy[]> {
+interface LoadedCopies {
+  copies: PersistCopy[];
+  metaPresent: boolean;
+  readErrors: string[];
+}
+
+async function loadAllCopies(): Promise<LoadedCopies> {
   const copies: PersistCopy[] = [];
-  const idbBytes = (await idbGet("kv", "sqlite").catch(() => undefined)) as
-    | Uint8Array | undefined;
-  const idbMetaRaw = (await idbGet("kv", "sqlite_meta").catch(() => undefined)) as
-    | string | undefined;
-  if (idbBytes?.length) copies.push({ source: "idb", bytes: idbBytes, metaRaw: idbMetaRaw });
-  try {
-    const pref = await Preferences.get({ key: DB_PREF_KEY });
-    const prefMetaRaw = (await Preferences.get({ key: DB_META_KEY })).value;
-    if (pref.value) {
-      copies.push({ source: "preferences", bytes: base64ToBytes(pref.value), metaRaw: prefMetaRaw });
+  const readErrors: string[] = [];
+  let metaPresent = false;
+  for (const slot of ["a", "b", "legacy"] as const) {
+    const [bytesKey, metaKey] = SLOT_KEYS.idb[slot];
+    try {
+      const bytes = (await idbGet("kv", bytesKey)) as Uint8Array | undefined;
+      const metaRaw = (await idbGet("kv", metaKey)) as string | undefined;
+      if (metaRaw) metaPresent = true;
+      if (bytes?.length) copies.push({ source: `idb:${slot}`, bytes, metaRaw });
+    } catch (e) {
+      readErrors.push(`IDB ${slot}: ${e instanceof Error ? e.message : String(e)}`);
     }
-  } catch { /* web/dev bez pluginu */ }
-  return orderPersistCandidates(copies);
+  }
+  for (const slot of ["a", "b", "legacy"] as const) {
+    const [bytesKey, metaKey] = SLOT_KEYS.preferences[slot];
+    try {
+      const pref = await Preferences.get({ key: bytesKey });
+      const metaRaw = (await Preferences.get({ key: metaKey })).value;
+      if (metaRaw) metaPresent = true;
+      if (pref.value) {
+        try {
+          copies.push({ source: `preferences:${slot}`, bytes: base64ToBytes(pref.value), metaRaw });
+        } catch {
+          // Uszkodzony base64 to ślad danych, nie pustka: kopia zerowa
+          // z meta wymusi STOP zamiast świeżej bazy.
+          copies.push({ source: `preferences:${slot}`, bytes: new Uint8Array(0), metaRaw });
+        }
+      }
+    } catch (e) {
+      // Brak pluginu na web/desktop to nie błąd danych: Preferences
+      // web-implementacja działa wszędzie, więc wyjątek = prawdziwy błąd.
+      readErrors.push(`Preferences ${slot}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { copies, metaPresent, readErrors };
+}
+
+/** Eksport ratunkowy: wszystkie kopie (zdrowe i uszkodzone) z hashami
+ *  jako JSON do pobrania. Nic nie mutuje. */
+export async function exportRescueBundle(): Promise<string> {
+  const { copies, metaPresent, readErrors } = await loadAllCopies();
+  const entries = [];
+  for (const copy of copies) {
+    const classified = await classifyCopy(copy);
+    entries.push({
+      source: copy.source,
+      intact: classified.intact,
+      reason: classified.reason,
+      metaRaw: copy.metaRaw ?? null,
+      bytes: copy.bytes.length,
+      sha256: copy.bytes.length ? await sha256Hex(copy.bytes) : "",
+      b64: bytesToBase64(copy.bytes),
+    });
+  }
+  return JSON.stringify({
+    kind: "osa-proof-rescue-bundle-v1",
+    exportedAt: new Date().toISOString(),
+    recovery: recoveryState,
+    metaPresent,
+    readErrors,
+    copies: entries,
+  }, null, 2);
+}
+
+/** Świeży start WYŁĄCZNIE za bramką: dokładna fraza + kwarantanna
+ *  wszystkich kopii przed usunięciem slotów. Pad kwarantanny = abort. */
+export async function resetDatabaseAfterGate(confirmPhrase: string): Promise<void> {
+  if (confirmPhrase !== "USUWAM BAZĘ") {
+    throw new Error("Bramka świeżego startu: wymagana dokładna fraza potwierdzenia.");
+  }
+  const { copies } = await loadAllCopies();
+  for (const copy of copies) {
+    if (copy.bytes.length) await quarantineCopy(copy, "świeży start za bramką użytkownika");
+  }
+  for (const slot of ["a", "b", "legacy"] as const) {
+    const [bytesKey, metaKey] = SLOT_KEYS.idb[slot];
+    await idbDelete("kv", bytesKey);
+    await idbDelete("kv", metaKey);
+    const [pBytes, pMeta] = SLOT_KEYS.preferences[slot];
+    await Preferences.remove({ key: pBytes }).catch(() => undefined);
+    await Preferences.remove({ key: pMeta }).catch(() => undefined);
+  }
+  recoveryState = { status: "ok", reason: "", chosenSource: "", corrupt: [], quarantined: recoveryState.quarantined };
 }
 
 if (typeof document !== "undefined") {
@@ -302,35 +462,95 @@ async function init(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-      // v50: próbujemy kompletne kopie od najnowszej; uszkodzona
-      // (integrity_check != ok) ustępuje starszej zdrowej. Gdy kopie
-      // istniały, a żadna nie wstaje — STOP z błędem, nie nadpisujemy
-      // ich pustą bazą.
-      const candidates = await loadPersistCandidates();
-      sqlite = null;
-      let lastError: unknown = null;
-      for (const candidate of candidates) {
-        try {
-          const trial = new SQL.Database(candidate.bytes);
-          const check = trial.exec("PRAGMA integrity_check");
-          const verdict = String(check[0]?.values?.[0]?.[0] ?? "");
-          if (verdict !== "ok") throw new Error(`integrity_check: ${verdict}`);
-          sqlite = trial;
-          break;
-        } catch (e) {
-          lastError = e;
-          console.error(`embedded: kopia ${candidate.source} odrzucona`, e);
+      // BRAMKA BAZY: decyzja z klasyfikacji WSZYSTKICH kopii.
+      // Fresh tylko przy udowodnionym braku danych; uszkodzone kopie
+      // nie znikają z listy (błąd v50), wątpliwość = STOP bez zapisu.
+      const loaded = await loadAllCopies();
+      const decision = await decideRecovery(loaded.copies, {
+        metaPresent: loaded.metaPresent,
+        readErrors: loaded.readErrors,
+      });
+      nextGen = decision.action === "stop" ? nextGen : decision.nextGen;
+      // Cache slotów do wyboru celu zapisu (generacje A/B).
+      for (const copy of loaded.copies) {
+        const [store, slot] = copy.source.split(":") as [StoreName, string];
+        if ((slot === "a" || slot === "b") && slotCache[store]) {
+          slotCache[store][slot] = await classifyCopy(copy);
         }
       }
-      if (!sqlite) {
-        if (candidates.length > 0) {
-          throw new Error(
-            "Baza embedded uszkodzona we wszystkich kopiach (IDB+Preferences) — " +
-              `nie nadpisuję pustą. Ostatni błąd: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
-          );
+      const corruptInfo = async (list: ClassifiedCopy[]) => Promise.all(
+        list.map(async (c) => ({
+          source: c.copy.source, reason: c.reason,
+          bytes: c.copy.bytes.length,
+          sha256: c.copy.bytes.length ? await sha256Hex(c.copy.bytes) : "",
+        })),
+      );
+      if (decision.action === "stop") {
+        recoveryState = {
+          status: "stop", reason: decision.reason, chosenSource: "",
+          corrupt: await corruptInfo(decision.corrupt), quarantined: [],
+        };
+        throw new Error(decision.reason);
+      }
+      let chosenBytes: Uint8Array | null = null;
+      let corrupt: ClassifiedCopy[] = [];
+      if (decision.action === "use") {
+        corrupt = decision.corrupt;
+        // Integrity per kopia od najnowszej; zdrowa meta nie znaczy
+        // zdrowy SQLite. Wszystkie intact padają = STOP, nie fresh.
+        const intactSorted = (await Promise.all(loaded.copies.map(classifyCopy)))
+          .filter((c) => c.intact)
+          .sort((a, b) => b.rank - a.rank);
+        let lastError: unknown = null;
+        for (const candidate of intactSorted) {
+          try {
+            const trial = new SQL.Database(candidate.copy.bytes);
+            const check = trial.exec("PRAGMA integrity_check");
+            const verdict = String(check[0]?.values?.[0]?.[0] ?? "");
+            if (verdict !== "ok") throw new Error(`integrity_check: ${verdict}`);
+            sqlite = trial;
+            chosenBytes = candidate.copy.bytes;
+            recoveryState.chosenSource = candidate.copy.source;
+            break;
+          } catch (e) {
+            lastError = e;
+            corrupt = [...corrupt, { ...candidate, intact: false, reason: `integrity: ${e instanceof Error ? e.message : String(e)}` }];
+            console.error(`embedded: kopia ${candidate.copy.source} odrzucona`, e);
+          }
         }
+        if (!sqlite) {
+          const reason =
+            "STOP bramki bazy: żadna kopia nie przeszła integrity_check " +
+            `(${lastError instanceof Error ? lastError.message : String(lastError)}). ` +
+            "Nic nie nadpisano — bajty zostają do eksportu ratunkowego.";
+          recoveryState = {
+            status: "stop", reason, chosenSource: "",
+            corrupt: await corruptInfo(corrupt), quarantined: [],
+          };
+          throw new Error(reason);
+        }
+      } else {
         sqlite = new SQL.Database();
+        recoveryState.chosenSource = "fresh (udowodniony brak danych)";
       }
+      // Kwarantanna uszkodzonych kopii PRZED jakimkolwiek zapisem,
+      // który mógłby je nadpisać. Pad kwarantanny nie blokuje startu
+      // ze zdrowej kopii, ale zapis do tego slotu będzie zablokowany
+      // przez ponowną próbę kwarantanny w persistToStore.
+      for (const c of corrupt) {
+        if (c.copy.bytes.length) {
+          await quarantineCopy(c.copy, `start: ${c.reason}`).catch((e) =>
+            console.error("kwarantanna przy starcie padła", e));
+        }
+      }
+      recoveryState.corrupt = await corruptInfo(corrupt);
+      recoveryState.status = corrupt.length ? "recovered" : "ok";
+      if (corrupt.length) {
+        recoveryState.reason =
+          `Odzyskano ze zdrowej kopii ${recoveryState.chosenSource}; ` +
+          `uszkodzone kopie w kwarantannie: ${corrupt.map((c) => c.copy.source).join(", ")}.`;
+      }
+
       sqlite.exec("PRAGMA foreign_keys=ON;");
       sqlite.exec(
         "CREATE TABLE IF NOT EXISTS __osa_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)",
@@ -341,8 +561,17 @@ async function init(): Promise<void> {
       const files = Object.entries(migrationFiles)
         .map(([path, sql]) => ({ name: path.split("/").pop() ?? path, sql }))
         .sort((a, b) => a.name.localeCompare(b.name));
-      for (const file of files) {
-        if (applied.has(file.name)) continue;
+      const pending = files.filter((f) => !applied.has(f.name));
+      // Snapshot przed migracją istniejącej bazy (aktualizacja apki):
+      // pad migracji = STOP, bajty na dysku nietknięte (zapis dopiero
+      // po sukcesie wszystkich migracji), snapshot w kwarantannie.
+      if (pending.length && chosenBytes) {
+        await quarantineCopy(
+          { source: recoveryState.chosenSource, bytes: chosenBytes, metaRaw: null },
+          `snapshot przed migracją (${pending.map((f) => f.name).join(",")})`,
+        ).catch((e) => console.error("snapshot przed migracją padł", e));
+      }
+      for (const file of pending) {
         sqlite.exec("BEGIN");
         try {
           for (const stmt of file.sql.split("--> statement-breakpoint")) {
@@ -351,8 +580,6 @@ async function init(): Promise<void> {
             try {
               sqlite.exec(trimmed);
             } catch (e) {
-              // v50 bootstrap: baza sprzed __osa_migrations / częściowy
-              // import — istniejące obiekty pomijamy, reszta błędów STOP.
               if (!isAlreadyExistsError(e)) throw e;
             }
           }
@@ -363,14 +590,37 @@ async function init(): Promise<void> {
           sqlite.exec("COMMIT");
         } catch (e) {
           sqlite.exec("ROLLBACK");
-          throw e;
+          const reason =
+            `STOP bramki bazy: migracja ${file.name} padła ` +
+            `(${e instanceof Error ? e.message : String(e)}). ` +
+            "Dane na dysku nietknięte, snapshot przed migracją w kwarantannie.";
+          recoveryState = { ...recoveryState, status: "stop", reason };
+          sqlite = null;
+          throw new Error(reason);
         }
       }
       db = drizzle(sqlite, { schema });
-      persist();
+      // Zapis po starcie tylko gdy coś się zmieniło: fresh, migracje
+      // albo odzysk po korupcji. Czysty restart nie nadpisuje kopii.
+      if (decision.action === "fresh" || pending.length || corrupt.length) {
+        persist();
+      }
     })();
+    // Błąd STOP nie może zostać w cache jako wieczna odmowa po
+    // naprawie/eksporcie: kolejny dispatch próbuje od nowa.
+    initPromise.catch(() => { initPromise = null; });
   }
   await initPromise;
+}
+
+/** Startowa kontrola bramki dla UI (overlay STOP). Nie rzuca. */
+export async function ensureRecoveryCheck(): Promise<RecoveryState> {
+  try {
+    await init();
+  } catch {
+    /* stan w recoveryState */
+  }
+  return recoveryState;
 }
 
 // v50: małe bloby (maskotka/upload ≤256 KB) mają lustro w Preferences,
