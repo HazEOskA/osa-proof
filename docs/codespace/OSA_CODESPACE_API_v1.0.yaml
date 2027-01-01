@@ -1,0 +1,226 @@
+openapi: 3.0.3
+info:
+  title: OSA CodeSpace Worker API
+  version: 1.0.0
+  description: >
+    Kontrakt workera CodeSpace (etap C/F). Klient: APK Mini IDE
+    (client/src/codespace/worker.ts). Serwer workera: BLOCKED
+    (niezbudowany) — ten dokument opisuje kontrakt, nie żywy endpoint.
+    Auth: Bearer token (sessionStorage w APK). 404 = kontrakt
+    niezaimplementowany (klient pokazuje BLOCKED), 401/403 = zły token.
+    Timeouty klienta: health 6 s, exec/agent 120 s, pozostałe 8 s.
+servers:
+  - url: "{workerUrl}"
+    variables:
+      workerUrl:
+        default: "http://localhost:0"
+        description: Adres workera wpisywany przez użytkownika w APK (tunel/VPN).
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Probe workera
+      responses:
+        "200":
+          description: Worker żyje
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, enum: [true] }
+                  service: { type: string, nullable: true }
+                  version: { type: string, nullable: true }
+                  docker: { type: boolean, nullable: true }
+  /tree:
+    get:
+      summary: Drzewo plików workspace
+      responses:
+        "200":
+          description: Lista wpisów
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [root, entries]
+                properties:
+                  root: { type: string }
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [path, kind]
+                      properties:
+                        path: { type: string }
+                        kind: { type: string, enum: [file, dir] }
+                        size: { type: integer, nullable: true }
+  /file:
+    get:
+      summary: Odczyt pliku
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Treść pliku
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, content]
+                properties:
+                  path: { type: string }
+                  content: { type: string }
+                  language: { type: string, nullable: true }
+    put:
+      summary: Zapis pliku (w UI dwustopniowy gate człowieka; sukces tylko po ok:true)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, content]
+              properties:
+                path: { type: string }
+                content: { type: string }
+      responses:
+        "200":
+          description: Zapisano
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, enum: [true] }
+  /diff:
+    get:
+      summary: Git diff workspace
+      responses:
+        "200":
+          description: Diff
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [diff]
+                properties:
+                  diff: { type: string }
+                  branch: { type: string, nullable: true }
+                  filesChanged: { type: integer, nullable: true }
+  /problems:
+    get:
+      summary: Diagnostyka (lint/typecheck)
+      responses:
+        "200":
+          description: Lista problemów
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [problems]
+                properties:
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required: [path, severity, message]
+                      properties:
+                        path: { type: string }
+                        line: { type: integer, nullable: true }
+                        severity: { type: string, enum: [error, warning, info] }
+                        message: { type: string }
+                        source: { type: string, nullable: true }
+  /checkpoints:
+    get:
+      summary: Checkpointy workera (sekcja lokalna receiptów działa offline w APK)
+      responses:
+        "200":
+          description: Lista checkpointów
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkpoints]
+                properties:
+                  checkpoints:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label]
+                      properties:
+                        id: { type: string }
+                        label: { type: string }
+                        createdAt: { type: string, nullable: true }
+                        receiptHash: { type: string, nullable: true }
+  /exec:
+    post:
+      summary: Wykonanie komendy (terminal/build/test) na workerze
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [terminal, build, test] }
+                command: { type: string, description: Wymagane dla kind=terminal }
+      responses:
+        "200":
+          description: Wynik wykonania
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exitCode, stdout, stderr]
+                properties:
+                  exitCode: { type: integer, nullable: true }
+                  stdout: { type: string }
+                  stderr: { type: string }
+                  durationMs: { type: integer, nullable: true }
+  /agent:
+    post:
+      summary: Wiadomość do agenta na workerze (bez workera UI kolejkuje zadanie lokalnie)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string }
+      responses:
+        "200":
+          description: Odpowiedź agenta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reply]
+                properties:
+                  reply: { type: string }
+  /preview:
+    get:
+      summary: URL podglądu serwowanego przez workera (BLOCKED bez workera)
+      responses:
+        "200":
+          description: URL preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer

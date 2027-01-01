@@ -5,8 +5,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { STARTER_MASCOT_IMG } from "../Mascot";
-import { guardianContext, type GuardianLang, type GuardianMode } from "./context";
+import osaLogo from "../assets/order/osa-logo.webp";
+import cardGuardian from "../assets/order/card-guardian.webp";
+import { guardianCommandText, guardianContext, type GuardianLang, type GuardianMode } from "./context";
 import {
   canExecuteGuardianPlan,
   classifyUntrustedText,
@@ -15,6 +16,7 @@ import {
   GUARDIAN_COMMANDS,
   guardianStatus,
   parseGuardianCommand,
+  parseGuardianModeCommand,
   recoveryAdvice,
   sanitizeGuardianProgress,
   type GuardianCommand,
@@ -276,8 +278,19 @@ export function Guardian({
   const submitText = async () => {
     const text = commandText.trim();
     if (!text) return;
-    const command = parseGuardianCommand(text);
     setCommandText("");
+    // TEACH/GUIDE/EXECUTE/VERIFY/RECOVERY/STOP: mode switch only, grants
+    // nothing. Checked before numeric words so "execute" opens EXECUTE
+    // mode instead of approving a plan (approval stays command 1 + gate).
+    const modeCommand = parseGuardianModeCommand(text);
+    if (modeCommand === "stop") { setOpen(true); stop(true); return; }
+    if (modeCommand !== null) {
+      setOpen(true);
+      setMode(modeCommand);
+      setMessage(guardianCommandText(view, modeCommand, lang));
+      return;
+    }
+    const command = parseGuardianCommand(text);
     if (command !== null) { await runCommand(command); return; }
     const classified = classifyUntrustedText(text);
     setMessage(classified.injection
@@ -344,7 +357,7 @@ export function Guardian({
           }}
         >
           <header style={{ display: "flex", gap: compactHeader ? 8 : 12, alignItems: "center", flexWrap: "wrap" }}>
-            <img src={STARTER_MASCOT_IMG} alt="OSA Guardian" style={{ width: compactHeader ? 40 : 54, height: compactHeader ? 40 : 54, objectFit: "cover", objectPosition: "50% 18%", borderRadius: 999, border: "2px solid #e11d2e" }} />
+            <img src={cardGuardian} alt="OSA Guardian — oryginalna karta Zakonu" style={{ width: compactHeader ? 40 : 54, height: compactHeader ? 40 : 54, objectFit: "cover", objectPosition: "50% 22%", borderRadius: 999, border: "2px solid #e11d2e" }} />
             <div style={{ flex: "1 1 120px", minWidth: 0 }}>
               <div style={{ fontWeight: 900, letterSpacing: ".04em" }}>OSA GUARDIAN</div>
               <div style={{ fontSize: 12, color: "#b9b9d6" }}>{ctx.title[lang]} · {status}</div>
@@ -425,7 +438,7 @@ export function Guardian({
           <form onSubmit={(e) => { e.preventDefault(); void submitText(); }} style={{ display: "flex", gap: 8, marginTop: 10 }}>
             <input value={commandText} onChange={(e) => setCommandText(e.target.value)}
               aria-label={t("Komenda Guardiana", "Guardian command")}
-              placeholder={t("Komenda 0–9 albo tekst", "Command 0–9 or text")}
+              placeholder={t("0–9 albo TEACH/GUIDE/EXECUTE/VERIFY/RECOVERY/STOP", "0–9 or TEACH/GUIDE/EXECUTE/VERIFY/RECOVERY/STOP")}
               style={{ flex: 1, minWidth: 0, borderRadius: 999, padding: "10px 12px", background: "#10102a", color: "#fff", border: "1px solid #44447c" }} />
             <button type="submit" style={smallButton}>{t("Wyślij", "Send")}</button>
           </form>
@@ -450,7 +463,7 @@ export function Guardian({
           touchAction: "none", cursor: "grab",
         }}
       >
-        <img src={STARTER_MASCOT_IMG} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 18%", pointerEvents: "none" }} />
+        <img src={osaLogo} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", pointerEvents: "none" }} />
       </button>
     </div>
   );

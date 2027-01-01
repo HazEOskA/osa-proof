@@ -67,10 +67,14 @@ import { ProConsoleScreen } from "./ProConsole";
 import { CliAgentScreen } from "./CliAgent";
 import { CodeScreen } from "./Code";
 import { IntegrationsScreen } from "./Integrations";
+import { ProviderHubScreen } from "./ProviderHub";
 import { ContractRegistryScreen } from "./ContractRegistry";
 import { MissionReplayScreen } from "./MissionReplay";
 import { N8, N8_SHORT } from "./n8";
 import { Guardian } from "./guardian/Guardian";
+import { OrderSection } from "./order/OrderSection";
+import { CodeSpaceEntryButton, CodeSpaceScreen } from "./codespace";
+import { TavernScreen } from "./tavern/Tavern";
 
 setFailureNoticeText(() => "Coś się wysypało po stronie serwera. Spróbuj jeszcze raz.");
 
@@ -99,8 +103,11 @@ type View =
   | "chat"
   | "layers"
   | "fleet"
+  | "order"
+  | "tavern"
   | "mcp"
   | "integrations"
+  | "providers"
   | "contract"
   | "replay"
   | "plugins"
@@ -109,6 +116,7 @@ type View =
   | "pro"
   | "cli"
   | "code"
+  | "codespace"
   | "soonTab"
   | "soon";
 
@@ -549,7 +557,7 @@ export function App() {
       ? "cli"
       : view === "soonTab"
         ? "soonTab"
-        : view === "code" || view === "repo" || view === "runtime" || view === "layers" || view === "gate" || view === "pro" || view === "soon"
+        : view === "code" || view === "codespace" || view === "repo" || view === "runtime" || view === "layers" || view === "gate" || view === "pro" || view === "soon"
           ? "code"
           : "chat";
   const bottomNav = data ? (
@@ -889,6 +897,24 @@ export function App() {
                     : "NIEZWERYFIKOWANY"
               }
               onClick={() => setView("fleet")}
+            />
+            <Row
+              icon={<Users size={24} />}
+              label="ZAKON · THE ORDER"
+              value="11 postaci · szablony agentów"
+              sub="OSA · Ghost · Hermes · Guardian · usługi i ekosystem · Assemble the Order za Human Gate"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("order")}
+            />
+            <Row
+              icon={<Users size={24} />}
+              label="KARCZMA · THE TAVERN"
+              value="8 pomieszczeń · live control"
+              sub="Główna sala · Terminal · Warsztat · Laboratorium · Archiwum · Sala dowodów · Sala narad · Guardian — stan tylko z runtime, brak danych UNKNOWN, Human Gate/numeric/STOP"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("tavern")}
             />
             <Row
               icon={<Terminal size={24} />}
@@ -1305,6 +1331,15 @@ export function App() {
               onClick={() => setView("integrations")}
             />
             <Row
+              icon={<Network size={24} />}
+              label="Provider Hub"
+              value="routing + koszt 0 EUR"
+              sub="dostawcy, tryby routingu, limity i STOP ALL; sekrety server-side, płatny/nieznany koszt zablokowany"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("providers")}
+            />
+            <Row
               icon={<Server size={24} />}
               label="Self-Hosted Instances"
               value={`${data.selfHost.receipts} receiptów`}
@@ -1424,6 +1459,15 @@ export function App() {
               onClick={() => setView("pro")}
             />
             <Row
+              icon={<Users size={24} />}
+              label="ZAKON · THE ORDER"
+              value="11 postaci · szablony agentów"
+              sub="OSA · Ghost · Hermes · Guardian · usługi i ekosystem · Assemble the Order za Human Gate"
+              chip="WORKING"
+              wrapSub
+              onClick={() => setView("order")}
+            />
+            <Row
               icon={<Terminal size={24} />}
               label="CLI Agent · OSATECH"
               value="v0.3.0"
@@ -1488,6 +1532,35 @@ export function App() {
     );
   }
 
+  if (view === "order") {
+    return shell(<OrderSection onNavigate={(v) => setView(v as View)} />);
+  }
+
+  if (view === "tavern") {
+    // Karczma v1: 8 pomieszczeń na istniejących modułach, karty Zakonu
+    // ze stanem tylko z runtime, live control Human Gate/numeric/STOP.
+    return shell(
+      <TavernScreen
+        data={data}
+        repo={repo.data}
+        wallet={wallet.data}
+        runtime={runtime.data}
+        conversations={convs.data?.conversations.length ?? 0}
+        go={(v) => setView(v as View)}
+        onBack={() => setView("home")}
+        onOpenReceipt={(id) => openReceipt(id)}
+        notice={setNotice}
+        sealDraft={(draft) => {
+          setForm({ title: draft.title, intent: draft.intent, payloadText: draft.payloadText, gate: false });
+          setFormError("");
+          setNotice("Draft receiptu z Karczmy/Warsztatu gotowy. Pieczęć dalej wymaga Twojego gate człowieka.");
+          setView("create");
+        }}
+      />,
+      true,
+    );
+  }
+
   if (view === "mcp") {
     return shell(
       <McpScreen
@@ -1525,6 +1598,10 @@ export function App() {
         go={(v) => setView(v as View)}
       />,
     );
+  }
+
+  if (view === "providers") {
+    return shell(<ProviderHubScreen onBack={() => setView("settings")} />);
   }
 
   if (view === "notifications") {
@@ -2731,6 +2808,10 @@ export function App() {
     // kwalifikacja N8 i merge tylko człowiek. Kategoria Code w dolnym
     // pasku (Czat/CLI Agent/Code/Soon) bez zmian.
     return shell(
+      <>
+      <div className="pb-3">
+        <CodeSpaceEntryButton onOpen={() => setView("codespace")} />
+      </div>
       <CodeScreen
         chain={chain}
         unread={data.notifications.unread}
@@ -2743,6 +2824,29 @@ export function App() {
           setForm({ title: draft.title, intent: draft.intent, payloadText: draft.payloadText, gate: false });
           setFormError("");
           setNotice("Draft receiptu z sekcji Code gotowy. Pieczęć dalej wymaga Twojego gate człowieka.");
+          setView("create");
+        }}
+      />
+      </>,
+      true,
+    );
+  }
+
+  if (view === "codespace") {
+    // Etap C: Mini IDE — telefon klientem workera (Docker poza APK),
+    // bez workera zakładki wykonawcze BLOCKED, Proof Center z embedded.
+    return shell(
+      <CodeSpaceScreen
+        chain={chain}
+        receipts={data.receipts}
+        agentName={settings.agentName}
+        go={(v) => setView(v as View)}
+        notice={setNotice}
+        onBack={() => setView("code")}
+        sealDraft={(draft) => {
+          setForm({ title: draft.title, intent: draft.intent, payloadText: draft.payloadText, gate: false });
+          setFormError("");
+          setNotice("Draft receiptu z CodeSpace gotowy. Pieczęć dalej wymaga Twojego gate człowieka.");
           setView("create");
         }}
       />,

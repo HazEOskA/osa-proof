@@ -51,6 +51,10 @@ export const MEMBER_READ_ACTIONS = new Set([
   "getMascots",
   "listConversations",
   "getConversation",
+  // Karczma: member widzi sesje/zdarzenia read-only; mutacje owner-only.
+  "tavernGetSession",
+  "tavernListSessions",
+  "tavernPollEvents",
 ]);
 
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;

@@ -1,0 +1,199 @@
+{
+  "name": "OSA CodeSpace test report CS01-CS20",
+  "version": "1.0.0",
+  "date": "2026-12-22",
+  "stage": "F",
+  "legend": {
+    "prawdziwe": "realny kod/komenda lokalnie",
+    "mock": "executor lokalny/double zamiast Dockera/workera",
+    "BLOCKED": "nie da się wykonać w tym środowisku"
+  },
+  "suites_run": [
+    {
+      "suite": "bun test osa-codespace-v1/tests/ (etap B+D)",
+      "result": "13 PASS / 0 FAIL, 74 expect"
+    },
+    {
+      "suite": "test-guardian.ts",
+      "result": "15 PASS / 0 FAIL / 1 GATED (G08)"
+    },
+    {
+      "suite": "test-order.ts",
+      "result": "16 PASS / 0 FAIL"
+    },
+    {
+      "suite": "test-embedded.ts",
+      "result": "9 PASS / 0 FAIL, actions=70"
+    },
+    {
+      "suite": "test-pair-qr.ts",
+      "result": "6 PASS / 0 FAIL"
+    },
+    {
+      "suite": "build klienta + cap sync + Gradle resources + finish-apk.py",
+      "result": "APK v12 apksigner verify PASS"
+    },
+    {
+      "suite": "CS16 świeży proces (eksport JSON -> verifyChain/verifyCheckpoint)",
+      "result": "4/4 true"
+    }
+  ],
+  "tests": [
+    {
+      "id": "CS01",
+      "name": "Docker workspace",
+      "status": "BLOCKED",
+      "kind": "BLOCKED",
+      "evidence": "brak docker CLI; tożsamość workspace PASS w teście etap B CS01, izolacja kontenera bez dowodu"
+    },
+    {
+      "id": "CS02",
+      "name": "Izolacja dwóch agentów",
+      "status": "PASS",
+      "kind": "mock",
+      "evidence": "katalogi + capability, lokalny executor; nie granica tenantów"
+    },
+    {
+      "id": "CS03",
+      "name": "Zapis/odczyt pliku",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "lokalny executor, realny plik"
+    },
+    {
+      "id": "CS04",
+      "name": "Build przez coding loop",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "realna komenda lokalna, evidence SHA-256"
+    },
+    {
+      "id": "CS05",
+      "name": "Smoke",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "smoke PASS; verdict loopa BLOCKED przez nieskonfigurowane etapy (uczciwie)"
+    },
+    {
+      "id": "CS06",
+      "name": "FIX->RETEST",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "2 próby, błąd wykryty i naprawiony"
+    },
+    {
+      "id": "CS07",
+      "name": "Preview",
+      "status": "BLOCKED",
+      "kind": "BLOCKED",
+      "evidence": "bez workera; UI pokazuje BLOCKED z przyczyną"
+    },
+    {
+      "id": "CS08",
+      "name": "Stop/timeout procesu",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "proces zabity po limicie"
+    },
+    {
+      "id": "CS09",
+      "name": "Checkpoint/restore",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "snapshot SHA-256 + verify"
+    },
+    {
+      "id": "CS10",
+      "name": "Host block (path escape + Human Gate)",
+      "status": "PASS",
+      "kind": "mock",
+      "evidence": "assertSafePath + gate lokalnie; nie izolacja kernela"
+    },
+    {
+      "id": "CS11",
+      "name": "PR FAIL block",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "test etap D CS12: FAIL weryfikacji/komendy => decyzja FAIL; hash-chain CS11 PASS"
+    },
+    {
+      "id": "CS12",
+      "name": "PASS invalidation (stale verification/approval)",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "zmiana kodu po testach => STALE_VERIFICATION BLOCKED"
+    },
+    {
+      "id": "CS13",
+      "name": "Proof verify + Human Approval",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "verifyChain tamper/usunięcie/przestawienie; self-approval FAIL (test CS13)"
+    },
+    {
+      "id": "CS14",
+      "name": "Guardian/mobile layout",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "Guardian 15 PASS/1 GATED, kontekst codespace; CSS cele >=48px, landscape >=640px lewa szyna; S22 UNKNOWN"
+    },
+    {
+      "id": "CS15",
+      "name": "Cleanup",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "katalog workspace usunięty"
+    },
+    {
+      "id": "CS16",
+      "name": "Niezależna weryfikacja",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "świeży proces: chain po eksporcie JSON true, tamper wykryty, checkpoint verify true, tamper wykryty"
+    },
+    {
+      "id": "CS17",
+      "name": "Sekrety (redakcja + scrub APK)",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "redakcja w logach/payloadach/bramce; scrub bundle+assetów APK v12: 0 trafień"
+    },
+    {
+      "id": "CS18",
+      "name": "Remote worker",
+      "status": "BLOCKED",
+      "kind": "BLOCKED",
+      "evidence": "serwer workera nie istnieje; klient + kontrakt gotowe"
+    },
+    {
+      "id": "CS19",
+      "name": "Handoff",
+      "status": "PASS",
+      "kind": "mock",
+      "evidence": "Order O08 mismatch odrzucony, O10 misja DONE z oznaczonym sandbox double + łańcuch receiptów"
+    },
+    {
+      "id": "CS20",
+      "name": "Regresja Order/Guardian/embedded/pair-qr",
+      "status": "PASS",
+      "kind": "prawdziwe",
+      "evidence": "Order 16, Guardian 15+1 GATED, embedded 9, pair-qr 6 — 0 FAIL"
+    }
+  ],
+  "summary": {
+    "pass": 17,
+    "blocked": 3,
+    "unknown": [
+      "wygląd/runtime APK v12 na S22"
+    ],
+    "fail": 0
+  },
+  "apk": {
+    "file": "~/workspace/proactivity/osa-proof-standalone-debug-v12.apk",
+    "versionCode": 12,
+    "versionName": "1.10",
+    "bytes": 7904935,
+    "sha256": "25ed3e53858cf791b2e537cc795a750b3414e16d41c2c24780b9e77a7898d87b",
+    "signing": "debug, apksigner verify PASS (v1+v2+v3)"
+  }
+}

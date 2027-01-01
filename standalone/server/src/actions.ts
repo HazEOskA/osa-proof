@@ -16,6 +16,7 @@ import { asc, desc, eq, isNull } from "drizzle-orm";
 import { privileged } from "@space/privileged";
 import * as schema from "./schema";
 import { CONTRACT_REGISTRY_SEED_JSON } from "./contractRegistrySeed";
+import { tavernActions } from "./tavern";
 
 const GENESIS = "0".repeat(64);
 const DEVNET_RPC = "https://api.devnet.solana.com";
@@ -8280,4 +8281,8 @@ export const Actions = {
       return chatReply(ctx, args.conversationId);
     },
   }),
+
+  // Karczma v1: rejestr sesji CLI/agentów + polling zdarzeń
+  // (server/src/tavern.ts, kontrakt shared/tavern-session.ts).
+  ...tavernActions,
 } satisfies ActionsModule;
