@@ -8,8 +8,8 @@
 // Env (backend only):
 //   OSA_GITHUB_CLIENT_ID / OSA_GITHUB_CLIENT_SECRET
 //   OSA_GOOGLE_CLIENT_ID / OSA_GOOGLE_CLIENT_SECRET
-//   OSA_PUBLIC_BASE_URL=https://osa.taile05309.ts.net:8788
-//   OSA_OWNER_GITHUB_LOGINS=HazEOskA        (comma separated)
+//   OSA_PUBLIC_BASE_URL=https://<twoj-host>.ts.net:8788
+//   OSA_OWNER_GITHUB_LOGINS=<twoj-login-github>        (comma separated)
 //   OSA_OWNER_EMAILS=you@example.com        (comma separated)
 //   OSA_OWNER_BOOTSTRAP=1                   (first social user = owner
 //                                            when no owner exists yet)
@@ -51,6 +51,22 @@ export const MEMBER_READ_ACTIONS = new Set([
   "getMascots",
   "listConversations",
   "getConversation",
+  // Karczma: member widzi sesje/zdarzenia read-only; mutacje owner-only.
+  "tavernGetSession",
+  "tavernListSessions",
+  "tavernPollEvents",
+  // Network Gate: member widzi stan read-only; bramka/commit owner-only.
+  "ngGetState",
+  // IDE+SDK/parytet v43: odczyty read-only; mutacje/Gate 0 owner-only.
+  "idesdkstate", "sdkverifyreceipt", "sdkverifyexport", "sdkexportreceipt",
+  "sdkpackage", "parityaudit", "featureflagsstate", "getdurabilitystatus",
+  "getagentprofile", "docsframeworkstate", "getwidgetengine", "widgetsync",
+  "validateskillmanifest", "routeskill", "listskillversions",
+  "searchskilldocuments", "getconnectagentrequests",
+  // Aliasy domykające 176/176: tylko odczyty; mutacje/płatne owner-only
+  // (getskillreplay reexecute dodatkowo wymaga właściciela w handlerze).
+  "getclaudeframework", "exportskill", "exportskillmarketplace",
+  "exportskillpassport", "getskillreplay",
 ]);
 
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -214,12 +230,31 @@ function createSession(userId: string): string {
   return token;
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+
+/** v50: backend wystawiony poza loopback bez tokenu i bez OAuth to
+ *  pełny owner dla każdego — nie wstajemy. Zwraca powód albo null. */
+export function unsafeBindReason(host: string, adminToken: string): string | null {
+  if (LOOPBACK_HOSTS.has(host)) return null;
+  if (adminToken || providers().length > 0) return null;
+  return (
+    `HOST=${host} poza loopback, a brak OSA_API_TOKEN i providerów OAuth — ` +
+    "backend byłby otwarty jako owner. Ustaw OSA_API_TOKEN albo OAuth, " +
+    "albo binduj 127.0.0.1 za proxy z auth."
+  );
+}
+
 export function authenticate(req: Request, adminToken: string): Principal | null {
   const header = req.headers.get("authorization") ?? "";
   const bearer = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!bearer) {
-    // Loopback dev without any auth configured keeps working.
-    if (!adminToken && providers().length === 0) return { kind: "admin-token", user: null, role: "owner" };
+    // v50 fail-closed: brak auth NIE daje ownera sam z siebie (proxy
+    // Tailscale Serve/Funnel też ląduje na loopbacku). Loopback-dev
+    // bez logowania tylko przy jawnym opt-in właściciela.
+    if (
+      !adminToken && providers().length === 0 &&
+      process.env.OSA_ALLOW_NO_AUTH_LOOPBACK === "1"
+    ) return { kind: "admin-token", user: null, role: "owner" };
     return null;
   }
   if (adminToken && safeEq(bearer, adminToken)) {

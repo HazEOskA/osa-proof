@@ -250,7 +250,7 @@ export function TermuxPanel() {
               aria-label="Host Tailscale S22"
               value={host ?? data.host}
               onChange={(e) => setHost(e.target.value)}
-              placeholder="100.x.x.x albo s22.tailnet.ts.net"
+              placeholder="100.x.x.x albo telefon.tailXXXX.ts.net"
               {...FIELDS.saveTermuxConfig.host}
               autoComplete="off"
               autoCapitalize="none"

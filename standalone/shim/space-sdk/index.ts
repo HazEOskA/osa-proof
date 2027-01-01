@@ -48,18 +48,39 @@ export interface Ctx {
   };
 }
 
-export interface ActionDef<Req = any, Res = any> {
+// ReqIn = to, co wysyła klient (z.input: pola z .default opcjonalne),
+// ReqOut = to, co widzi handler po parse (z.output). Wcześniej jeden Req
+// inferowany z adnotacji handlera gubił np. gateApproved ze schematu.
+export interface ActionDef<ReqIn = any, ReqOut = any, Res = any> {
   description?: string;
-  request: z.ZodType<Req>;
-  response: z.ZodType<Res>;
+  request: z.ZodType<ReqOut, ReqIn>;
+  response: z.ZodType<Res, any>;
   privileged?: PrivilegedContract<any, any>[];
-  handler(ctx: Ctx, args: Req): Promise<Res> | Res;
+  handler(ctx: Ctx, args: ReqOut): Promise<Res> | Res;
+  readonly __reqIn?: ReqIn;
+  readonly __res?: Res;
 }
 
-export type ActionsModule = Record<string, ActionDef<any, any>>;
+export type ActionsModule = Record<string, ActionDef<any, any, any>>;
 
-export function defineAction<Req, Res>(def: ActionDef<Req, Res>): ActionDef<Req, Res> {
-  return def;
+export function defineAction<
+  ReqSchema extends z.ZodType<any, any>,
+  ResSchema extends z.ZodType<any, any>,
+>(def: {
+  description?: string;
+  request: ReqSchema;
+  response: ResSchema;
+  privileged?: PrivilegedContract<any, any>[];
+  handler(
+    ctx: Ctx,
+    args: z.output<ReqSchema>,
+  ): Promise<z.output<ResSchema>> | z.output<ResSchema>;
+}): ActionDef<z.input<ReqSchema>, z.output<ReqSchema>, z.output<ResSchema>> {
+  return def as ActionDef<
+    z.input<ReqSchema>,
+    z.output<ReqSchema>,
+    z.output<ResSchema>
+  >;
 }
 
 export function definePrivilegedContracts<

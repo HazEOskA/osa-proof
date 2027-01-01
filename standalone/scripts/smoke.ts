@@ -1,3 +1,4 @@
+export {};
 // Smoke test against a running standalone backend.
 // Usage: OSA_SMOKE_URL=http://127.0.0.1:8787 OSA_API_TOKEN=... bun run scripts/smoke.ts
 const BASE = (process.env.OSA_SMOKE_URL ?? "http://127.0.0.1:8787").replace(/\/+$/, "");

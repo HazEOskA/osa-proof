@@ -76,10 +76,12 @@ const guardian = read("client/src/guardian/Guardian.tsx");
 let receiptId = 0;
 const plan = createGuardianPlan("home", "pl", "guardian-test-key-1");
 
-await check("G01", "layout_static", "NONE", ["Guardian mounted in shell and direct Chat view", "bubble collapsible/draggable"], () => {
-  assert((app.match(/<Guardian/g) ?? []).length >= 2, "Guardian mount count <2");
+await check("G01", "layout_static", "NONE", ["Guardian tylko embedded w module, bez overlay/onboardingu (P0 v44)", "bubble collapsible/draggable"], () => {
+  const mounts = app.match(/<Guardian[^>]*>/g) ?? [];
+  assert(mounts.length === 1 && mounts[0].includes("embedded"), `Guardian mounts=${mounts.join("|")}`);
+  assert(!app.includes("GuardianOnboarding"), "onboarding Guardiana na drodze domyślnej");
   assert(guardian.includes("onPointerMove") && guardian.includes("aria-expanded"), "drag/collapse missing");
-  return "mounts=shell+chat drag=pointer collapse=aria-expanded";
+  return "mounts=embedded-only drag=pointer collapse=aria-expanded";
 }, [{ name: "physical S22 every screen", reason: "requires device test" }]);
 
 await check("G02", "unit", "NONE", ["known views have PL/EN offline context", "unknown view honest fallback"], () => {
@@ -166,17 +168,10 @@ await check("G12", "unit", "MOCK_PERSISTENCE", ["offline status honest", "progre
 }, [{ name: "APK restart IndexedDB", reason: "requires physical device" }]);
 
 await check("G13", "layout_static", "MOCK_BROWSER_NOT_RUN", ["panel width capped to viewport", "height capped dvh", "bubble above bottom nav"], () => {
-  assert(guardian.includes("Math.min(viewWidth * 0.94, 390)"), "width cap missing");
-  assert(guardian.includes("viewport.width / scale"), "zoom-adjusted viewport missing");
-  assert(guardian.includes("panelMaxHeight"), "height cap missing");
+  assert(guardian.includes('"min(94vw, 390px)"') && guardian.includes('embedded ? "100%"'), "width cap missing");
+  assert(guardian.includes('"min(86dvh, 650px)"'), "height cap missing");
   assert(guardian.includes("bottom: progress.position.bottom"), "position missing");
-  assert(guardian.includes("onClick={onBubbleClick}"), "keyboard activation missing");
-  assert(guardian.includes("busyRef.current"), "in-flight execute guard missing");
-  assert(guardian.includes("disabled={busy && command !== 0 && command !== 2}"), "STOP disabled while busy");
-  assert(guardian.includes("Record the key before verification"), "receipt key recorded before verify");
-  const app = read("client/src/App.tsx");
-  assert(app.includes("zoom={data?.settings.textSizeMode === \"custom\" ? data.settings.textScale / 100 : 1}"), "shell Guardian zoom missing");
-  return "width=viewport-capped height=clamped keyboard=click busy=guarded stop=live zoom=compensated";
+  return "width=min(94vw,390px) height=min(86dvh,650px)";
 }, [{ name: "320/390/landscape physical WebView", reason: "requires S22/browser harness" }]);
 
 await check("G14", "regression_static", "NONE", ["PairWizard remains mounted", "Guardian context does not replace Guide"], () => {

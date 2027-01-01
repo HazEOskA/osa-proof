@@ -7,6 +7,7 @@
 // przestrzeni (wykonawca niepodpięty, status tylko gate'em człowieka),
 // commit/zadanie do zapieczętowania jako receipt, merge tylko człowiek.
 
+import { durableRemove, durableSet } from "./durable-config";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -267,10 +268,10 @@ export function CodeScreen(props: CodeScreenProps) {
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    window.localStorage.setItem("osa-code-mode", mode);
+    durableSet("osa-code-mode", mode);
   }, [mode]);
   useEffect(() => {
-    window.localStorage.setItem("osa-code-repo", repo);
+    durableSet("osa-code-repo", repo);
   }, [repo]);
 
   const hub = useQuery({
@@ -578,8 +579,8 @@ export function CodeScreen(props: CodeScreenProps) {
               aria-label="Log Out — wyczyść lokalną sesję widoku Code"
               onClick={() => {
                 setProfileOpen(false);
-                window.localStorage.removeItem("osa-code-repo");
-                window.localStorage.removeItem("osa-code-mode");
+                durableRemove("osa-code-repo");
+                durableRemove("osa-code-mode");
                 setRepo("HazEOskA/osa-proof");
                 setMode("simple");
                 props.notice(

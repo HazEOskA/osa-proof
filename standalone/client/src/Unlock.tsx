@@ -298,10 +298,12 @@ export function FleetScreen({
   fleet,
   onBack,
   onOpenChat,
+  onProfile,
 }: {
   fleet: State["fleet"];
   onBack: () => void;
   onOpenChat: () => void;
+  onProfile?: (agentId: number) => void;
 }) {
   const invalidate = useInvalidate();
   const [error, setError] = useState("");
@@ -422,7 +424,9 @@ export function FleetScreen({
             <div className="px-5 py-4">
               <div className="flex items-center gap-2">
                 <Users size={22} className="shrink-0" />
-                <p className="min-w-0 flex-1 truncate text-[17px] font-extrabold">{a.name}</p>
+                <button type="button" aria-label={`Profil agenta ${a.name}`}
+                  onClick={() => onProfile?.(a.id)}
+                  className="min-w-0 flex-1 truncate text-left text-[17px] font-extrabold">{a.name}</button>
                 {a.active && (
                   <span
                     className="mono shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--on-accent)]"
@@ -853,6 +857,26 @@ export function McpScreen({
             {mcp.checkedAt ? ` Sprawdzono ${fmtTime(mcp.checkedAt)}.` : ""}
             {mcp.protocolVersion ? ` Protokół ${mcp.protocolVersion}.` : ""}
           </p>
+          {mcp.errorKind === "dns_tailscale" && (
+            <div className="pt-3">
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed font-semibold text-[var(--dim)]">
+                <li>Włącz Tailscale na telefonie — ten sam tailnet co PC, MagicDNS włączony.</li>
+                <li>Android: Prywatny DNS ustaw na Automatyczny.</li>
+                <li>PC włączony i online w Tailscale.</li>
+              </ol>
+              <p className="pt-2 text-sm font-semibold text-[var(--dim)]">
+                Adres i token są zapisane — nie paruj od nowa.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => test.mutate()}
+                className="mt-3 rounded-full bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40"
+              >
+                {test.isPending ? "Testuję…" : "Ponów test połączenia"}
+              </button>
+            </div>
+          )}
           <p className="pt-2 text-sm font-bold text-[var(--dim)]">
             Token zapisany: {mcp.tokenSet ? "tak (tylko server-side)" : "nie"} · Narzędzi z ostatniego testu:{" "}
             {mcp.tools.length}

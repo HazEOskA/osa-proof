@@ -13,10 +13,14 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- v48: tło okna = brąz motywu, nie granat; ewentualny pas
+             poza WebView nie odcina się od ekranu głównego. -->
+        <item name="android:windowBackground">#190f0e</item>
     </style>
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <item name="android:windowBackground">#190f0e</item>
     </style>
 </resources>

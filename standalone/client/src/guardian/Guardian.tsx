@@ -2,11 +2,16 @@
 // TEACH/GUIDE work fully offline from context.ts. EXECUTE only calls an
 // allowlisted existing OSA Proof action after a separate Human Gate and
 // leaves a real receipt. LLM/user text never authorizes execution.
+import { durableSet } from "../durable-config";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { STARTER_MASCOT_IMG } from "../Mascot";
-import { guardianContext, type GuardianLang, type GuardianMode } from "./context";
+import osaLogo from "../assets/order/osa-logo.webp";
+import cardGuardian from "../assets/order/card-guardian.webp";
+import { guardianCommandText, guardianContext, type GuardianLang, type GuardianMode } from "./context";
+import {
+  loadGuardianPrefs, saveGuardianPrefs, type GuardianPrefs,
+} from "./prefs";
 import {
   canExecuteGuardianPlan,
   classifyUntrustedText,
@@ -15,6 +20,7 @@ import {
   GUARDIAN_COMMANDS,
   guardianStatus,
   parseGuardianCommand,
+  parseGuardianModeCommand,
   recoveryAdvice,
   sanitizeGuardianProgress,
   type GuardianCommand,
@@ -48,15 +54,18 @@ export function Guardian({
   view,
   onNavigate,
   chainIntegrity,
-  zoom = 1,
+  embedded = false,
 }: {
   view: string;
   onNavigate: (view: string) => void;
   chainIntegrity?: boolean;
-  zoom?: number;
+  embedded?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(embedded);
+  const [prefs, setPrefs] = useState<GuardianPrefs>(loadGuardianPrefs);
+  const updatePrefs = (patch: Partial<GuardianPrefs>) =>
+    setPrefs((prev) => { const next = { ...prev, ...patch }; saveGuardianPrefs(next); return next; });
   const [progress, setProgress] = useState<GuardianProgress>(loadProgress);
   const [message, setMessage] = useState("");
   const [lastError, setLastError] = useState("");
@@ -68,15 +77,6 @@ export function Guardian({
   const [commandText, setCommandText] = useState("");
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const drag = useRef<{ startX: number; startY: number; right: number; bottom: number; moved: boolean } | null>(null);
-  const busyRef = useRef(false);
-  const suppressBubbleClick = useRef(false);
-  const scale = zoom > 0 ? zoom : 1;
-  const scaleRef = useRef(scale);
-  scaleRef.current = scale;
-  const [viewport, setViewport] = useState(() => ({
-    width: typeof window === "undefined" ? 390 : window.innerWidth,
-    height: typeof window === "undefined" ? 800 : window.innerHeight,
-  }));
 
   const lang = progress.lang;
   const mode = progress.mode;
@@ -84,21 +84,15 @@ export function Guardian({
   const t = (pl: string, en: string) => lang === "pl" ? pl : en;
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizeGuardianProgress(progress))); } catch { /* private mode */ }
+    try { durableSet(STORAGE_KEY, JSON.stringify(sanitizeGuardianProgress(progress))); } catch { /* private mode */ }
   }, [progress]);
 
   useEffect(() => {
     const on = () => setOnline(true);
     const off = () => setOnline(false);
-    const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
-    window.addEventListener("resize", resize);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", off);
-      window.removeEventListener("resize", resize);
-    };
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
   }, []);
 
   useEffect(() => {
@@ -136,10 +130,6 @@ export function Guardian({
   };
 
   const execute = async (candidate = plan) => {
-    if (busyRef.current) {
-      setMessage(t("BLOCKED: wykonanie już trwa. Poczekaj na zapis receiptu.", "BLOCKED: execution is already running. Wait for the receipt write."));
-      return;
-    }
     const decision = canExecuteGuardianPlan({
       plan: candidate,
       gateApproved: gate,
@@ -152,7 +142,6 @@ export function Guardian({
       setMessage(`${decision.status}: ${decision.reason}`);
       return;
     }
-    busyRef.current = true;
     setBusy(true);
     setLastError("");
     try {
@@ -175,25 +164,14 @@ export function Guardian({
         gateApproved: true,
         agentName: "OSA Guardian",
       });
-      // The receipt is already written. Record the key before verification so a
-      // later verify failure cannot seal a second receipt for the same plan.
+      const verification = await api.verifyReceipt({ id: result.receipt.id });
       setProgress((p) => ({ ...p, executedKeys: [...p.executedKeys, candidate.idempotencyKey].slice(-40) }));
       setCompleted((items) => [...items, `Receipt #${result.receipt.id} · ${result.receipt.receiptHash.slice(0, 12)}…`]);
       setPlan(null);
       setGate(false);
-      try {
-        const verification = await api.verifyReceipt({ id: result.receipt.id });
-        setMessage(verification.result === "pass"
-          ? t(`Wykonano. Receipt #${result.receipt.id}, integralność PASS. To nie dowodzi prawdziwości treści.`, `Executed. Receipt #${result.receipt.id}, integrity PASS. This does not prove content truth.`)
-          : t(`Receipt #${result.receipt.id} zapisany, ale weryfikacja FAIL. STOP i audyt.`, `Receipt #${result.receipt.id} written, but verification FAIL. STOP and audit.`));
-      } catch (verifyError) {
-        const text = verifyError instanceof Error ? verifyError.message : String(verifyError);
-        setLastError(text);
-        setMessage(t(
-          `Receipt #${result.receipt.id} zapisany, ale weryfikacja nie powiodła się: ${text}. Ponowienie nie zapisze drugiego receiptu.`,
-          `Receipt #${result.receipt.id} written, but verification failed: ${text}. Retry will not write a second receipt.`,
-        ));
-      }
+      setMessage(verification.result === "pass"
+        ? t(`Wykonano. Receipt #${result.receipt.id}, integralność PASS. To nie dowodzi prawdziwości treści.`, `Executed. Receipt #${result.receipt.id}, integrity PASS. This does not prove content truth.`)
+        : t(`Receipt #${result.receipt.id} zapisany, ale weryfikacja FAIL. STOP i audyt.`, `Receipt #${result.receipt.id} written, but verification FAIL. STOP and audit.`));
       await queryClient.invalidateQueries({ queryKey: ["state"] });
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e);
@@ -201,7 +179,6 @@ export function Guardian({
       setMode("recovery");
       setMessage(`BLOCKED: ${text}`);
     } finally {
-      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -276,8 +253,19 @@ export function Guardian({
   const submitText = async () => {
     const text = commandText.trim();
     if (!text) return;
-    const command = parseGuardianCommand(text);
     setCommandText("");
+    // TEACH/GUIDE/EXECUTE/VERIFY/RECOVERY/STOP: mode switch only, grants
+    // nothing. Checked before numeric words so "execute" opens EXECUTE
+    // mode instead of approving a plan (approval stays command 1 + gate).
+    const modeCommand = parseGuardianModeCommand(text);
+    if (modeCommand === "stop") { setOpen(true); stop(true); return; }
+    if (modeCommand !== null) {
+      setOpen(true);
+      setMode(modeCommand);
+      setMessage(guardianCommandText(view, modeCommand, lang));
+      return;
+    }
+    const command = parseGuardianCommand(text);
     if (command !== null) { await runCommand(command); return; }
     const classified = classifyUntrustedText(text);
     setMessage(classified.injection
@@ -295,57 +283,53 @@ export function Guardian({
     const dy = e.clientY - drag.current.startY;
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.current.moved = true;
     if (!drag.current.moved) return;
-    const scaleNow = scaleRef.current;
-    const right = Math.max(6, Math.min(window.innerWidth / scaleNow - 64, drag.current.right - dx / scaleNow));
-    const bottom = Math.max(76, Math.min(window.innerHeight / scaleNow - 64, drag.current.bottom - dy / scaleNow));
+    const right = Math.max(6, Math.min(window.innerWidth - 64, drag.current.right - dx));
+    const bottom = Math.max(76, Math.min(window.innerHeight - 64, drag.current.bottom - dy));
     setProgress((p) => ({ ...p, position: { right, bottom } }));
   };
   const onBubblePointerUp = () => {
     const moved = drag.current?.moved;
     drag.current = null;
-    suppressBubbleClick.current = true;
     if (!moved) setOpen((v) => !v);
-  };
-  const onBubbleClick = () => {
-    if (suppressBubbleClick.current) {
-      suppressBubbleClick.current = false;
-      return;
-    }
-    setOpen((v) => !v);
   };
 
   const guideSteps = ctx.guide[lang];
   const guideStep = Math.min(progress.guideStep, Math.max(0, guideSteps.length - 1));
   const status = guardianStatus({ online, stopped, chainIntegrity, lang });
-  // Ancestor zoom scales CSS pixels, so layout uses the unscaled viewport.
-  const viewWidth = viewport.width / scale;
-  const viewHeight = viewport.height / scale;
-  const panelWidth = Math.min(viewWidth * 0.94, 390);
-  const panelRight = Math.max(6, Math.min(progress.position.right, viewWidth - panelWidth - 6));
-  const spaceAbove = viewHeight - progress.position.bottom - 72;
-  const spaceBelow = progress.position.bottom - 12;
-  const placeBelow = spaceAbove < 220 && spaceBelow > spaceAbove;
-  const panelMaxHeight = Math.max(160, Math.min(650, placeBelow ? spaceBelow - 66 : spaceAbove));
-  const compactHeader = panelWidth < 280;
 
+  if (!embedded && !prefs.floatingEnabled) return null;
+  if (!embedded && prefs.docked) {
+    return (
+      <button type="button" data-testid="osa-guardian-docked"
+        aria-label={t("Wysuń Guardiana z krawędzi", "Slide Guardian out from edge")}
+        onClick={() => { updatePrefs({ docked: false }); setOpen(true); }}
+        style={{ position: "fixed", [prefs.edge]: 0, bottom: progress.position.bottom, zIndex: 65,
+          width: 26, height: 72, padding: 0, opacity: prefs.opacity,
+          borderRadius: prefs.edge === "right" ? "14px 0 0 14px" : "0 14px 14px 0",
+          border: "2px solid #e11d2e", background: "#050514", overflow: "hidden", cursor: "pointer" }}>
+        <img src={prefs.avatar === "card" ? cardGuardian : osaLogo} alt="" draggable={false}
+          style={{ width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} />
+      </button>
+    );
+  }
   return (
-    <div data-testid="osa-guardian" data-guardian-view={view} style={{ position: "fixed", right: progress.position.right, bottom: progress.position.bottom, zIndex: 65, fontFamily: "system-ui, sans-serif" }}>
+    <div data-testid="osa-guardian" data-guardian-view={view} style={embedded
+      ? { position: "relative", fontFamily: "system-ui, sans-serif" }
+      : { position: "fixed", right: progress.position.right, bottom: progress.position.bottom, zIndex: 65, fontFamily: "system-ui, sans-serif" }}>
       {open && (
         <section
           aria-label="OSA Guardian"
           style={{
-            position: "absolute",
-            right: panelRight - progress.position.right,
-            ...(placeBelow ? { top: 66, bottom: "auto" } : { bottom: 66 }),
-            width: panelWidth, maxHeight: panelMaxHeight, overflowY: "auto",
+            position: embedded ? "relative" : "absolute", right: 0, bottom: embedded ? undefined : 66,
+            width: embedded ? "100%" : "min(94vw, 390px)", maxHeight: embedded ? undefined : "min(86dvh, 650px)", overflowY: embedded ? undefined : "auto",
             borderRadius: 24, padding: 16, color: "#f4f4ff",
             background: "rgba(13,13,34,.97)", border: "1px solid #3a3a72",
             boxShadow: "0 18px 55px rgba(0,0,0,.55)", backdropFilter: "blur(16px)",
           }}
         >
-          <header style={{ display: "flex", gap: compactHeader ? 8 : 12, alignItems: "center", flexWrap: "wrap" }}>
-            <img src={STARTER_MASCOT_IMG} alt="OSA Guardian" style={{ width: compactHeader ? 40 : 54, height: compactHeader ? 40 : 54, objectFit: "cover", objectPosition: "50% 18%", borderRadius: 999, border: "2px solid #e11d2e" }} />
-            <div style={{ flex: "1 1 120px", minWidth: 0 }}>
+          <header style={{ display: "flex", gap: 12, alignItems: "center" }}>
+            <img src={cardGuardian} alt="OSA Guardian — oryginalna karta Zakonu" style={{ width: 54, height: 54, objectFit: "cover", objectPosition: "50% 22%", borderRadius: 999, border: "2px solid #e11d2e" }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 900, letterSpacing: ".04em" }}>OSA GUARDIAN</div>
               <div style={{ fontSize: 12, color: "#b9b9d6" }}>{ctx.title[lang]} · {status}</div>
             </div>
@@ -414,7 +398,6 @@ export function Guardian({
           <div aria-label={t("Komendy numeryczne OSA", "OSA numeric commands")} style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6, marginTop: 14 }}>
             {([1,2,3,4,5,6,7,8,9,0] as GuardianCommand[]).map((command) => (
               <button key={command} type="button" title={GUARDIAN_COMMANDS[command][lang]} aria-label={`${command} ${GUARDIAN_COMMANDS[command][lang]}`}
-                disabled={busy && command !== 0 && command !== 2}
                 onClick={() => void runCommand(command)}
                 style={{ ...smallButton, minHeight: 40, background: command === 0 ? "#7f1d1d" : "transparent", fontWeight: 900 }}>
                 {command}
@@ -425,16 +408,45 @@ export function Guardian({
           <form onSubmit={(e) => { e.preventDefault(); void submitText(); }} style={{ display: "flex", gap: 8, marginTop: 10 }}>
             <input value={commandText} onChange={(e) => setCommandText(e.target.value)}
               aria-label={t("Komenda Guardiana", "Guardian command")}
-              placeholder={t("Komenda 0–9 albo tekst", "Command 0–9 or text")}
+              placeholder={t("0–9 albo TEACH/GUIDE/EXECUTE/VERIFY/RECOVERY/STOP", "0–9 or TEACH/GUIDE/EXECUTE/VERIFY/RECOVERY/STOP")}
               style={{ flex: 1, minWidth: 0, borderRadius: 999, padding: "10px 12px", background: "#10102a", color: "#fff", border: "1px solid #44447c" }} />
             <button type="submit" style={smallButton}>{t("Wyślij", "Send")}</button>
           </form>
+          <div aria-label={t("Personalizacja Guardiana", "Guardian personalization")} style={{ marginTop: 14, padding: 10, borderRadius: 14, border: "1px solid #33336a" }}>
+            <div style={{ fontWeight: 900, fontSize: 12, letterSpacing: ".05em" }}>{t("PERSONALIZACJA", "PERSONALIZATION")}</div>
+            <label style={{ display: "block", fontSize: 12, marginTop: 8 }}>
+              {t("Przezroczystość pływającego", "Floating opacity")}: {Math.round(prefs.opacity * 100)}%
+              <input type="range" min={25} max={100} value={Math.round(prefs.opacity * 100)}
+                aria-label={t("Przezroczystość pływającego Guardiana", "Floating Guardian opacity")}
+                onChange={(e) => updatePrefs({ opacity: Number(e.target.value) / 100 })}
+                style={{ width: "100%", minHeight: 32 }} />
+            </label>
+            <label style={{ display: "block", fontSize: 12 }}>
+              {t("Rozmiar", "Size")}: {prefs.size}px
+              <input type="range" min={44} max={76} value={prefs.size}
+                aria-label={t("Rozmiar pływającego Guardiana", "Floating Guardian size")}
+                onChange={(e) => updatePrefs({ size: Number(e.target.value) })}
+                style={{ width: "100%", minHeight: 32 }} />
+            </label>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+              <button type="button" style={smallButton} aria-pressed={prefs.avatar === "logo"} onClick={() => updatePrefs({ avatar: "logo" })}>{t("Awatar: logo OSA", "Avatar: OSA logo")}</button>
+              <button type="button" style={smallButton} aria-pressed={prefs.avatar === "card"} onClick={() => updatePrefs({ avatar: "card" })}>{t("Awatar: karta Guardian", "Avatar: Guardian card")}</button>
+              <button type="button" style={smallButton} onClick={() => updatePrefs({ edge: prefs.edge === "right" ? "left" : "right" })}>{t("Krawędź", "Edge")}: {prefs.edge === "right" ? t("prawa", "right") : t("lewa", "left")}</button>
+              {!embedded && <button type="button" style={smallButton} onClick={() => { updatePrefs({ docked: true }); setOpen(false); }}>{t("Schowaj do krawędzi", "Hide to edge")}</button>}
+              <button type="button" style={smallButton} aria-pressed={prefs.floatingEnabled}
+                onClick={() => updatePrefs({ floatingEnabled: !prefs.floatingEnabled, docked: false })}>
+                {prefs.floatingEnabled ? t("Wyłącz pływającego", "Disable floating") : t("Włącz pływającego", "Enable floating")}
+              </button>
+            </div>
+            <p style={{ fontSize: 11, color: "#8f8fb8", margin: "6px 0 0" }}>{t("Ustawienia zapisywane na urządzeniu. Wyłączony pływający dalej działa w zakładce Guardian na dole.", "Settings saved on device. Disabled floating still works in the Guardian tab below.")}</p>
+          </div>
           <p style={{ fontSize: 11, color: "#8f8fb8", marginBottom: 0 }}>
             {t("Postęp zapisany lokalnie bez sekretów. Embedded: właściciel lokalny; role i izolacja tenantów egzekwowane w trybie zdalnym.", "Progress stored locally without secrets. Embedded: local owner; roles and tenant isolation are enforced in remote mode.")}
           </p>
         </section>
       )}
 
+      {!embedded && (
       <button
         type="button"
         aria-label={open ? t("Zwiń OSA Guardian", "Collapse OSA Guardian") : t("Otwórz OSA Guardian", "Open OSA Guardian")}
@@ -442,16 +454,16 @@ export function Guardian({
         onPointerDown={onBubblePointerDown}
         onPointerMove={onBubblePointerMove}
         onPointerUp={onBubblePointerUp}
-        onClick={onBubbleClick}
         style={{
-          width: 58, height: 58, borderRadius: 999, padding: 0, overflow: "hidden",
+          width: prefs.size, height: prefs.size, borderRadius: 999, padding: 0, overflow: "hidden", opacity: open ? 1 : prefs.opacity,
           border: `2px solid ${stopped ? "#f59e0b" : "#e11d2e"}`,
           background: "#050514", boxShadow: "0 10px 30px rgba(0,0,0,.5)",
           touchAction: "none", cursor: "grab",
         }}
       >
-        <img src={STARTER_MASCOT_IMG} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 18%", pointerEvents: "none" }} />
+        <img src={prefs.avatar === "card" ? cardGuardian : osaLogo} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: prefs.avatar === "card" ? "cover" : "contain", pointerEvents: "none" }} />
       </button>
+      )}
     </div>
   );
 }

@@ -13,13 +13,17 @@ import type { Ctx } from "../shim/space-sdk/index";
 import { Actions } from "./src/actions";
 import { privilegedHandlers } from "./src/privileged";
 import * as schema from "./src/schema";
-import { authenticate, handleAuth, initAuth, MEMBER_READ_ACTIONS, type Principal } from "./auth";
+import { authenticate, handleAuth, initAuth, MEMBER_READ_ACTIONS, unsafeBindReason, type Principal } from "./auth";
 import { handlePairRequest } from "./pairing";
 
 const ROOT = process.env.OSA_ROOT ? resolve(process.env.OSA_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1";
 const API_TOKEN = process.env.OSA_API_TOKEN ?? "";
+{
+  const unsafe = unsafeBindReason(HOST, API_TOKEN);
+  if (unsafe) { console.error(`STOP fail-closed: ${unsafe}`); process.exit(1); }
+}
 const DATA_DIR = resolve(process.env.OSA_DATA_DIR ?? join(ROOT, "data"));
 const DB_PATH = resolve(process.env.OSA_DB ?? join(DATA_DIR, "osa-proof.db"));
 const BLOB_DIR = join(DATA_DIR, "blobs");

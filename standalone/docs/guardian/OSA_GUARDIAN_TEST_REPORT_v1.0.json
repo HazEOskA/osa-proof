@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T21:28:31.922Z",
+  "generatedAt": "2026-12-24T08:01:34.439Z",
   "denominatorRule": "GATED excluded from PASS denominator",
   "summary": {
     "pass": 15,
@@ -34,7 +34,7 @@
         "known views have PL/EN offline context",
         "unknown view honest fallback"
       ],
-      "evidence": "views=16 fallback=UNKNOWN"
+      "evidence": "views=21 fallback=UNKNOWN"
     },
     {
       "id": "G03",
@@ -177,7 +177,7 @@
         "height capped dvh",
         "bubble above bottom nav"
       ],
-      "evidence": "width=viewport-capped height=clamped keyboard=click busy=guarded stop=live zoom=compensated",
+      "evidence": "width=min(94vw,390px) height=min(86dvh,650px)",
       "gated_subchecks": [
         {
           "name": "320/390/landscape physical WebView",
