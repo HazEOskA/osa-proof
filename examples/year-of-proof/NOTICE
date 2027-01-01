@@ -1,0 +1,7 @@
+THE YEAR OF PROOF — OSA-DEV-NEWYEAR-001
+Built as an isolated archive module for HazEOskA/osa-proof, Apache-2.0.
+Adapted canonical JSON and Merkle hashing from OSA Proof at commit 212c3c47a270c1d5f1d5e4a94e6f191ede0c325f:
+https://github.com/HazEOskA/osa-proof/blob/212c3c47a270c1d5f1d5e4a94e6f191ede0c325f/packages/proof-core/src/canonical.ts
+https://github.com/HazEOskA/osa-proof/blob/212c3c47a270c1d5f1d5e4a94e6f191ede0c325f/packages/proof-core/src/merkle.ts
+Changes: browser-compatible Web Crypto, strict archive schema, explicit count/index-bound inclusion verification, separate archive digest and Solana Memo protocol. No changes to the existing OSA Proof Registry or runtime.
+New work prepared with AI assistance, 2026-12-31. Author to review before publication.

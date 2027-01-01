@@ -1,0 +1,21 @@
+{
+  "name": "osa-year-of-proof",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "seal": "node cli.mjs seal",
+    "verify": "node cli.mjs verify",
+    "memo": "node cli.mjs memo",
+    "anchor:verify": "node cli.mjs anchor-verify",
+    "anchor:prepare": "node cli.mjs anchor-prepare",
+    "verify:record": "node cli.mjs verify-record",
+    "build:standalone": "node build-standalone.mjs"
+  }
+}

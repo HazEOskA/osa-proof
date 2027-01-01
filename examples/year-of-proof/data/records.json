@@ -1,0 +1,299 @@
+[
+  {
+    "id": "memory-controller",
+    "date": "2026-05-10",
+    "title": "Replace README with Project Memory Controller overview",
+    "description": "I began making project state and memory explicit rather than trusting a model to remember everything.",
+    "category": "Memory",
+    "source": {
+      "kind": "github_commit",
+      "repo": "HazEOskA/project-memory-controller",
+      "sha": "dcee8f27a1ded640c5db34cf54cf6fe5977885f8",
+      "url": "https://github.com/HazEOskA/project-memory-controller/commit/dcee8f27a1ded640c5db34cf54cf6fe5977885f8",
+      "observedAt": "2026-12-31",
+      "scope": "Public commit metadata; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "apr-runner",
+    "date": "2026-07-14",
+    "title": "feat: add declarative mission runner and gvisor backend",
+    "description": "The focus moved from chat output to repeatable agent missions and isolated execution.",
+    "category": "Execution",
+    "source": {
+      "kind": "github_commit",
+      "repo": "HazEOskA/agent-proof-runtime",
+      "sha": "fcfb7d0e4b54021422294a41681f81283e617127",
+      "url": "https://github.com/HazEOskA/agent-proof-runtime/commit/fcfb7d0e4b54021422294a41681f81283e617127",
+      "observedAt": "2026-12-31",
+      "scope": "Public commit metadata; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "nsjail-334",
+    "date": "2026-10-02",
+    "title": "mnt: fail closed when explicit security mount flags cannot be applied",
+    "description": "My contribution to an external open-source project was merged. A concrete milestone in learning systems engineering.",
+    "category": "Open source",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "google/nsjail",
+      "number": 334,
+      "sha": "4ff54a6e0d5b65a0e1633d6e2fd1425ba6c882ce",
+      "url": "https://github.com/google/nsjail/pull/334",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "osa-55",
+    "date": "2026-11-18",
+    "title": "OSA GOD RUNTIME M1-M8: local runtime integration",
+    "description": "The OSA Proof local runtime integration was merged.",
+    "category": "Execution",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/osa-proof",
+      "number": 55,
+      "sha": "8180e20d11bf0ecfa2f954baa9c393657394592b",
+      "url": "https://github.com/HazEOskA/osa-proof/pull/55",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "osa-59",
+    "date": "2026-11-27",
+    "title": "Sign Ollama Durable chat results and add a Solana Devnet proof registry",
+    "description": "Signed agent results and a Devnet registry became part of the proof-first framework. The historical registry evidence is linked separately.",
+    "category": "Proof",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/osa-proof",
+      "number": 59,
+      "sha": "fce23a1aacd105c840e6ca7bd8f58e5214c5b5bc",
+      "url": "https://github.com/HazEOskA/osa-proof/pull/59",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "storage-import",
+    "date": "2026-12-19",
+    "title": "fix(storage): preserve imports with repeated links and normalized tags",
+    "description": "Memory imports needed deterministic deduplication and regression coverage.",
+    "category": "Memory",
+    "source": {
+      "kind": "github_commit",
+      "repo": "HazEOskA/neurosa-human-brain",
+      "sha": "0debf4ea803bd4a0342df268ebd2feba65eeba67",
+      "url": "https://github.com/HazEOskA/neurosa-human-brain/commit/0debf4ea803bd4a0342df268ebd2feba65eeba67",
+      "observedAt": "2026-12-31",
+      "scope": "Public commit metadata; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "cloud-14",
+    "date": "2026-12-26",
+    "title": "Require admin login to list private repositories",
+    "description": "Access control for private repository listing was merged.",
+    "category": "Infrastructure",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/osa-cloud-workspace",
+      "number": 14,
+      "sha": "fba12e140c5829fd73cf3759f4fc6bd23f2ae9ad",
+      "url": "https://github.com/HazEOskA/osa-cloud-workspace/pull/14",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "coding-4",
+    "date": "2026-12-26",
+    "title": "Stop tasks from hanging forever after a function timeout",
+    "description": "Work on durable execution included an explicit timeout boundary.",
+    "category": "Execution",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/coding-agent-platform",
+      "number": 4,
+      "sha": "6444125e8c2fd2f321953bdf2835a25a7a9844e0",
+      "url": "https://github.com/HazEOskA/coding-agent-platform/pull/4",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "neurosa-18",
+    "date": "2026-12-26",
+    "title": "feat(ui): transfer memory to phone using a QR code",
+    "description": "A mobile handoff feature connected memory to a second device.",
+    "category": "Memory",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/neurosa-human-brain",
+      "number": 18,
+      "sha": "7256c3f0157f53b2cf1cb98947d91a7172eccbad",
+      "url": "https://github.com/HazEOskA/neurosa-human-brain/pull/18",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "cloud-15",
+    "date": "2026-12-27",
+    "title": "Connect the Vercel panel to Google Cloud without static keys",
+    "description": "The code for a keyless cloud connection was merged; live cloud operation is not asserted here.",
+    "category": "Infrastructure",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/osa-cloud-workspace",
+      "number": 15,
+      "sha": "19cba3f2e5ab57d8d26d00c770fb38624607e692",
+      "url": "https://github.com/HazEOskA/osa-cloud-workspace/pull/15",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "neurosa-19",
+    "date": "2026-12-27",
+    "title": "feat(hermes): add neurosa-memory memory provider plugin",
+    "description": "The Hermes memory provider was merged into NeurOSA.",
+    "category": "Memory",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/neurosa-human-brain",
+      "number": 19,
+      "sha": "8808ba424c81f911e7a48237298cdf134d86fb6b",
+      "url": "https://github.com/HazEOskA/neurosa-human-brain/pull/19",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "neurosa-20",
+    "date": "2026-12-27",
+    "title": "fix(hermes): clarify token setup for neurosa-memory",
+    "description": "Configuration guidance made the memory provider easier to connect correctly.",
+    "category": "Memory",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/neurosa-human-brain",
+      "number": 20,
+      "sha": "a9f534e21f60c38d3a46a8247f70c1995fea8d35",
+      "url": "https://github.com/HazEOskA/neurosa-human-brain/pull/20",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "neurosa-21",
+    "date": "2026-12-29",
+    "title": "Ghost Memory Lab: one component for landing, console and Hermes plugin",
+    "description": "A shared visualization unified three surfaces of the memory project.",
+    "category": "Memory",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/neurosa-human-brain",
+      "number": 21,
+      "sha": "98964ce4bacbd5410684b5f033431d5dfcc1cbcf",
+      "url": "https://github.com/HazEOskA/neurosa-human-brain/pull/21",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "truman-1",
+    "date": "2026-12-30",
+    "title": "Merge Hydra Reality Engine v0.1-v0.3 into main",
+    "description": "World simulation rules and persistent processes were brought together.",
+    "category": "Simulation",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/truman-show-ai",
+      "number": 1,
+      "sha": "cd2e6715299b795d29b0e7cdf67f4841000db4df",
+      "url": "https://github.com/HazEOskA/truman-show-ai/pull/1",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "truman-7",
+    "date": "2026-12-30",
+    "title": "Add THE BUILDING: a closed 3D world simulation with 24 residents",
+    "description": "A closed world with 24 simulated residents became a concrete software milestone.",
+    "category": "Simulation",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/truman-show-ai",
+      "number": 7,
+      "sha": "ec1730ad997d172d5c37632b757fa667c678c367",
+      "url": "https://github.com/HazEOskA/truman-show-ai/pull/7",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "neurosa-23",
+    "date": "2026-12-31",
+    "title": "NeurOSA One: fact lifecycle, read traces and execution control",
+    "description": "The last day of the year brought fact lifecycle and traceability changes.",
+    "category": "Memory",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/neurosa-human-brain",
+      "number": 23,
+      "sha": "35351ccc9247bc54d106d6ce5e0d3eff1c896be7",
+      "url": "https://github.com/HazEOskA/neurosa-human-brain/pull/23",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  },
+  {
+    "id": "neurosa-24",
+    "date": "2026-12-31",
+    "title": "Add project-scoped ACTIONABLE recall for Hermes and Hydra",
+    "description": "The year ended with project-scoped actionable recall, continuing the memory-versus-authority theme.",
+    "category": "Memory",
+    "source": {
+      "kind": "github_merged_pr",
+      "repo": "HazEOskA/neurosa-human-brain",
+      "number": 24,
+      "sha": "4504e37e05efaddb66d8c4a676e2b7cf6ad5cb89",
+      "url": "https://github.com/HazEOskA/neurosa-human-brain/pull/24",
+      "author": "HazEOskA",
+      "merged": true,
+      "observedAt": "2026-12-31",
+      "scope": "GitHub confirmed merge; not proof of deployment or runtime success."
+    }
+  }
+]
