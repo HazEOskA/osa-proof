@@ -45,6 +45,11 @@ function eligibility(a: ProviderAdapter, req: RoutingRequest, mode: RoutingMode)
   if (req.acl_allowed_provider_ids && !req.acl_allowed_provider_ids.includes(a.provider_id)) return "poza ACL";
   for (const c of req.required_capabilities ?? []) if (!a.capabilities.includes(c)) return `brak capability ${c}`;
   if (a.health_status === "BLOCKED") return "status BLOCKED";
+  // v51: AUTO nie claimuje ROUTED dla unverified / health UNKNOWN —
+  // taki dostawca jest kandydatem GATED/UNKNOWN do weryfikacji,
+  // nie trasą. Ręczny wybór (MANUAL) zostaje decyzją człowieka.
+  if (mode === "AUTO" && (a.verification_status !== "verified-live" || a.health_status === "UNKNOWN"))
+    return `AUTO: kandydat GATED/UNKNOWN (verification=${a.verification_status}, health=${a.health_status}) — nie ROUTED bez weryfikacji`;
   const budget = req.budget_eur ?? 0;
   if (mode === "FREE_ONLY" && a.pricing_policy !== "free") return "FREE_ONLY: koszt niepotwierdzony jako free";
   if (!costAllowed(a, budget)) return a.pricing_policy === "unknown" ? "nieznany koszt = blokada" : "płatny poza budżetem (brak płatnego fallbacku)";

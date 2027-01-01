@@ -17,7 +17,7 @@
 //   GET  /preview                        -> { url }  (podgląd serwowany przez workera)
 // Odpowiedź spoza kontraktu / 404 / timeout = BLOCKED, nie zgadywanie.
 
-import { durableRemove, durableSet } from "../durable-config";
+import { durableRemove, durableSet, getSecret } from "../durable-config";
 export type WorkerConfig = { url: string };
 
 export type WorkerHealth = {
@@ -57,7 +57,7 @@ export type ExecResult = {
 };
 
 const URL_KEY = "osa-codespace-worker-url";
-const TOKEN_KEY = "osa-codespace-worker-token"; // v17: trwały (localStorage + Preferences), przeżywa restart i aktualizację
+const TOKEN_KEY = "osa-codespace-worker-token"; // P0-02 v51: bezpieczny magazyn platformowy + cache pamięci, nie plaintext
 
 export function loadWorkerConfig(): WorkerConfig {
   try {
@@ -81,7 +81,7 @@ export function saveWorkerConfig(url: string, token: string): void {
 
 export function hasWorkerToken(): boolean {
   try {
-    return Boolean(window.localStorage.getItem(TOKEN_KEY) ?? window.sessionStorage.getItem(TOKEN_KEY));
+    return Boolean(getSecret(TOKEN_KEY));
   } catch {
     return false;
   }
@@ -105,7 +105,7 @@ export function normalizeWorkerUrl(raw: string): string {
 
 function authHeaders(): Record<string, string> {
   try {
-    const token = window.localStorage.getItem(TOKEN_KEY) ?? window.sessionStorage.getItem(TOKEN_KEY);
+    const token = getSecret(TOKEN_KEY);
     return token ? { Authorization: `Bearer ${token}` } : {};
   } catch {
     return {};

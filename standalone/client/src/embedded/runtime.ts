@@ -9,7 +9,7 @@
 //
 // Uczciwie GATED w trybie wbudowanym: privileged Termux SSH (brak proxy
 // Tailscale/ssh w WebView), wbudowany model i generowanie grafik bez
-// skonfigurowanego endpointu inference (localStorage osa-inference).
+// skonfigurowanego endpointu inference (secure-store osa-inference).
 // Akcje sieciowe (MCP, anchor Solana, GitHub API, agenty fleet) działają
 // przez fetch urządzenia, gdy jest sieć; offline zwracają prawdziwy błąd.
 import initSqlJs, { type Database } from "sql.js";
@@ -21,6 +21,7 @@ import * as schema from "../../../server/src/schema";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import { Preferences } from "@capacitor/preferences";
+import { getSecret } from "../durable-config";
 import { setRpcTransport } from "../../../server/src/devnetRpc";
 import { setDockerTransport } from "../../../server/src/dockerSandbox";
 import {
@@ -673,7 +674,7 @@ const blobs: Ctx["blobs"] = {
 
 function inferenceConfig(): { base: string; model: string; key?: string } | null {
   try {
-    const raw = localStorage.getItem("osa-inference");
+    const raw = getSecret("osa-inference"); // P0-02: cache pamięci z secure-store
     if (!raw) return null;
     const cfg = JSON.parse(raw);
     if (cfg?.base && cfg?.model) return cfg;

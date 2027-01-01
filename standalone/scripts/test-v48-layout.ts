@@ -92,7 +92,7 @@ await check("5 maskotka mniejsza, proporcja karty zachowana, pigułka zostaje", 
 });
 
 await check("6 motyw i teksty bez zmian, zero nowych funkcji", () => {
-  assert(home.includes('bg: "#190f0e"'), "brązowa paleta przestrzeni");
+  assert(home.includes('bg: "var(--bg)"'), "brązowa paleta przestrzeni (token --bg=#190f0e)");
   assert(home.includes("Co robimy dziś?") && home.includes("Zapytaj OSA…"),
     "teksty home bez zmian");
   assert(home.includes("Przeglądaj workspace") && home.includes("Wyjaśnij receipt"),
@@ -101,9 +101,9 @@ await check("6 motyw i teksty bez zmian, zero nowych funkcji", () => {
 });
 
 await check("7 wersja 48/1.46 w gradle/docs/UI, brak nowej migracji SQL", () => {
-  assert(gradle.includes("versionCode 50") && gradle.includes('versionName "1.48"'),
+  assert(gradle.includes("versionCode 51") && gradle.includes('versionName "1.49"'),
     "gradle 48/1.46");
-  assert(docs.includes("APK v50 / 1.48") && docs.includes("286 akcji"), "docs v48");
+  assert(docs.includes("APK v51 / 1.49") && docs.includes("286 akcji"), "docs v48");
   assert(app.includes('name: "OSA IDE + SDK (v48)"'), "hub v48");
   const mig = readdirSync(join(ROOT, "drizzle")).filter((f) => f.endsWith(".sql")).sort();
   assert(mig.at(-1) === "0016_workspace_loops.sql", `ostatnia migracja ${mig.at(-1)}`);

@@ -102,13 +102,16 @@ import { AgentProfileScreen } from "./AgentProfile";
 import { FeedScreen, IdeasScreen } from "./IdeasFeed";
 import { AgentGarageScreen } from "./AgentGarage";
 import { ConnectGateScreen } from "./ConnectGate";
+// MainDesktopScreen: martwy ekran (importowany, nierenderowany) —
+// oznaczony w mapie dedup v51, plik zostaje (snapshot bez deletions),
+// nie wpinać bez decyzji Osy.
 import { MainDesktopScreen } from "./MainDesktop";
+void MainDesktopScreen;
 import { SandboxScreen } from "./SandboxView";
 import { TestHubScreen } from "./testhub/TestHub";
 import { ContentAddonsScreen } from "./ContentAddons";
 import { IdeSdkScreen } from "./IdeSdk";
 import { AgentHubScreen } from "./AgentHub";
-import { ImportStatePanel } from "./ImportState";
 import { HomeV46 } from "./HomeV46";
 import { SettingsHub } from "./SettingsHub";
 import { hubCounts } from "./testhub/registry";
@@ -174,7 +177,8 @@ type View =
   | "testhub"
   | "content"
   | "idesdk"
-  | "settingsClassic"
+  | "settingsClassic" // v51 alias -> settings (historia/deep-link nie wybucha)
+  | "security"
   | "parity"
   | "soon";
 
@@ -352,7 +356,7 @@ const GATE_ROWS: { name: string; status: Status; proof: string }[] = [
   { name: "NeurOSA N8 · HISTORY contract", status: "WORKING", proof: `PR #${N8.pr} „${N8.title}" zmergowany do maina ${N8.mergedAt} (commit ${N8.commitShort}, ${N8.diff}, ${N8.commits} commitów, ${N8.checks} checks): ${N8.summary} ${N8.validation} Granica: ${N8.gate}` },
   { name: "Plugins", status: "NIEZWERYFIKOWANY", proof: "Settings → Plugins: manifest webhookowy, zdarzenia receipt.sealed/anchored/verification.done, log dostaw; WORKING po pierwszej udanej dostawie" },
   { name: "Rejestr kontraktu v0", status: "WORKING", proof: "Home → Dowód → Rejestr kontraktu v0: publiczne paszporty Osmana/Researchera/Reviewera z key_id i statusem ACTIVE/RETIRED, łańcuch receiptów rcp_39b908fc → rcp_595af44c z ogniwem prev_receipt_hash, evidence kontraktu 002 i polityka READ_ONLY. Import bundle OSA-CONTRACT-REGISTRY/0.1 gate'em człowieka z walidacją serwerową (hashe SHA-256, podpisy Ed25519 kluczami publicznymi z paszportów, policy_hash, output_hash, budżet/human gate); podmieniony receipt = FAIL bez zapisu, każdy odczyt rewaliduje zapisany bundle. Zero kluczy prywatnych; backup/recovery tożsamości, zapis do NeurOSA i anchor tego kontraktu GATED" },
-  { name: "Biblioteka integracji + ustawienia globalne", status: "WORKING", proof: "Settings/Home → Integracje: katalog pluginów, skilli, konektorów, MCP, harnessów i modeli z szukajką i kategoriami, statusy WORKING/GATED/UNKNOWN/SOON liczone server-side z prawdziwego stanu, włączenie/wyłączenie i sekrety wyłącznie gate'em człowieka i server-side (redacted). 3 ustawienia globalne zapisane w backendzie: globalny model, globalny harness i globalny profil MCP — domyślny wybór zadania w Code i profil MCP agenta. DeepSeek Harness i modele DeepSeek coding wybieralne w Code, status GATED do klucza/wykonawcy i dowodu wykonania" },
+  { name: "Biblioteka integracji + ustawienia globalne", status: "WORKING", proof: "Settings/Home → Integracje: katalog pluginów, skilli, konektorów, MCP, harnessów i modeli z szukajką i kategoriami, statusy WORKING/GATED/UNKNOWN/SOON liczone server-side z prawdziwego stanu, włączenie/wyłączenie i sekrety wyłącznie gate'em człowieka i server-side (redacted). 3 ustawienia integracji zapisane w backendzie: globalny model, globalny harness i globalny profil MCP — domyślny wybór zadania w Code i profil MCP agenta. DeepSeek Harness i modele DeepSeek coding wybieralne w Code, status GATED do klucza/wykonawcy i dowodu wykonania" },
   { name: "Desktop Commander Remote MCP", status: "GATED", proof: "Settings → MCP / Integracje: nazwana integracja zamiast generycznego tunelu URL/token — endpoint https://mcp.desktopcommander.app/mcp, OAuth, urządzenie OSA, PowerShell domyślną powłoką, wymagany User-Agent: MuseAgent (bez niego HTTP 403). Kontrakt GATED READ_ONLY, połączenie dziś UNKNOWN, ostatni twardy dowód 12.12.2026 list-tools PASS. Osobny backend OAuth tej przestrzeni niepodpięty, credential Muse niekopiowany, allowlista pusta na start: etap 1 wyłącznie list_devices, get_config osobno zatwierdzane, zapisy/komendy PowerShella poza scope, każde wywołanie gate'em człowieka + receipt bez sekretów" },
   { name: "Self-Hosted Instances", status: "NIEZWERYFIKOWANY", proof: "Settings → Self-Hosted: eksport całego stanu bez sekretów, import z walidacją łańcucha i gate człowieka, instrukcja docker-compose/env z bieżącej konfiguracji; WORKING po zweryfikowanym eksporcie/imporcie. Runtime na AWS to osobna instancja użytkownika, nie deploy z tej przestrzeni" },
   { name: "Push notifications", status: "NIEZWERYFIKOWANY", proof: "inbox w aplikacji z licznikiem nieprzeczytanych na zdarzenia receipt.sealed/anchored, verification.done, plugin.failed, agent.reply + opcjonalny kanał webhook/ntfy server-side z logiem dostaw; WORKING po pierwszej dostawie/testowym powiadomieniu, bez kanału zewnętrznego działa tylko inbox" },
@@ -423,7 +427,10 @@ export function App() {
   // już obecnego w stosie przycina stos (dock/cykle bez pętli).
   const viewRef = useRef<View>(view);
   const historyRef = useRef<View[]>([]);
-  const setView = (v: View) => {
+  const setView = (rawV: View) => {
+    // v51 dedup: settingsClassic scalone w SettingsHub — alias na
+    // settings, żeby historia i stare deep-linki nie wybuchały.
+    const v: View = rawV === "settingsClassic" ? "settings" : rawV;
     const cur = viewRef.current;
     if (v === cur) return;
     const h = historyRef.current;
@@ -502,6 +509,7 @@ export function App() {
     desktopQ.data?.mainConversationId ?? convs.data?.conversations[0]?.id ?? null,
   );
   const goModule = (v: string) => {
+    if (v === "settingsClassic") return setView("settings");
     if (v === "chat") return openChatList();
     if (v === "soon-parity") return setView("parity");
     setView(v as View);
@@ -801,11 +809,11 @@ export function App() {
     );
   };
   const museIcon = (id: string, active: boolean) => {
-    const color = active ? "#190f0e" : "#cbb3aa";
+    const color = active ? "var(--bg)" : "var(--icon-inactive)";
     const common = { size: 25, color, strokeWidth: 1.7 } as const;
-    if (id === "chat") return <MessageSquare {...common} fill={active ? "#190f0e" : "none"} />;
+    if (id === "chat") return <MessageSquare {...common} fill={active ? "var(--bg)" : "none"} />;
     if (id === "spaces") return <LayoutGrid {...common} />;
-    if (id === "ideas") return <Lightbulb {...common} fill={active ? "#190f0e" : "none"} />;
+    if (id === "ideas") return <Lightbulb {...common} fill={active ? "var(--bg)" : "none"} />;
     if (id === "feed") return <Newspaper {...common} />;
     if (id === "tasks") return <ListChecks {...common} />;
     if (id === "agent") return <Bot {...common} />;
@@ -886,7 +894,7 @@ export function App() {
                 className="osa-dock-icon relative grid place-items-center rounded-full"
                 style={
                   active
-                    ? { background: "#d9c3ba", width: 44, maxWidth: "100%", height: 32 }
+                    ? { background: "var(--dock-pill)", width: 44, maxWidth: "100%", height: 32 }
                     : { height: 36 }
                 }
               >
@@ -895,7 +903,7 @@ export function App() {
                   <span
                     aria-hidden
                     className="absolute -top-1 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-0.5 text-[9px] font-black"
-                    style={{ background: "#FF453A", color: "#fff" }}
+                    style={{ background: "var(--broken)", color: "var(--bg)" }}
                   >
                     {(ideasFeedBadges.data?.newIdeas ?? 0) > 99 ? "99+" : (ideasFeedBadges.data?.newIdeas ?? 0)}
                   </span>
@@ -904,7 +912,7 @@ export function App() {
                   <span
                     aria-hidden
                     className="absolute -top-1 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-0.5 text-[9px] font-black"
-                    style={{ background: "#FF453A", color: "#fff" }}
+                    style={{ background: "var(--broken)", color: "var(--bg)" }}
                   >
                     {(ideasFeedBadges.data?.unreadFeed ?? 0) > 99 ? "99+" : (ideasFeedBadges.data?.unreadFeed ?? 0)}
                   </span>
@@ -913,7 +921,7 @@ export function App() {
                   <span
                     aria-hidden
                     className="absolute -top-1 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-0.5 text-[9px] font-black"
-                    style={{ background: "#FFD60A", color: "#190f0e" }}
+                    style={{ background: "var(--soon)", color: "var(--bg)" }}
                   >
                     {data.notifications.unread > 99 ? "99+" : data.notifications.unread}
                   </span>
@@ -1187,7 +1195,7 @@ export function App() {
                 />
                 <span className="text-[15px] font-semibold text-white/70">OSA Proof</span>
               </span>
-              <p className="text-[13px] font-semibold" style={{ color: chain.integrity ? "#30D158" : "#FF453A" }}>
+              <p className="text-[13px] font-semibold" style={{ color: chain.integrity ? "var(--working)" : "var(--broken)" }}>
                 {chain.integrity ? "CHAIN INTEGRITY PASS" : "CHAIN INTEGRITY FAIL"}
               </p>
             </div>
@@ -1200,7 +1208,7 @@ export function App() {
                 <span>{data.anchoredAnchors}/{chain.count} · {anchoredPct}%</span>
               </div>
               <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/18">
-                <div className="h-full rounded-full" style={{ width: `${anchoredPct}%`, background: "#30D158" }} />
+                <div className="h-full rounded-full" style={{ width: `${anchoredPct}%`, background: "var(--working)" }} />
               </div>
             </div>
             <div className="pt-3">
@@ -1211,7 +1219,7 @@ export function App() {
               <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/18">
                 <div
                   className="h-full rounded-full"
-                  style={{ width: chain.integrity ? "100%" : "18%", background: chain.integrity ? "#0A84FF" : "#FF453A" }}
+                  style={{ width: chain.integrity ? "100%" : "18%", background: chain.integrity ? "var(--accent)" : "var(--broken)" }}
                 />
               </div>
             </div>
@@ -1298,7 +1306,7 @@ export function App() {
       false, true,
     );
   }
-  if (view === "settings") {
+  if (view === "settings" || view === "settingsClassic") {
     return shell(
       <>
         <BackHeader title="Ustawienia" onBack={goBack} />
@@ -1720,292 +1728,34 @@ export function App() {
     );
   }
 
-  if (view === "settingsClassic") {
+  if (view === "security") {
+    // v51: kontrolka z dawnych ustawień klasycznych przeniesiona tu
+    // z uczciwym oznaczeniem — klucz security zapisywany server-side,
+    // ale blokada NIE jest egzekwowana (żaden ekran jej nie wymusza).
     const securityLabel =
-      settings.security === "immediately"
-        ? "Immediately"
-        : settings.security === "after-1-min"
-          ? "After 1 min"
-          : "After 15 min";
+      settings.security === "immediately" ? "Natychmiast"
+        : settings.security === "after-1-min" ? "Po 1 min" : "Po 15 min";
     return shell(
       <>
-        <BackHeader title="Settings" onBack={goBack} />
+        <BackHeader title="Bezpieczeństwo — blokada" onBack={goBack} />
         <Card>
           <Row
-            icon={<Palette size={24} />}
-            label="Look & Feel"
-            value={settings.appearance === "system" ? "System" : settings.appearance === "light" ? "Light" : "Dark"}
-            sub="Appearance · Accent · Font · Text Size · Loading Indicator"
-            onClick={() => setView("lookfeel")}
-          />
-          <Row
-            icon={<Sparkles size={24} />}
-            label="Maskotka"
-            sub="startowa Osy albo własna — zdjęcie, AI, galeria Twojej historii"
+            icon={<Lock size={24} />}
+            label="Blokada po bezczynności"
+            value={securityLabel}
+            sub="NIEegzekwowane: wartość zapisywana (klucz security), blokada nie działa — nie udajemy ochrony"
             wrapSub
-            onClick={() => openMascot("settings")}
+            chip="UNKNOWN"
+            onClick={() =>
+              saveSettings.mutate({
+                security:
+                  settings.security === "immediately" ? "after-1-min"
+                    : settings.security === "after-1-min" ? "after-15-min" : "immediately",
+              })
+            }
             last
           />
         </Card>
-
-        <div className="pt-5">
-        <button
-          type="button"
-          aria-label="OSA Proof Devnet — status runtime"
-          onClick={() => setView("runtime")}
-          className="flex w-full items-center gap-3 rounded-full px-6 py-4 text-left text-white"
-          style={{
-            background: "linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, black) 0%, var(--accent) 55%, color-mix(in srgb, var(--accent) 60%, #4a2a8b) 100%)",
-            border: "1px solid color-mix(in srgb, var(--accent) 60%, white)",
-          }}
-        >
-          <span className="flex-1 text-lg font-extrabold tracking-widest">
-            OSA PROOF{" "}
-            <span className="mono ml-1 rounded-sm border-2 border-white px-1.5 py-0.5 text-xs">DEVNET</span>
-          </span>
-          <ChevronRight size={22} />
-        </button>
-        </div>
-
-        <div className="pt-5">
-          <Card>
-            <Row
-              icon={<Users size={24} />}
-              label="Agent"
-              value={settings.agentName}
-              sub={`nazwa, persona, połączenie (${connectionShortLabel(settings.agentConnection)})`}
-              chip={agentStatusLabel(settings.agentStatus)}
-              onClick={() => setView("agentSettings")}
-            />
-            <Row
-              icon={<Users size={24} />}
-              label="Fleet"
-              value={`${data.fleet.agents.length} agentów`}
-              sub={`aktywny ${settings.agentName}, test per agent`}
-              chip={agentStatusLabel(settings.agentStatus)}
-              onClick={() => setView("fleet")}
-            />
-            <Row
-              icon={<Plug size={24} />}
-              label="MCP"
-              value={data.mcp.status === "working" ? `${data.mcp.tools.length} narzędzi` : undefined}
-              sub={
-                data.mcp.status === "unconnected"
-                  ? `NeurOSA: NIEPODPIĘTY — wpisz URL serwera · N8 HISTORY merged (${N8.commitShort})`
-                  : data.mcp.status === "working"
-                    ? `NeurOSA: ${data.mcp.serverName || "serwer MCP"} odpowiada · N8 ${N8.commitShort}`
-                    : `NeurOSA przez MCP — zrób Test połączenia · N8 HISTORY merged (${N8.commitShort})`
-              }
-              chip={mcpStatusLabel(data.mcp.status)}
-              onClick={() => setView("mcp")}
-            />
-            <Row
-              icon={<Puzzle size={24} />}
-              label="Plugins"
-              value={`${data.plugins.enabledCount}/${data.plugins.items.length} wł.`}
-              sub={`manifest webhookowy, log dostaw ${data.plugins.okDeliveries}/${data.plugins.totalDeliveries}`}
-              chip={agentStatusLabel(data.plugins.status)}
-              onClick={() => setView("plugins")}
-            />
-            <Row
-              icon={<Puzzle size={24} />}
-              label="Integracje"
-              value="biblioteka"
-              sub="pluginy, skille, konektory, MCP, harnessy i modele; DeepSeek, 3 ustawienia globalne, Desktop Commander GATED"
-              chip="WORKING"
-              wrapSub
-              onClick={() => setView("integrations")}
-            />
-            <Row
-              icon={<Network size={24} />}
-              label="Provider Hub"
-              value="routing + koszt 0 EUR"
-              sub="dostawcy, tryby routingu, limity i STOP ALL; sekrety server-side, płatny/nieznany koszt zablokowany"
-              chip="WORKING"
-              wrapSub
-              onClick={() => setView("providers")}
-            />
-            <Row
-              icon={<Server size={24} />}
-              label="Self-Hosted Instances"
-              value={`${data.selfHost.receipts} receiptów`}
-              sub="eksport/import stanu bez sekretów + instrukcja docker-compose/env"
-              chip={agentStatusLabel(data.selfHost.status)}
-              onClick={() => setView("selfhosted")}
-              last
-            />
-          </Card>
-        </div>
-
-        <div className="pt-5">
-          <Card>
-            <div
-              className="flex w-full items-center gap-3 px-5 py-4"
-              style={{ borderBottom: "1px solid var(--border)" }}
-            >
-              <button
-                type="button"
-                aria-label="Powiadomienia: inbox i kanały"
-                onClick={() => setView("notifications")}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left"
-              >
-                <span className="relative flex w-8 shrink-0 justify-center">
-                  <Bell size={24} />
-                  {data.notifications.unread > 0 && (
-                    <span
-                      aria-hidden
-                      className="absolute -top-2 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-black"
-                      style={notifyBadgeStyle(data.notifications.categories)}
-                    >
-                      {data.notifications.unread > 99 ? "99+" : data.notifications.unread}
-                    </span>
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[17px] font-extrabold">Notifications</span>
-                  <span className="block truncate text-sm font-semibold text-[var(--dim)]">
-                    {data.notifications.unread > 0
-                      ? data.notifications.categories
-                          .filter((c) => c.unread > 0)
-                          .map((c) => `${c.label} ${c.unread}`)
-                          .join(" · ")
-                      : "inbox przeczytany"}{" "}
-                    · kanał zewnętrzny{" "}
-                    {data.notifications.channelKind === "none"
-                      ? "niepodpięty"
-                      : data.notifications.channelKind}{" "}
-                    · {agentStatusLabel(data.notifications.status)}
-                  </span>
-                </span>
-                <ChevronRight size={20} className="shrink-0 text-[var(--dim)]" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.notifications}
-                aria-label="Powiadomienia"
-                onClick={() => saveSettings.mutate({ notifications: !settings.notifications })}
-                className="relative h-8 w-14 shrink-0 rounded-full"
-                style={{ background: settings.notifications ? "var(--accent)" : "var(--border)" }}
-              >
-                <span
-                  className="absolute top-1 h-6 w-6 rounded-full bg-white transition-all"
-                  style={{ left: settings.notifications ? 26 : 4 }}
-                />
-              </button>
-            </div>
-            <Row
-              icon={<Lock size={24} />}
-              label="Security"
-              value={securityLabel}
-              onClick={() =>
-                saveSettings.mutate({
-                  security:
-                    settings.security === "immediately"
-                      ? "after-1-min"
-                      : settings.security === "after-1-min"
-                        ? "after-15-min"
-                        : "immediately",
-                })
-              }
-              last
-            />
-          </Card>
-        </div>
-
-        <div className="pt-5">
-          <Card>
-            <Row
-              icon={<MessageSquare size={24} />}
-              label={`Czat z ${settings.agentName}`}
-              value={lastConv ? "teraz" : "nowy"}
-              onClick={openMainChat}
-            />
-            <Row
-              icon={<MessageSquare size={24} />}
-              label="Chat"
-              value={settings.chatStyle === "standard" ? "Standard" : "Bubbles"}
-              sub="Chat Style · Keyboard · Header · Replies · Links · Activity · Voice · Dictation"
-              wrapSub
-              onClick={() => setView("chatSettings")}
-              last
-            />
-          </Card>
-        </div>
-
-        <div className="pt-5">
-          <Card>
-            <Row
-              icon={<Network size={24} />}
-              label="Pro / Console"
-              value="8 paneli"
-              sub="panele audytu READ_ONLY: graf, tokeny, routing, Jev, cognitive, control, repo"
-              chip="WORKING"
-              wrapSub
-              onClick={() => setView("pro")}
-            />
-            <Row
-              icon={<Users size={24} />}
-              label="ZAKON · THE ORDER"
-              value="11 postaci · szablony agentów"
-              sub="OSA · Ghost · Hermes · Guardian · usługi i ekosystem · Assemble the Order za Human Gate"
-              chip="WORKING"
-              wrapSub
-              onClick={() => setView("order")}
-            />
-            <Row
-              icon={<Terminal size={24} />}
-              label="CLI Agent · OSATECH"
-              value="v0.3.0"
-              sub="profil, Providers, Memory & Learning i terminal graffiti ze screenshotów"
-              chip="WORKING"
-              wrapSub
-              onClick={() => setView("cli")}
-            />
-            <Row
-              icon={<Code size={24} />}
-              label="OSA IDE + SDK · Dev"
-              value="v44"
-              sub="SDK E2E/pakiet, IDE Context, CLI osa — fale z dowodu w łańcuchu"
-              chip="WORKING"
-              wrapSub
-              onClick={() => setView("idesdk")}
-            />
-            <Row
-              icon={<SlidersHorizontal size={24} />}
-              label="Advanced"
-              sub="bramka funkcji i dowody"
-              onClick={() => setView("gate")}
-              last
-            />
-          </Card>
-        </div>
-
-        <div className="pt-5">
-          <ImportStatePanel />
-        </div>
-
-        <div className="pt-5">
-          <Card>
-            <Row
-              icon={<Mail size={24} />}
-              label="Contact"
-              chip="SOON"
-              onClick={() =>
-                goSoon("Contact", "SOON", "Kanał kontaktowy niepodpięty. OSA Proof nie wysyła maili w Twoim imieniu bez bramki i dowodu.")
-              }
-            />
-            <Row
-              icon={<BookOpen size={24} />}
-              label="Documentation"
-              chip="WORKING"
-              sub="docs/ARCHITECTURE.md i SECURITY.md na mainie (PR #74 zmergowany)"
-              onClick={() => setView("repo")}
-              last
-            />
-          </Card>
-        </div>
-
       </>,
     );
   }
@@ -2100,7 +1850,7 @@ export function App() {
   }
 
   if (view === "providers") {
-    return shell(<ProviderHubScreen onBack={goBack} />);
+    return shell(<ProviderHubScreen onBack={goBack} go={goModule} onOpenChat={openMainChat} />);
   }
 
   if (view === "notifications") {
@@ -3428,7 +3178,7 @@ export function App() {
   }
 
   if (view === "globalsettings") {
-    return shell(<GlobalSettingsScreen onBack={goBack} />, true);
+    return shell(<GlobalSettingsScreen onBack={goBack} go={goModule} />, true);
   }
 
   if (view === "agentprofile") {
@@ -3479,7 +3229,7 @@ export function App() {
   }
 
   if (view === "connect") {
-    return shell(<ConnectGateScreen onBack={goBack} onOpenSandbox={() => setView("sandbox")} onOpenChat={openMainChat} />);
+    return shell(<ConnectGateScreen onBack={goBack} onOpenSandbox={() => setView("providers")} onOpenChat={openMainChat} />);
   }
 
   if (view === "feed") {

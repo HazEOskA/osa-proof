@@ -1,4 +1,4 @@
-// OSA Desktop 0.1.0 — test powłoki Win/Linux/macOS (baza APK v50).
+// OSA Desktop 0.1.1 — test powłoki Win/Linux/macOS (baza APK v51).
 // Statyczny dowód: config 3 OS, flagi bezpieczeństwa Electrona,
 // warstwa UI tylko >=1024px+mysz, transport/flush, bundle assetów.
 // Runtime dowód osobno: OSA_DESKTOP_SMOKE (screenshot+probe) i CI matrix.
@@ -106,7 +106,7 @@ await check("7 bundle assetów: manifest hashy zgodny, restore --check przechodz
 
 await check("8 package.json: main, skrypty desktop, wersje przypięte", () => {
   assert(pkg.main === "desktop/main.cjs", "main desktop");
-  assert(pkg.version === "0.1.0", "wersja desktop 0.1.0");
+  assert(pkg.version === "0.1.1", "wersja desktop 0.1.1");
   for (const s of ["desktop:dev", "desktop:dist:linux", "desktop:dist:win", "desktop:dist:mac", "desktop:assets"]) {
     assert(pkg.scripts?.[s], `skrypt ${s}`);
   }

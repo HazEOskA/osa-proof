@@ -173,7 +173,7 @@ const BUNDLE_MUST = [
   "Gate 0: zatwierdzam wykonanie",
   "BLOCKED — STOP nowe funkcje",
   "osa.mobile_docs.v1",
-  "APK v50 / 1.48",
+  "APK v51 / 1.49",
   "Ponów test połączenia",
   "Kredyt: UNKNOWN",
   "286 akcji",

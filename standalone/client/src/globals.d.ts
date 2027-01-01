@@ -14,6 +14,11 @@ interface OsaDesktopBridge {
     timeoutMs?: number;
   }) => Promise<{ status: number; headers: Record<string, string>; bodyText: string }>;
   onFlushRequest: (cb: () => void) => void;
+  // P0-02 (v51): bezpieczny magazyn sekretów (Electron safeStorage).
+  secureAvailable?: () => Promise<{ available: boolean; backend: string }>;
+  secureGet?: (key: string) => Promise<{ value: string | null }>;
+  secureSet?: (key: string, value: string) => Promise<{ ok: boolean }>;
+  secureRemove?: (key: string) => Promise<{ ok: boolean }>;
 }
 interface Window {
   osaDesktop?: OsaDesktopBridge;

@@ -406,3 +406,70 @@ Assety binarne w repo jako `desktop/assets-bundle.json`
 (base64+SHA-256, snapshot GitHub jest UTF-8 only), odtwarzanie
 `node desktop/scripts/restore-assets.mjs`. Hub: 76 funkcji
 (56/9/2/9), desktop UNKNOWN do testu Win/Mac przez Osę.
+
+## v51 / 1.49 + Desktop 0.1.1 (01.01.2027) — Providers i dedup UX
+
+Słowa Osy: sandbox providery zniknęły, kolory się rozjechały, te same
+ustawienia w innych miejscach, dublowanie funkcji. Naprawa bez nowych
+funkcji produktowych, dock 6 nietknięty, klucze danych bez zmian.
+
+### Providers — zakładka pierwszej klasy (`view="providers"`)
+
+Trzy sekcje: **Modele i routing** (kanoniczne karty-linki: Agent
+primary, Fleet fallbacki, Pro/Console audyt routingu, CLI Agent +
+lista 16 providerów CliAgent ze statusami migawki hosta — „HOST”
+≠ połączone tutaj), **Sandbox providery** (pełny rejestr
+osa-local-docker BLOCKED / osa-remote-worker CONFIGURED unverified /
+e2b, vercel-sandbox, daytona DISABLED; routing SANDBOX nazwany
+wprost; **AUTO nie claimuje ROUTED dla unverified/health UNKNOWN** —
+kandydat GATED/UNKNOWN), **Sesja Sandbox** (osadzony SandboxScreen
+embedded, bez własnego Wróć). Ścieżki klików: dock Agent → Providers
+(2 kliki), drawer (☰) → Providers/Sandbox (2 kliki), Ustawienia →
+Połączenia → Providers albo Sandbox. Desktop: ten sam rail 84 px,
+te same ścieżki.
+
+### Mapa dedup ustawień (stare → nowe)
+
+| Było | Jest |
+|---|---|
+| Ustawienia klasyczne (drugi indeks) | scalone w SettingsHub; `settingsClassic` = alias → `settings` |
+| Provider Hub w Połączeniach, Sandbox w Dev (ostatni) | Providers + Sandbox obok siebie w Połączeniach; Providers też w Agent i drawerze |
+| Plugins tylko w classic | Ustawienia → Połączenia → Pluginy (per-plugin); globalnie: Ustawienia globalne → Pluginy globalnie |
+| Runtime/Pro/CLI/Documentation tylko w classic | Ustawienia → Dev |
+| Zakon tylko w classic | Ustawienia → Przestrzenie i moduły |
+| ImportStatePanel w classic + Self-Hosted | jeden import: Self-Hosted / eksport (+ wpis „Import stanu” linkuje tam) |
+| Contact SOON | usunięty |
+| Notifications toggle w classic | kanoniczne Alerty i kanały (NotificationsScreen) |
+| Security toggle w classic (martwy) | Bramka → Bezpieczeństwo — blokada, oznaczone NIEegzekwowane, klucz bez zmian |
+| GlobalSettings: WYGLĄD/CZAT (kopie LookFeel/ChatSettings) | linki „przeniesione do Look & Feel / Ustawień czatu” |
+| chatMode tylko w GlobalSettings | ChatSettings → Tryb czatu |
+| motion/animateCharacters ×2 w LookFeel | jedna kontrolka w sekcji Motion |
+| Ustawienia globalne w kategorii Wygląd | kategoria „Globalne i framework” |
+| „3 ustawienia globalne” w Integracjach | „3 ustawienia integracji” (model/harness/profil MCP) |
+| Sync legacy→global tylko dock | wszystkie wspólne pola (theme/home/layout/dock/motion/reduce/chatMode/chatStyle/stream/toolCalls); zapis globalny nie wskrzesza starej wartości |
+
+### Mapa dedup funkcji
+
+| Było | Jest |
+|---|---|
+| Routing w 5 miejscach bez wspólnego stanu | Providers → Modele i routing: linki kanoniczne, zero kopii ustawień |
+| Docker: panel Connect + panel CodeSpace (drugi exec) + sesja Sandbox + CodingBackendCard | jedna kanoniczna sesja/exec w Providers → Sesja Sandbox; panele = krótki status + link; w CodeSpace jeden status (CodingBackendCard) |
+| Login.tsx / EndpointSettings.tsx (zero importów) | MARTWE, pliki zostają (snapshot bez deletions), nie wpinać bez decyzji; kolor `#2b4bff` → `--accent` |
+| MainDesktopScreen (importowany, nierenderowany) | MARTWY, oznaczony w App.tsx, plik zostaje |
+
+### Kolory
+
+Paleta bazowa bez zmian (`#190f0e/#211313/#261616/#e05a3a/#f3e9e2/#b08d84`).
+Backdropy ciepłe `color-mix(--bg)` alpha ≤0,55 (koniec czarnego
+screenshota ×0,3), czat tło `var(--bg)` + gradient color-mix + tekst
+`var(--text)` + placeholder `var(--dim)`, SPACE_PALETTE na tokenach,
+tokeny `--icon-inactive #cbb3aa` / `--dock-pill #d9c3ba` (wartości bez
+zmian), statusy `--working/--soon/--broken` = tokeny motywu
+(`#6ee7a0/#f2c14e/#e5484d`, theme.css = themeVars), ACCENTS + OSA
+`#e05a3a`, `.bg-art` na accent, `.pill-primary` na tokenach, pigułka
+maskotki surface-2/accent, `--on-accent` = `--bg` (kontrast ≥4,5).
+CLI/codespace/docs cyan = świadoma tożsamość, allowlista.
+
+Dowód: `scripts/test-nav-dedup.ts` (w tester-env), typecheck 0,
+tester-env pełny, test-db-recovery-gate 9/9. Runtime Win/Mac/A56
+nadal UNKNOWN do testu Osy.

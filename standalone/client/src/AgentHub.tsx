@@ -47,6 +47,7 @@ export function AgentHubScreen({ agentName, mascotState, mascotActivity, mascotL
     { label: "Replay", view: "replay", icon: <RotateCcw size={24} />, hint: "Replay misji i graf dowodów" },
     { label: "Kontrakt", view: "contract", icon: <ScrollText size={24} />, hint: "Rejestr kontraktu v0" },
     { label: "Ustawienia globalne", view: "globalsettings", icon: <SlidersHorizontal size={24} />, hint: "Motyw, dock, View, flagi modułów" },
+    { label: "Providers — modele, sandbox, sesja", view: "providers", icon: <Network size={24} />, hint: "Routing modeli, sandbox providery, sesja Sandbox" },
     { label: "Ustawienia agenta", view: "agentSettings", icon: <Settings size={24} />, hint: "Nazwa, persona, połączenie, test" },
   ];
   const row = (m: Mod) => (

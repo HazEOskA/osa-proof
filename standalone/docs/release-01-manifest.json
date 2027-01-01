@@ -1,0 +1,43 @@
+{
+  "format": "osa-proof-release-manifest",
+  "version": 1,
+  "release": "Release 01 RC (APK v51 / 1.49, Desktop 0.1.1)",
+  "generatedAt": "2027-01-01T11:13:52.324Z",
+  "sourceCommit": "66afbccd412be264d81b0818c07416894055027a + snapshot v51 (PR #103, head po pushu w opisie PR)",
+  "applicationId": "dev.osatechgpt.osaproof",
+  "buildLog": "tester-env + buildi lokalne; szczegóły w raporcie RC i README-v51",
+  "artifacts": [
+    {
+      "file": "osa-proof-standalone-debug-v51.apk",
+      "bytes": 13380539,
+      "sha256": "88427a94046c9a72bcbd3bd8169f9358aa6fb299091040e582beb9b9637b0296",
+      "os": "android",
+      "arch": "universal",
+      "signing": "podpisany: C=US, O=Android, CN=Android Debug; cert SHA-256 6a3f0b49b3fa8522c33cb09927cfafb472b8cd804af501bbf59a6631a9a560f0"
+    },
+    {
+      "file": "osa-proof-v51-release-TEST-ONLY.apk",
+      "bytes": 12328340,
+      "sha256": "cd82fadcccd4990e35b2ec7287521f22eadb5ea9fbfb16d483e02e0e7a4222db",
+      "os": "android",
+      "arch": "universal",
+      "signing": "podpisany: CN=OSA TEST ONLY DO NOT SHIP, O=OSA; cert SHA-256 92a69424aafd5a69d1059654cef0ac22cc6ccd8440eca3639adc96757e64ad05"
+    },
+    {
+      "file": "OSA-Proof-0.1.1-linux-x86_64.AppImage",
+      "bytes": 146686652,
+      "sha256": "4c363296ac6f97a12f895219a3e8d140a5c91f013c65208fe8ff03092c29f113",
+      "os": "linux",
+      "arch": "x64",
+      "signing": "brak podpisu kodu (Linux AppImage/deb bez podpisu; Win/macOS GATED do CI + decyzji właściciela)"
+    },
+    {
+      "file": "OSA-Proof-0.1.1-linux-amd64.deb",
+      "bytes": 115056144,
+      "sha256": "e6bf58b962b5d1ade063c91102fef8c433b799585a95ec4925e90ebb7800a71d",
+      "os": "linux",
+      "arch": "x64",
+      "signing": "brak podpisu kodu (Linux AppImage/deb bez podpisu; Win/macOS GATED do CI + decyzji właściciela)"
+    }
+  ]
+}

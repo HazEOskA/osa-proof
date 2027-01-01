@@ -50,7 +50,7 @@
     "desktop:dist:mac": "bun run build:client && electron-builder --config desktop/electron-builder.yml --mac --publish never"
   },
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "main": "desktop/main.cjs",
   "description": "OSA Proof — verifiable AI agent execution (APK + desktop Win/Linux/macOS, ten sam kod)",
   "author": "Bartosz Osiński",

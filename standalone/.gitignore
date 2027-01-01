@@ -16,3 +16,8 @@ android/capacitor-cordova-android-plugins/build/
 .env
 dist-backend-node.mjs
 release/
+# P0-01: klucze podpisujące NIGDY w repo
+*.jks
+*.keystore
+keystore.properties
+android/keystore.properties

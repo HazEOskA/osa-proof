@@ -1,10 +1,10 @@
-// OSA Proof Desktop 0.1.0 (na bazie APK v50) — powłoka Electron.
+// OSA Proof Desktop 0.1.1 (na bazie APK v51) — powłoka Electron.
 // Ten sam klient (dist-client) i ten sam embedded runtime co APK;
 // desktop dokłada tylko okno, protokół app://, bezpieczeństwo i
 // natywny fetch (odpowiednik CapacitorHttp z Androida: Solana RPC
 // i Docker API bez CORS originu WebView).
 // Zero nowych funkcji produktowych, zero forka ekranów.
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -131,6 +131,65 @@ ipcMain.handle("osa:fetch", async (_event, req) => {
   } finally {
     clearTimeout(timer);
   }
+});
+
+// --- P0-02: bezpieczny magazyn sekretów (safeStorage) -----------------
+// Szyfrogramy w userData/secure-store.json; klucz trzyma system
+// (DPAPI/Keychain/Secret Service). Linux basic_text = obfuskacja, nie
+// szyfrowanie — traktujemy jako niedostępny (fail-closed, zero
+// plaintextu). Renderer dostaje tylko get/set/remove po kluczu.
+function secureStorePath() {
+  return path.join(app.getPath("userData"), "secure-store.json");
+}
+function secureBackend() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    if (process.platform === "linux" && typeof safeStorage.getSelectedStorageBackend === "function") {
+      const backend = safeStorage.getSelectedStorageBackend();
+      if (backend === "basic_text" || backend === "unknown") return null;
+      return backend;
+    }
+    return process.platform === "win32" ? "dpapi" : process.platform === "darwin" ? "keychain" : "secret-service";
+  } catch { return null; }
+}
+function readSecureFile() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(secureStorePath(), "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch { return {}; }
+}
+function writeSecureFile(data) {
+  const tmp = `${secureStorePath()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+  fs.renameSync(tmp, secureStorePath());
+}
+const SECURE_KEY_RE = /^[a-z0-9._-]{1,80}$/i;
+ipcMain.handle("osa:secure-available", async () => {
+  const backend = secureBackend();
+  return { available: backend !== null, backend: backend ?? "unavailable" };
+});
+ipcMain.handle("osa:secure-get", async (_event, key) => {
+  if (!SECURE_KEY_RE.test(String(key))) throw new Error("Nieprawidłowy klucz sekretu");
+  if (!secureBackend()) throw new Error("Bezpieczny magazyn sekretów niedostępny na tej platformie (fail-closed).");
+  const data = readSecureFile();
+  const cipher = data[String(key)];
+  if (typeof cipher !== "string") return { value: null };
+  return { value: safeStorage.decryptString(Buffer.from(cipher, "base64")) };
+});
+ipcMain.handle("osa:secure-set", async (_event, key, value) => {
+  if (!SECURE_KEY_RE.test(String(key))) throw new Error("Nieprawidłowy klucz sekretu");
+  if (!secureBackend()) throw new Error("Bezpieczny magazyn sekretów niedostępny na tej platformie (fail-closed, sekret nie zapisany).");
+  const data = readSecureFile();
+  data[String(key)] = safeStorage.encryptString(String(value)).toString("base64");
+  writeSecureFile(data);
+  return { ok: true };
+});
+ipcMain.handle("osa:secure-remove", async (_event, key) => {
+  if (!SECURE_KEY_RE.test(String(key))) throw new Error("Nieprawidłowy klucz sekretu");
+  const data = readSecureFile();
+  delete data[String(key)];
+  writeSecureFile(data);
+  return { ok: true };
 });
 
 // --- Pamięć okna ------------------------------------------------------

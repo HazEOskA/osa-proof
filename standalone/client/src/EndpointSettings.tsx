@@ -1,3 +1,5 @@
+// MARTWE (v51 mapa dedup): zero importów, plik zostaje (snapshot bez
+// deletions), nie wpinać bez decyzji Osy. Kolor tylko na token accent.
 // Standalone addition (not in the Muse space): backend endpoint
 // configuration for the APK. The app UI itself is the exported space
 // 1:1; this screen only stores where the owner's backend lives and
@@ -111,7 +113,7 @@ export function EndpointSettings({ onDone }: { onDone: () => void }) {
           padding: 16,
           borderRadius: 16,
           border: 0,
-          background: "#2b4bff",
+          background: "var(--accent)",
           color: "#fff",
           fontSize: 17,
           fontWeight: 800,

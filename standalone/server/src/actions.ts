@@ -3212,15 +3212,50 @@ const globalSettingsV1Out = z.object({
 // dock w Look & Feel — flaga pilnuje, by reset był jednorazowy.
 const DOCK_V47_DEFAULT = ["chat", "spaces", "ideas", "feed", "tasks", "agent"];
 const DOCK_LAYOUT_V47_KEY = "dock_layout_v47_applied";
-async function syncDockToGlobal(ctx: Ctx, items: string[], labels: boolean): Promise<void> {
+// v51 dedup ustawień: sync legacy -> global dla WSZYSTKICH wspólnych pól
+// (wcześniej tylko dock — zmiana motywu/home/motion/czatu w Look & Feel /
+// ChatSettings nie trafiała do JSON global_settings_v1, a zapis z panelu
+// globalnego nadpisywał ją starą wartością). Te same klucze i ten sam
+// JSON co wcześniej; brak globalnych = powstaną z legacy przy odczycie.
+type LegacySharedSettings = {
+  themeId: string; layoutVariant: string; homeMode: string;
+  dockItems: string[]; dockLabels: boolean;
+  motionIntensity: string; motionTransition: string;
+  motionDock: boolean; motionLists: boolean; reduceMotion: boolean;
+  chatMode: string; chatStyle: string;
+  chatStreamReplies: boolean; chatShowToolCalls: boolean;
+};
+async function syncLegacyToGlobal(ctx: Ctx, legacy: LegacySharedSettings): Promise<void> {
   const raw = await getSetting(ctx, GLOBAL_SETTINGS_KEY);
   if (!raw) return; // brak globalnych: powstaną z legacy przy pierwszym odczycie
+  try {
+    const merged = mergeGlobalSettings(JSON.parse(raw));
+    merged.appearance.themeId = legacy.themeId;
+    merged.appearance.layoutVariant = legacy.layoutVariant;
+    merged.appearance.homeMode = legacy.homeMode;
+    merged.appearance.dockItems = legacy.dockItems;
+    merged.appearance.dockLabels = legacy.dockLabels;
+    merged.appearance.motionIntensity = legacy.motionIntensity;
+    merged.appearance.motionTransition = legacy.motionTransition;
+    merged.appearance.motionDock = legacy.motionDock;
+    merged.appearance.motionLists = legacy.motionLists;
+    merged.appearance.reduceMotion = legacy.reduceMotion;
+    merged.chat.chatMode = legacy.chatMode;
+    merged.chat.chatStyle = legacy.chatStyle;
+    merged.chat.chatStreamReplies = legacy.chatStreamReplies;
+    merged.chat.chatShowToolCalls = legacy.chatShowToolCalls;
+    await setSetting(ctx, GLOBAL_SETTINGS_KEY, JSON.stringify(mergeGlobalSettings(merged)));
+  } catch { /* uszkodzony JSON globalnych: readGlobalSettingsV1 zmigruje z legacy */ }
+}
+async function syncDockToGlobal(ctx: Ctx, items: string[], labels: boolean): Promise<void> {
+  const raw = await getSetting(ctx, GLOBAL_SETTINGS_KEY);
+  if (!raw) return;
   try {
     const merged = mergeGlobalSettings(JSON.parse(raw));
     merged.appearance.dockItems = items;
     merged.appearance.dockLabels = labels;
     await setSetting(ctx, GLOBAL_SETTINGS_KEY, JSON.stringify(merged));
-  } catch { /* uszkodzony JSON globalnych: readGlobalSettingsV1 zmigruje z legacy */ }
+  } catch { /* jak wyżej */ }
 }
 async function applyDockLayoutV47(ctx: Ctx): Promise<void> {
   if ((await getSetting(ctx, DOCK_LAYOUT_V47_KEY)) === "1") return;
@@ -6866,8 +6901,6 @@ export const Actions = {
       if (args.homeMode !== undefined) await setSetting(ctx, "home_mode", args.homeMode);
       if (args.dockItems !== undefined) await setSetting(ctx, "dock_items", JSON.stringify(args.dockItems));
       if (args.dockLabels !== undefined) await setSetting(ctx, "dock_labels", args.dockLabels ? "on" : "off");
-      if (args.dockItems !== undefined || args.dockLabels !== undefined)
-        await syncDockToGlobal(ctx, args.dockItems ?? before.dockItems, args.dockLabels ?? before.dockLabels);
       if (args.motionIntensity !== undefined) await setSetting(ctx, "motion_intensity", args.motionIntensity);
       if (args.motionTransition !== undefined) await setSetting(ctx, "motion_transition", args.motionTransition);
       if (args.motionDock !== undefined) await setSetting(ctx, "motion_dock", args.motionDock ? "on" : "off");
@@ -6894,8 +6927,13 @@ export const Actions = {
       if (args.chatActivityEmoji !== undefined) await setSetting(ctx, "chat_activity_emoji", args.chatActivityEmoji ? "on" : "off");
       if (args.chatCollapsedVoiceButton !== undefined) await setSetting(ctx, "chat_collapsed_voice_button", args.chatCollapsedVoiceButton);
       if (args.chatDictation !== undefined) await setSetting(ctx, "chat_dictation", args.chatDictation);
+      // v51: po zapisie legacy synchronizuj wspólne pola do JSON
+      // globalnego (motyw/home/layout/dock/motion/reduce/czat), inaczej
+      // panel globalny wskrzeszałby starą wartość przy swoim zapisie.
+      const after = await readSettings(ctx);
+      await syncLegacyToGlobal(ctx, after);
       ctx.invalidateQueries();
-      return { settings: await readSettings(ctx) };
+      return { settings: after };
     },
   }),
 

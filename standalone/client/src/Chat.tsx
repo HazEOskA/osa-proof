@@ -991,8 +991,8 @@ export function ChatScreen({
             }
           }}
           placeholder="Message OSA…"
-          className={`max-h-32 min-h-11 flex-1 resize-none bg-transparent px-1 py-2.5 text-[16px] outline-none ${premiumLayout ? "font-bold text-white placeholder:text-white/40" : pulpitLayout ? "font-normal placeholder:text-[#AEAEB2]" : "font-normal placeholder:text-[#999999]"}`}
-          style={{ color: pulpitLayout && dark ? "#FFFFFF" : undefined }}
+          className={`max-h-32 min-h-11 flex-1 resize-none bg-transparent px-1 py-2.5 text-[16px] outline-none ${premiumLayout ? "font-bold placeholder:text-[var(--dim)]" : pulpitLayout ? "font-normal placeholder:text-[#AEAEB2]" : "font-normal placeholder:text-[#999999]"}`}
+          style={{ color: "var(--text)" }}
         />
         <button
           type="button"
@@ -1130,12 +1130,14 @@ export function ChatScreen({
                 </>
   );
 
-  const chatBg = dark ? (premiumLayout ? "#05050f" : pulpitLayout ? "#141218" : "#191919") : pulpitLayout ? "#FEF7FF" : "#f2f2f7";
+  // v51: tło czatu = token --bg (ciepła paleta), nie granatowa czerń.
+  const chatBg = "var(--bg)";
 
   return (
     <div
-      className={`osa-chat-root relative mx-auto flex w-full max-w-xl flex-col overflow-hidden ${dark ? "text-white" : "chat-light text-[#14141f]"}`}
-      style={{ background: chatBg, height: `calc(100dvh / ${textZoom})`, zoom: textZoom } as CSSProperties}
+      className={`osa-chat-root relative mx-auto flex w-full max-w-xl flex-col overflow-hidden ${dark ? "" : "chat-light"}`}
+      // kolor tekstu z tokenu --text (nie text-white)
+      style={{ background: chatBg, color: "var(--text)", height: `calc(100dvh / ${textZoom})`, zoom: textZoom } as CSSProperties}
     >
       <SafeAreaTopScrim backgroundColor={chatBg} />
       {premiumLayout && settings.backgroundArtwork && (
@@ -1152,7 +1154,7 @@ export function ChatScreen({
         style={{
           background: dark
             ? premiumLayout
-              ? "linear-gradient(180deg, rgba(5,5,15,.88) 0%, rgba(5,5,15,.45) 34%, rgba(5,5,15,.35) 62%, rgba(5,5,15,.82) 100%)"
+              ? "linear-gradient(180deg, color-mix(in srgb, var(--bg) 88%, transparent) 0%, color-mix(in srgb, var(--bg) 45%, transparent) 34%, color-mix(in srgb, var(--bg) 35%, transparent) 62%, color-mix(in srgb, var(--bg) 82%, transparent) 100%)"
               : "transparent"
             : settings.backgroundArtwork
               ? "linear-gradient(180deg, rgba(242,242,247,.92) 0%, rgba(242,242,247,.55) 34%, rgba(242,242,247,.45) 62%, rgba(242,242,247,.9) 100%)"
@@ -1205,7 +1207,7 @@ export function ChatScreen({
                   {pendingConnect && (
                     <>
                       <p className="mt-2 text-[19px] font-black">{pendingConnect.question}</p>
-                      <p className="mt-2 rounded-2xl bg-black/30 p-3 text-[15px] font-bold text-white/80">{pendingConnect.command}</p>
+                      <p className="mt-2 rounded-2xl p-3 text-[15px] font-bold" style={{ background: "var(--surface-2)", color: "var(--text)" }}>{pendingConnect.command}</p>
                       <p className="mt-2 text-sm font-bold text-white/55">
                         Polecenie jest też wpisane w polu wiadomości i skopiowane ludzkim językiem — bez surowego JSON.
                         Bez Twojego „Zatwierdzam” agent nic nie wykona. Bramka ważna do{" "}
@@ -1232,7 +1234,7 @@ export function ChatScreen({
                       </p>
                       <div className="mt-3 space-y-2">
                         {gateResult.steps.slice(0, gateShownSteps).map((st, i) => (
-                          <div key={i} className="rounded-2xl bg-black/30 p-3 text-[15px]">
+                          <div key={i} className="rounded-2xl p-3 text-[15px]" style={{ background: "var(--surface-2)" }}>
                             <b>{i + 1}. {st.label}</b>{" "}
                             <span className={st.status === "DONE" || st.status === "CONNECTED" ? "text-emerald-300" : "text-amber-300"}>
                               {st.status === "CONNECTED" ? "POŁĄCZONE" : st.status}
@@ -1554,7 +1556,7 @@ export function ChatScreen({
 
       {linkViewer && (
         <div
-          className="absolute inset-0 z-40 flex flex-col bg-[#05050f]"
+          className="absolute inset-0 z-40 flex flex-col" style={{ background: "var(--bg)", color: "var(--text)" }}
           role="dialog"
           aria-label={`Link w ${agentName} Agent: ${linkViewer}`}
         >
@@ -1606,7 +1608,7 @@ export function ChatScreen({
       )}
       {confirmDelete != null && (
         <div
-          className="absolute inset-0 z-30 flex items-end bg-black/60 p-4"
+          className="absolute inset-0 z-30 flex items-end p-4" style={{ background: "color-mix(in srgb, var(--bg) 55%, transparent)" }}
           role="dialog"
           aria-label="Potwierdź usunięcie wątku"
         >

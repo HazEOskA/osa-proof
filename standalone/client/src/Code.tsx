@@ -289,7 +289,7 @@ export function CodeScreen(props: CodeScreenProps) {
     queryKey: ["codeTasks"],
     queryFn: () => api.listCodeTasks({}),
   });
-  // 3 ustawienia globalne z backendu: domyślny model/harness zadania
+  // 3 ustawienia integracji z backendu: domyślny model/harness zadania
   // i listy tras pickera po wyłączeniach z biblioteki integracji.
   const codeGlobals = useQuery({
     queryKey: ["codeGlobals"],
@@ -736,7 +736,7 @@ export function CodeScreen(props: CodeScreenProps) {
         </div>
       )}
 
-      {/* 3 ustawienia globalne + biblioteka integracji (backend) */}
+      {/* 3 ustawienia integracji + biblioteka integracji (backend) */}
       <div className="pt-3">
         <GlobalSettingsPanel compact notice={props.notice} />
         <button

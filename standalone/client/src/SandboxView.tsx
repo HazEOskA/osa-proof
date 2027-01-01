@@ -16,10 +16,10 @@ import { DockerCreditLine, DockerSandboxPanel } from "./DockerSandbox";
 type Tab = "terminal" | "ssh" | "ports";
 
 function statusColor(label: string): string {
-  if (label === "Running") return "#30D158";
-  if (label === "Paused") return "#FF9F0A";
-  if (label === "Stopped") return "#FF453A";
-  return "#8E8E93";
+  if (label === "Running") return "var(--working)";
+  if (label === "Paused") return "var(--soon)";
+  if (label === "Stopped") return "var(--broken)";
+  return "var(--dim)";
 }
 function stopsIn(stopsAt: string | null, sessionExpires: string | undefined): string {
   const target = stopsAt ?? sessionExpires;
@@ -31,7 +31,12 @@ function stopsIn(stopsAt: string | null, sessionExpires: string | undefined): st
   return h > 0 ? `${h}h ${m}m` : `${m}m ${String(s).padStart(2, "0")}s`;
 }
 
-export function SandboxScreen({ onBack, onOpenChat }: { onBack: () => void; onOpenChat?: () => void }) {
+export function SandboxScreen({ onBack, onOpenChat, embedded = false }: {
+  onBack: () => void; onOpenChat?: () => void;
+  /** v51: osadzony w Providers (sekcja Sesja Sandbox) — bez własnego
+   *  Wróć, żeby nie robić pętli back-stacku; wraca Providers. */
+  embedded?: boolean;
+}) {
   const qc = useQueryClient();
   const state = useQuery({
     queryKey: ["dockerSandbox"],
@@ -94,11 +99,13 @@ export function SandboxScreen({ onBack, onOpenChat }: { onBack: () => void; onOp
     : "UNKNOWN — brak sandboxa z API";
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-24 pt-4">
-      <button onClick={onBack} className="mb-3 flex items-center gap-2 text-sm opacity-80">
-        <ArrowLeft size={18} /> Wróć
-      </button>
-      <div className="text-sm opacity-60">Sandboxes /</div>
+    <div className={embedded ? "w-full pb-6 pt-2" : "mx-auto w-full max-w-3xl px-4 pb-24 pt-4"}>
+      {!embedded && (<>
+        <button onClick={onBack} className="mb-3 flex items-center gap-2 text-sm opacity-80">
+          <ArrowLeft size={18} /> Wróć
+        </button>
+        <div className="text-sm opacity-60">Sandboxes /</div>
+      </>)}
 
       {state.isLoading && <p className="mt-2 text-sm opacity-70">Ładuję status…</p>}
       {state.isError && (
@@ -123,7 +130,7 @@ export function SandboxScreen({ onBack, onOpenChat }: { onBack: () => void; onOp
             {d?.view.gated ? "GATED" : sb ? sb.statusLabel : "UNKNOWN"}
           </span>
           <span className="text-xs font-semibold"
-            style={{ color: d?.view.connected ? "#30D158" : "#FF9F0A" }}>
+            style={{ color: d?.view.connected ? "var(--working)" : "var(--soon)" }}>
             {d?.view.connectionLabel ?? "OFFLINE (UNKNOWN)"}
           </span>
         </div>
@@ -233,7 +240,7 @@ export function SandboxScreen({ onBack, onOpenChat }: { onBack: () => void; onOp
         <div className="mt-3 rounded-2xl bg-black/60 p-4">
           <div className="flex items-center justify-between text-xs opacity-60">
             <span>{sb ? `${sb.agentLabel} · ${sb.id}` : "brak sandboxa"}</span>
-            <span style={{ color: d?.view.connected ? "#30D158" : "#FF9F0A" }}>
+            <span style={{ color: d?.view.connected ? "var(--working)" : "var(--soon)" }}>
               {d?.view.connectionLabel ?? "OFFLINE"}
             </span>
           </div>

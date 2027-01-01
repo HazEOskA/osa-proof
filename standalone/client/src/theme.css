@@ -36,10 +36,13 @@
   --osa-red: #e5484d;
   --amber: #f2c14e;
   --green: #6ee7a0;
-  --on-accent: #ffffff;
-  --working: #34d399;
-  --soon: #fbbf24;
-  --broken: #f87171;
+  --on-accent: #190f0e;
+  --icon-inactive: #cbb3aa;
+  --dock-pill: #d9c3ba;
+  /* statusy = tokeny motywu OSA Premium Dark (themeVars: green/amber/osa-red) */
+  --working: #6ee7a0;
+  --soon: #f2c14e;
+  --broken: #e5484d;
   --radius: 28px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface-2);
@@ -112,11 +115,11 @@ body {
   .mascot-dot, .mascot-react { animation: none; }
 }
 
-/* Blade tło u dołu ekranu głównego, jak line-art na screenie. */
+/* Blade tło u dołu ekranu głównego — ciepły accent, nie niebieski/róż. */
 .bg-art {
   background:
-    radial-gradient(ellipse 90% 46% at 50% 108%, rgba(43, 75, 255, 0.2) 0%, rgba(43, 75, 255, 0) 70%),
-    radial-gradient(ellipse 60% 34% at 82% 100%, rgba(229, 99, 140, 0.12) 0%, rgba(229, 99, 140, 0) 70%);
+    radial-gradient(ellipse 90% 46% at 50% 108%, color-mix(in srgb, var(--accent) 20%, transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 34% at 82% 100%, color-mix(in srgb, var(--accent) 12%, transparent) 0%, transparent 70%);
 }
 
 @layer base {
@@ -230,9 +233,9 @@ html[data-reduce-motion="on"] .cli-cursor { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .code-drawer { animation: none; } }
 html[data-reduce-motion="on"] .code-drawer { animation: none !important; }
 
-/* v20 premium: serif tylko wordmark/nagłówek główny, biały pill primary */
+/* v20 premium: serif tylko wordmark/nagłówek główny, pill primary na tokenach */
 .wordmark { font-family: Newsreader, "Source Serif 4", Georgia, serif; }
-.pill-primary { background: #f5f5f5; color: #131313; border-radius: 999px; }
+.pill-primary { background: var(--text); color: var(--bg); border-radius: 999px; }
 
 /* v24 Motion: intensywność/przejścia/dock/listy z Look & Feel.
    Atrybuty na <html>: data-motion, data-transition, data-motion-dock,

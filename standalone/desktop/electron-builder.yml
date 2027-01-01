@@ -1,4 +1,4 @@
-# OSA Proof Desktop 0.1.0 (baza APK v50) — Windows / Linux / macOS.
+# OSA Proof Desktop 0.1.1 (baza APK v51) — Windows / Linux / macOS.
 # Unsigned świadomie (zero budżetu na certyfikaty): Windows SmartScreen
 # i macOS Gatekeeper pokażą ostrzeżenie — instrukcje w desktop/README.md.
 # Podpis/notaryzacja = GATED do decyzji Osy. Auto-update wyłączony.
@@ -50,7 +50,7 @@ linux:
   maintainer: Bartosz Osiński <osabarca@gmail.com>
   synopsis: Verifiable AI agent execution — sealed receipts, human gate
   description: >-
-    OSA Proof Desktop: ten sam kod co APK v50. Agent pyta przed działaniem
+    OSA Proof Desktop: ten sam kod co APK v51. Agent pyta przed działaniem
     (Gate 0) i pieczętuje każdy krok receiptem Ed25519. Baza lokalna na
     komputerze, zero kont na start. CLAIM != PROOF.
 deb:

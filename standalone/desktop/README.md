@@ -1,6 +1,6 @@
-# OSA Proof Desktop 0.1.0 — Windows / Linux / macOS
+# OSA Proof Desktop 0.1.1 — Windows / Linux / macOS
 
-Ten sam kod co APK v50, 1:1 funkcje, ekrany, teksty, motyw brązowy
+Ten sam kod co APK v51, 1:1 funkcje, ekrany, teksty, motyw brązowy
 `#190f0e` i maskotka. Zmienione tylko UI pod rozdzielczość PC.
 Zero forka ekranów, zero nowych funkcji produktowych.
 
@@ -11,11 +11,11 @@ na tag `desktop-v*`:
 
 | System | Plik | Uwagi |
 |---|---|---|
-| Windows x64 | `OSA-Proof-0.1.0-win-x64.exe` (NSIS) albo `-win-x64-portable` | **Unsigned** — SmartScreen: „Więcej informacji” → „Uruchom mimo to” |
-| macOS Apple Silicon | `OSA-Proof-0.1.0-mac-arm64.dmg` / `.zip` | **Unsigned, bez notaryzacji** — Gatekeeper zablokuje; obejście niżej |
-| macOS Intel | `OSA-Proof-0.1.0-mac-x64.dmg` / `.zip` | jw. |
-| Linux x64 | `OSA-Proof-0.1.0-linux-x86_64.AppImage` | `chmod +x` i uruchom; wymaga FUSE (fallback `--appimage-extract-and-run`) |
-| Linux x64 | `OSA-Proof-0.1.0-linux-amd64.deb` | `sudo apt install ./OSA-Proof-0.1.0-linux-amd64.deb` |
+| Windows x64 | `OSA-Proof-0.1.1-win-x64.exe` (NSIS) albo `-win-x64-portable` | **Unsigned** — SmartScreen: „Więcej informacji” → „Uruchom mimo to” |
+| macOS Apple Silicon | `OSA-Proof-0.1.1-mac-arm64.dmg` / `.zip` | **Unsigned, bez notaryzacji** — Gatekeeper zablokuje; obejście niżej |
+| macOS Intel | `OSA-Proof-0.1.1-mac-x64.dmg` / `.zip` | jw. |
+| Linux x64 | `OSA-Proof-0.1.1-linux-x86_64.AppImage` | `chmod +x` i uruchom; wymaga FUSE (fallback `--appimage-extract-and-run`) |
+| Linux x64 | `OSA-Proof-0.1.1-linux-amd64.deb` | `sudo apt install ./OSA-Proof-0.1.1-linux-amd64.deb` |
 
 macOS Gatekeeper (tylko dla pobranego z naszego Release/Actions pliku):
 

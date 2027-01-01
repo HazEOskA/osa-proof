@@ -8,8 +8,8 @@ android {
         applicationId "dev.osatechgpt.osaproof"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 50
-        versionName "1.48"
+        versionCode 51
+        versionName "1.49"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,10 +17,36 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // P0-01 (v51): podpis release TYLKO z env albo pliku POZA repo
+    // (android/keystore.properties jest w .gitignore). Klucz właściciela
+    // generuje i trzyma wyłącznie Osa (instrukcja: docs/release-signing.md).
+    // Brak konfiguracji = release bez podpisu (assembleRelease da
+    // app-release-unsigned.apk) — nigdy cichy podpis debug jako release.
+    signingConfigs {
+        release {
+            def propsFile = rootProject.file('keystore.properties')
+            def props = new Properties()
+            if (propsFile.exists()) props.load(new FileInputStream(propsFile))
+            def storePath = System.getenv('OSA_KEYSTORE_PATH') ?: props.getProperty('storeFile')
+            if (storePath) {
+                storeFile file(storePath)
+                storePassword System.getenv('OSA_KEYSTORE_PASSWORD') ?: props.getProperty('storePassword')
+                keyAlias System.getenv('OSA_KEY_ALIAS') ?: props.getProperty('keyAlias')
+                keyPassword System.getenv('OSA_KEY_PASSWORD') ?: props.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
+            debuggable false
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            debuggable true
         }
     }
 }

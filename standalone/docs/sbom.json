@@ -1,0 +1,450 @@
+{
+  "format": "osa-proof-sbom",
+  "version": 1,
+  "generatedAt": "2027-01-01T10:29:57.265Z",
+  "product": {
+    "name": "osa-proof-standalone",
+    "version": "0.1.1",
+    "applicationId": "dev.osatechgpt.osaproof",
+    "androidVersionCode": 51,
+    "androidVersionName": "1.49"
+  },
+  "lockfile": {
+    "path": "bun.lock",
+    "bytes": 128694,
+    "sha256": "51750a702be5fb79d2258c096a6f66affcf7fe2a1abd58eb68f7777716e35c7d"
+  },
+  "dependencies": [
+    {
+      "name": "@capacitor/android",
+      "version": "7.6.11",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "@capacitor/app",
+      "version": "7.1.2",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "@capacitor/core",
+      "version": "7.6.11",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "@capacitor/preferences",
+      "version": "7.0.4",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "@tanstack/react-query",
+      "version": "5.100.10",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "drizzle-orm",
+      "version": "0.45.2",
+      "license": "Apache-2.0",
+      "scope": "prod"
+    },
+    {
+      "name": "lucide-react",
+      "version": "0.469.0",
+      "license": "ISC",
+      "scope": "prod"
+    },
+    {
+      "name": "qrcode",
+      "version": "1.5.4",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "react",
+      "version": "19.2.5",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "react-dom",
+      "version": "19.2.5",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "recharts",
+      "version": "2.15.3",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "sql.js",
+      "version": "1.13.0",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "zod",
+      "version": "4.4.3",
+      "license": "MIT",
+      "scope": "prod"
+    },
+    {
+      "name": "@capacitor/cli",
+      "version": "7.6.11",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "@tailwindcss/vite",
+      "version": "4.3.5",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "@types/bun",
+      "version": "1.4.2",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "@types/react",
+      "version": "19.2.14",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "@types/react-dom",
+      "version": "19.2.3",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "@vitejs/plugin-react",
+      "version": "4.7.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "electron",
+      "version": "45.8.3",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "electron-builder",
+      "version": "26.18.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "tailwindcss",
+      "version": "4.1.13",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "tailwindcss-safe-area",
+      "version": "1.3.0",
+      "license": "MIT",
+      "scope": "dev"
+    },
+    {
+      "name": "typescript",
+      "version": "5.6.3",
+      "license": "Apache-2.0",
+      "scope": "dev"
+    },
+    {
+      "name": "vite",
+      "version": "6.4.6",
+      "license": "MIT",
+      "scope": "dev"
+    }
+  ],
+  "binaryAssets": [
+    {
+      "path": "android/app/src/main/res/drawable-land-hdpi/splash.png",
+      "bytes": 172919,
+      "sha256": "e6d7a16fdd1839202c280d8ea3cae4225de7d570ebed8a58fb77d0c9e418b210"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-land-mdpi/splash.png",
+      "bytes": 84928,
+      "sha256": "a3236e207c39ae9aa6d0c63ed6e2d4a13df555d5fe9e60191d13f2661e79b75a"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-land-xhdpi/splash.png",
+      "bytes": 348035,
+      "sha256": "84a6a77dc50a8a2eef23a0f96e690f2c055bfc1a79aad5475130cab66cb056be"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-land-xxhdpi/splash.png",
+      "bytes": 574308,
+      "sha256": "44e881bb363a58d2deec94e265c35733bd51feddd493254a5c7fef557abbd46e"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-land-xxxhdpi/splash.png",
+      "bytes": 947165,
+      "sha256": "b4a35ad6d0edd1c5b5b97d8dbc2ab5ff395f1ce5eee0113afbd5582a7f853e97"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-port-hdpi/splash.png",
+      "bytes": 171436,
+      "sha256": "35ebf2062d84325e6321334a17af7966430dfcd58d9304d73f5556b37d5cc55e"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-port-mdpi/splash.png",
+      "bytes": 84558,
+      "sha256": "ffa64177b4fc9a6d3b5c9292af8eb3de2361f109b297415645516de669af1d9b"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-port-xhdpi/splash.png",
+      "bytes": 345427,
+      "sha256": "6202ade75c404e46cb4e7165080353146af48c21d44db4c873e3dc691515efea"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-port-xxhdpi/splash.png",
+      "bytes": 567957,
+      "sha256": "c29cbc84a4ca0c78fe48a8bf71ea925900e9ab05b4d5899df1110a10b75cfb33"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-port-xxxhdpi/splash.png",
+      "bytes": 936419,
+      "sha256": "7e9aded766e43158c9f5046307e8a44683a808612888926ac734a55df0c096c4"
+    },
+    {
+      "path": "android/app/src/main/res/drawable/splash.png",
+      "bytes": 84928,
+      "sha256": "a3236e207c39ae9aa6d0c63ed6e2d4a13df555d5fe9e60191d13f2661e79b75a"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png",
+      "bytes": 31578,
+      "sha256": "5a14434e48e558321f93ab1319b31cdab8d81e9aa3d70ad81207953e1bc198cc"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+      "bytes": 11912,
+      "sha256": "da1e1299a2b49926f24a715534d1cd59067ed606b416aef10098845790da72b9"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "bytes": 10891,
+      "sha256": "56cbd1cfe73f12510615f393fd7c516f741cdc702dd9c2911279c0dae9865fa7"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png",
+      "bytes": 14929,
+      "sha256": "8dae2c6d2fbb342e5b406fc7f91f69cc44013a0bfa0b61c8ea11f0717517f254"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+      "bytes": 5697,
+      "sha256": "a942f2379436dfde065e56cc496441dd0b7795701eaf0b0a1fc821a7c40132e8"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "bytes": 5374,
+      "sha256": "9f59b1c7ec3546dce9020e1bba6317aa3bf7aa3117780c1987ddd58877b0f1fb"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png",
+      "bytes": 53437,
+      "sha256": "f15c3f11fd7728bf6a57daaa3d697271816997cf63bf5e4c2801ab07e9a0ecd0"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+      "bytes": 20053,
+      "sha256": "7d0bdeb1ca79eeb36edeb2d7bbf01a364d91ec082bc9315aa6b3dd731d3dccc3"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "bytes": 18267,
+      "sha256": "51cf5aa89cac8127f62dbf54571ac2b9e2a2fc3ac01a9c78239983cb992312b1"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+      "bytes": 110763,
+      "sha256": "540a5558d52b3dbb43822f3418120c5ff7a1b4394d25bcb3a83028b633259f4d"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+      "bytes": 42067,
+      "sha256": "09e50d64116678f39b201359aa2ae202a4885eb2037e4651bc20311f5ff62be4"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "bytes": 38257,
+      "sha256": "0ae6962967a6c2331aa41572bf3c38a7fd4f42f7f9eb8ff4dcef3bd203607661"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+      "bytes": 182781,
+      "sha256": "c8f53c69fec8f1511199137303a58900ccbf5a9f3a045e8f9ea832f164c4ded9"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "bytes": 70948,
+      "sha256": "cf90859e90c358108b4eaea9f6a3a1b7bf91bd94ef6845b0361d0a34fed3e5dd"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bytes": 64720,
+      "sha256": "2c29b1fcb5a021ccb7d426c71abfa214789414583f32e4b6e2cb23bcc4c7984d"
+    },
+    {
+      "path": "client/src/assets/cli-avatar.webp",
+      "bytes": 4794,
+      "sha256": "b2af6fac21e571f0fdd5e60bf0991ce2a909b0330053977ccec1884ae1140a9f"
+    },
+    {
+      "path": "client/src/assets/cli-ghost-artwork.webp",
+      "bytes": 110232,
+      "sha256": "7099fb31a6adf25a927a690fb19a520eb1ac0482f7ae3e96340468a0bae9e029"
+    },
+    {
+      "path": "client/src/assets/hooded-bg.webp",
+      "bytes": 351012,
+      "sha256": "4de89ddfda53bf1e9292ed780566eaaf01c7bb9869f115cd6a5cb16a9a127df0"
+    },
+    {
+      "path": "client/src/assets/mascot-analyzing.webp",
+      "bytes": 55368,
+      "sha256": "7a607dcbd2d2622e8b6adf71af7bc9baa23d146447f764ab20490150be85e538"
+    },
+    {
+      "path": "client/src/assets/mascot-idle.jpg",
+      "bytes": 45355,
+      "sha256": "fed12162674d2315690ddebd2f51139a16b0623b31445a2d01fe2bd0a1c4001b"
+    },
+    {
+      "path": "client/src/assets/mascot-planning.webp",
+      "bytes": 48670,
+      "sha256": "fc9804b5cd47122f9d4f859b151a1dbf410acc0e57996a9d2d65c53bc70b14d3"
+    },
+    {
+      "path": "client/src/assets/mascot-searching.webp",
+      "bytes": 137294,
+      "sha256": "fc51e9d8dee47198fa44114abf96703a95b4c8e0ecff41b3408b2845b55decb2"
+    },
+    {
+      "path": "client/src/assets/mascot-thinking.webp",
+      "bytes": 35840,
+      "sha256": "6d028c05e201a1f0afbc359dcb06662ade1560c3ed913a74d09c53ccd1abd2f3"
+    },
+    {
+      "path": "client/src/assets/mascot-verifying.webp",
+      "bytes": 57976,
+      "sha256": "9ee5729d7fe8961b85be6cdd8351f6ca34913d42af561d73a34def06ca451830"
+    },
+    {
+      "path": "client/src/assets/mascot-working.webp",
+      "bytes": 128726,
+      "sha256": "f84aa42553d7722cb854deb87d60e7460018750c6b1c5c90f7aaac168c6de1da"
+    },
+    {
+      "path": "client/src/assets/order/card-guardian.webp",
+      "bytes": 48114,
+      "sha256": "35266f383c7c90ab46902322e8c624f4b95c1d445da31d2695d63958ac9696f8"
+    },
+    {
+      "path": "client/src/assets/order/card-hermes.webp",
+      "bytes": 47210,
+      "sha256": "9b9e43e2cfbca20392232cec546c8b3855f9d3b1047cb04c5ab4e2eb6e800e98"
+    },
+    {
+      "path": "client/src/assets/order/card-neurosa-baba-jaga.webp",
+      "bytes": 45822,
+      "sha256": "bbea9948f27ef41cf87efbc088c23e13478fea89ec5811a59d6ea5e6e170acdd"
+    },
+    {
+      "path": "client/src/assets/order/card-old-friends.webp",
+      "bytes": 45976,
+      "sha256": "dd34cc78dbefef7a4de5dde4b0bdcbe0ce0562efb96a6b6b12c71fce5f3cb309"
+    },
+    {
+      "path": "client/src/assets/order/card-osa-gate.webp",
+      "bytes": 49148,
+      "sha256": "2ba56e4833336b3ffb4a2a588cf4be52a251a9377c068b63b2b3e59ee954201b"
+    },
+    {
+      "path": "client/src/assets/order/card-osa-ghost.webp",
+      "bytes": 40754,
+      "sha256": "a1ee29dc5622c348a8198bfd94b96343b9fa7850d5029e5b874ee8a3899cff96"
+    },
+    {
+      "path": "client/src/assets/order/card-osa-proof.webp",
+      "bytes": 56692,
+      "sha256": "82acf41fc73336a726fd7ab432901d7ddb50d210d774ec1b494c54e4c4f8b499"
+    },
+    {
+      "path": "client/src/assets/order/card-osa-tower.webp",
+      "bytes": 46664,
+      "sha256": "c88ce7c1009744dfac2f443924afd3e5090269cdde891d4772edb00f94f84378"
+    },
+    {
+      "path": "client/src/assets/order/card-osa.webp",
+      "bytes": 35228,
+      "sha256": "767db70f85dec3fbbe16f1ab1addc5104a3930ea6efb1167bf4f12f48027bb6a"
+    },
+    {
+      "path": "client/src/assets/order/card-sandbox.webp",
+      "bytes": 49622,
+      "sha256": "870fda342adca3ca1b40d16d602d162d86468d27d824002add2b0c8ff74ca095"
+    },
+    {
+      "path": "client/src/assets/order/mural-guardian.webp",
+      "bytes": 224506,
+      "sha256": "20148b1949d11fd66141860119b6a504e01603c628fc7cd3be24a295daa73ff0"
+    },
+    {
+      "path": "client/src/assets/order/neurosa-cauldron.webp",
+      "bytes": 123320,
+      "sha256": "1840eb255fc715afc8c0cbd48b815c2f6b48afbd8169bfd536cc279455579715"
+    },
+    {
+      "path": "client/src/assets/order/order-circle.webp",
+      "bytes": 306646,
+      "sha256": "08cbe3c517682d1b157dcaafed11f5222eba6e7b6fae36a9ab7e8e042b829f41"
+    },
+    {
+      "path": "client/src/assets/order/osa-logo.webp",
+      "bytes": 48402,
+      "sha256": "5d1c274fd29b7c7567e8954d0090fdd87cada2a65de954af4fe132c9d61c3f08"
+    },
+    {
+      "path": "client/src/assets/order/panels.webp",
+      "bytes": 269538,
+      "sha256": "ebc9f24e5d8861caf24fab515147d818490531ef63f1c0bed54931a93d99b634"
+    },
+    {
+      "path": "client/src/assets/order/stained-candles.webp",
+      "bytes": 309260,
+      "sha256": "5158baa5273fdd7b264f3a6e6c7228bc653cc91cea917c2e9e4e20533035a7b7"
+    },
+    {
+      "path": "client/src/assets/order/stained-red.webp",
+      "bytes": 258534,
+      "sha256": "b709199a0cdc5d3e22375bca57697f624b8b9616c055ba277a5e8ab1537b9662"
+    },
+    {
+      "path": "client/src/assets/order/wall.webp",
+      "bytes": 213710,
+      "sha256": "de63085bfd42b52f3ab242cac7592cabb90925328f56e68cea5480d92258e06e"
+    },
+    {
+      "path": "client/src/assets/osatech-artwork.webp",
+      "bytes": 125580,
+      "sha256": "20055ad45a785ff738e1b4f916b0948766658f44b55bd0ad25827d8e3a2f5c9b"
+    }
+  ],
+  "notes": [
+    "Licencje czytane z node_modules/*/package.json w chwili generowania; UNKNOWN = brak danych, nie zgadywanie.",
+    "Klucz podpisujący Android nie jest częścią SBOM ani repo (P0-01)."
+  ]
+}
