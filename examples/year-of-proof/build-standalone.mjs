@@ -1,0 +1,12 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const read=async n=>readFile(new URL(n,import.meta.url),'utf8');
+const strip=s=>s.replace(/^import\s+.*?;\s*$/gm,'').replace(/^export\s+/gm,'');
+let html=await read('index.html');const css=await read('style.css');const data=JSON.parse(await read('data/archive.json'));
+let app=strip(await read('app.mjs')).replace("const res=await fetch('/data/archive.json',{cache:'no-store'});if(!res.ok)throw Error('Archive unavailable');const b=await res.json();","const b=EMBEDDED_ARCHIVE;");
+if(app.includes("fetch('/data/archive.json'"))throw Error('Standalone conversion failed');
+const js='const EMBEDDED_ARCHIVE='+JSON.stringify(data).replaceAll('<','\\u003c')+';\n'+strip(await read('core.mjs'))+'\n'+strip(await read('solana.mjs'))+'\n'+app;
+const h=s=>createHash('sha256').update(s).digest('base64');
+if(/<\/script/i.test(js)||/<\/style/i.test(css))throw Error('Unexpected raw closing element');
+html=html.replace('<link rel="stylesheet" href="/style.css"><script type="module" src="/app.mjs"></script>',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${h(js)}'; style-src 'sha256-${h(css)}'; connect-src https://api.devnet.solana.com; base-uri 'none'; object-src 'none';"><style>${css}</style><script type="module">${js}</script>`);
+await writeFile(new URL('standalone.html',import.meta.url),html);console.log('Built standalone.html',Buffer.byteLength(html),'bytes; no network on page load');
