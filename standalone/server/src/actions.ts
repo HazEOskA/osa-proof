@@ -5505,7 +5505,8 @@ async function buildMissionReplay(ctx: Ctx) {
         input: clip(m.thought ?? ""),
         output: clip(m.content),
         hash: "",
-        status: "PASS",
+        // Bez receiptu/weryfikacji odpowiedź agenta nie ma dowodu PASS.
+        status: "UNKNOWN",
         receiptId: null,
         durationMs: m.durationMs,
       });
@@ -5711,7 +5712,8 @@ async function buildMissionReplay(ctx: Ctx) {
       input: clip(m.prompt ?? m.story),
       output: clip(m.story),
       hash: m.blobKey,
-      status: "PASS",
+      // Istnienie wiersza maskotki != zweryfikowany PASS.
+      status: "UNKNOWN",
       receiptId: null,
       durationMs: null,
     });
@@ -5729,6 +5731,9 @@ async function buildMissionReplay(ctx: Ctx) {
   const edges: { from: string; to: string; label: string }[] = [];
   for (const r of graphReceipts) {
     const at = r.createdAt.toISOString();
+    // PASS tylko z prawdziwej weryfikacji tego receiptu; brak = UNKNOWN.
+    const graphVerif = latestVerif.get(r.id);
+    const graphStatus = graphVerif ? (graphVerif.result === "pass" ? "PASS" : "FAIL") : "UNKNOWN";
     nodes.push(
       {
         id: `task-${r.id}`,
@@ -5747,7 +5752,7 @@ async function buildMissionReplay(ctx: Ctx) {
         label: `Evidence · payload #${r.id}`,
         sub: `sha256 ${r.payloadHash.slice(0, 12)}…`,
         hash: r.payloadHash,
-        status: "PASS",
+        status: graphStatus,
         receiptId: r.id,
         at,
         detail: clip(r.payload, 900),
@@ -5758,7 +5763,7 @@ async function buildMissionReplay(ctx: Ctx) {
         label: `Receipt #${r.id} · ${clip(r.title, 44)}`,
         sub: `hash ${r.receiptHash.slice(0, 12)}… · prev ${r.prevHash.slice(0, 8)}…`,
         hash: r.receiptHash,
-        status: "PASS",
+        status: graphStatus,
         receiptId: r.id,
         at,
         detail: `receiptHash ${r.receiptHash}\nprevHash ${r.prevHash}\nmerkleRoot ${r.merkleRoot}\npodpis Ed25519 ${clip(r.signature, 120)}`,

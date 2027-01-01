@@ -5,7 +5,10 @@
 // web memory-only, oraz asercje statyczne: brak plaintext czytelników,
 // Android Keystore plugin, Electron safeStorage, allowBackup=false,
 // eksport konfiguracji redaguje sekrety domyślnie.
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
 import { migratePlaintextSecrets, type SecureAdapter } from "../client/src/secure-store";
 
 let pass = 0;
@@ -130,6 +133,78 @@ check("P0-03: allowBackup=false + reguły wykluczeń",
 const gradle = read("android/app/build.gradle");
 check("P0-01: release signing z env/pliku poza repo, debuggable false",
   gradle.includes("OSA_KEYSTORE_PATH") && gradle.includes("keystore.properties") && gradle.includes("debuggable false"));
+
+
+// 7. P0 (odbiór PR #103): uszkodzony desktop secure-store.json.
+// Korupcja -> STOP PL + kwarantanna bajtów, oryginał nietknięty,
+// zapis zablokowany; świeży tylko przy braku pliku; normalny
+// zapis/odczyt/restart PASS.
+{
+  const requireCjs = createRequire(import.meta.url);
+  const store = requireCjs("../desktop/secure-store-file.cjs") as {
+    readSecureFile: (p: string) => Record<string, string>;
+    writeSecureFile: (p: string, d: Record<string, string>) => void;
+  };
+  const dir = mkdtempSync(join(tmpdir(), "osa-secure-store-"));
+  const file = join(dir, "secure-store.json");
+
+  check("secure-file: brak pliku = świeży pusty magazyn",
+    Object.keys(store.readSecureFile(file)).length === 0 && !existsSync(file));
+  store.writeSecureFile(file, { "token-a": "cipherA", "token-b": "cipherB" });
+  check("secure-file: zapis+odczyt+restart zachowuje sekrety",
+    store.readSecureFile(file)["token-a"] === "cipherA" &&
+    store.readSecureFile(file)["token-b"] === "cipherB");
+
+  const corrupt = '{"token-a":"cipherA","token-b":"cipherB"'; // ucięty JSON
+  writeFileSync(file, corrupt);
+  let readErr = "";
+  try { store.readSecureFile(file); } catch (e) { readErr = e instanceof Error ? e.message : String(e); }
+  check("secure-file P0: korupcja = STOP PL, nie pusty magazyn",
+    readErr.includes("STOP") && readErr.includes("uszkodzony") && readErr.includes("NIE zostały skasowane"), readErr);
+  check("secure-file P0: oryginał nietknięty po odczycie",
+    readFileSync(file, "utf8") === corrupt);
+  const quarantines = readdirSync(dir).filter((f) => f.includes(".corrupt-"));
+  check("secure-file P0: kwarantanna z bajtami 1:1",
+    quarantines.length >= 1 && readFileSync(join(dir, quarantines[0]), "utf8") === corrupt,
+    quarantines.join(","));
+
+  let writeErr = "";
+  try { store.writeSecureFile(file, { "token-c": "cipherC" }); }
+  catch (e) { writeErr = e instanceof Error ? e.message : String(e); }
+  check("secure-file P0: zapis na uszkodzonym pliku zablokowany, zero nadpisania",
+    writeErr.includes("STOP") && readFileSync(file, "utf8") === corrupt, writeErr);
+
+  // Nie-obiekt / zły typ wartości też korupcja, nie pusty magazyn.
+  writeFileSync(file, JSON.stringify({ "token-a": 123 }));
+  let typeErr = "";
+  try { store.readSecureFile(file); } catch (e) { typeErr = e instanceof Error ? e.message : String(e); }
+  check("secure-file P0: zły typ wartości = STOP, plik nietknięty",
+    typeErr.includes("STOP") && readFileSync(file, "utf8").includes("123"), typeErr);
+}
+
+// 8. „O programie”: wersja dynamiczna, zero hardcode 0.1.0/v50.
+{
+  const main = read("desktop/main.cjs");
+  const versionCjs = read("desktop/version.cjs");
+  const gradle = read("android/app/build.gradle");
+  const pkg = JSON.parse(read("package.json")) as { version: string };
+  check("about: app.getVersion() + APK_BASE_VERSION, bez hardcode 0.1.0/v50",
+    main.includes("app.getVersion()") && main.includes("APK_BASE_VERSION") &&
+    !main.includes("Desktop 0.1.0") && !main.includes("baza APK v50"));
+  check("about: APK_BASE_VERSION zgodna z gradle versionCode/versionName",
+    versionCjs.includes("APK_VERSION_CODE: 51") && gradle.includes("versionCode 51") &&
+    versionCjs.includes("v51 / 1.49") && gradle.includes('versionName "1.49"') && pkg.version === "0.1.1");
+  check("builder: nowe moduły desktop w paczce asar",
+    read("desktop/electron-builder.yml").includes("desktop/secure-store-file.cjs") &&
+    read("desktop/electron-builder.yml").includes("desktop/version.cjs"));
+}
+
+// 9. Replay/graf: zero hardcoded status PASS w actions.
+{
+  const actions = read("server/src/actions.ts");
+  check("replay/graf: zero status: \"PASS\" na sztywno, graf z weryfikacji",
+    !actions.includes('status: "PASS"') && actions.includes("graphStatus"));
+}
 
 console.log(`\ntest-secure-store: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

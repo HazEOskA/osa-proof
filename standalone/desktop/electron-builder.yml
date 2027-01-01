@@ -12,6 +12,8 @@ files:
   - dist-client/**
   - desktop/main.cjs
   - desktop/preload.cjs
+  - desktop/secure-store-file.cjs
+  - desktop/version.cjs
   - package.json
 asar: true
 artifactName: OSA-Proof-${version}-${os}-${arch}.${ext}

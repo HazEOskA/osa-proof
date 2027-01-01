@@ -2,10 +2,10 @@
   "format": "osa-proof-release-manifest",
   "version": 1,
   "release": "Release 01 RC (APK v51 / 1.49, Desktop 0.1.1)",
-  "generatedAt": "2027-01-01T11:13:52.324Z",
-  "sourceCommit": "66afbccd412be264d81b0818c07416894055027a + snapshot v51 (PR #103, head po pushu w opisie PR)",
+  "generatedAt": "2027-01-01T22:14:46Z",
+  "sourceCommit": "fcf545f4fc66cb31637a54d243914de599604f2e + patch odbioru (secure-store P0/about/PASS) na branchu PR #103; desktop przebudowany z patchem 2027-01-01",
   "applicationId": "dev.osatechgpt.osaproof",
-  "buildLog": "tester-env + buildi lokalne; szczegóły w raporcie RC i README-v51",
+  "buildLog": "tester-env 54/54, test-secure-store 25/25, db-gate 9/9, desktop 9/9, typecheck 0; buildi lokalne Win zip + Linux AppImage/deb",
   "artifacts": [
     {
       "file": "osa-proof-standalone-debug-v51.apk",
@@ -25,19 +25,28 @@
     },
     {
       "file": "OSA-Proof-0.1.1-linux-x86_64.AppImage",
-      "bytes": 146686652,
-      "sha256": "4c363296ac6f97a12f895219a3e8d140a5c91f013c65208fe8ff03092c29f113",
+      "bytes": 154551244,
+      "sha256": "3875ef9e5619e162addf0a73f514292c7b7d06f6ffd30d0b1fe1e7aa6f02c1e2",
       "os": "linux",
       "arch": "x64",
       "signing": "brak podpisu kodu (Linux AppImage/deb bez podpisu; Win/macOS GATED do CI + decyzji właściciela)"
     },
     {
       "file": "OSA-Proof-0.1.1-linux-amd64.deb",
-      "bytes": 115056144,
-      "sha256": "e6bf58b962b5d1ade063c91102fef8c433b799585a95ec4925e90ebb7800a71d",
+      "bytes": 120008732,
+      "sha256": "98d65e86064ea57035f49dd8c6b9e457ffcf5dd6876bccf8dca9fa97c608e06f",
       "os": "linux",
       "arch": "x64",
       "signing": "brak podpisu kodu (Linux AppImage/deb bez podpisu; Win/macOS GATED do CI + decyzji właściciela)"
+    },
+    {
+      "file": "OSA-Proof-0.1.1-win-x64-portable.zip",
+      "bytes": 184377453,
+      "sha256": "3596fa85c1b0bbf5ed4bc13ed5c49013dbb72c27536d4804806c56072a77dd02",
+      "os": "windows",
+      "arch": "x64",
+      "signing": "brak podpisu kodu (unsigned, SmartScreen; NSIS BLOCKED lokalnie: brak wine, portable ZIP z electron-builder --win zip, signAndEditExecutable=false)",
+      "runtime": "UNKNOWN do testu na prawdziwym Windows"
     }
   ]
 }

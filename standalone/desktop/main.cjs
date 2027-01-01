@@ -7,6 +7,8 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { readSecureFile: readSecureFileAt, writeSecureFile: writeSecureFileAt } = require("./secure-store-file.cjs");
+const { APK_BASE_VERSION } = require("./version.cjs");
 
 const APP_ORIGIN = "app://osa";
 const DIST_DIR = path.join(__dirname, "..", "dist-client");
@@ -152,16 +154,15 @@ function secureBackend() {
     return process.platform === "win32" ? "dpapi" : process.platform === "darwin" ? "keychain" : "secret-service";
   } catch { return null; }
 }
+// P0 (odbiór PR #103): uszkodzony secure-store.json NIGDY nie jest
+// pustym magazynem — kwarantanna bajtów + STOP/fail-closed PL, zapis
+// zablokowany do jawnej decyzji. Świeży magazyn tylko przy ENOENT.
+// Implementacja i testy: desktop/secure-store-file.cjs.
 function readSecureFile() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(secureStorePath(), "utf8"));
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch { return {}; }
+  return readSecureFileAt(secureStorePath());
 }
 function writeSecureFile(data) {
-  const tmp = `${secureStorePath()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-  fs.renameSync(tmp, secureStorePath());
+  writeSecureFileAt(secureStorePath(), data);
 }
 const SECURE_KEY_RE = /^[a-z0-9._-]{1,80}$/i;
 ipcMain.handle("osa:secure-available", async () => {
@@ -330,7 +331,7 @@ function buildMenu() {
           void dialog.showMessageBox({
             type: "info",
             title: "OSA Proof Desktop",
-            message: "OSA Proof Desktop 0.1.0 (baza APK v50)",
+            message: `OSA Proof Desktop ${app.getVersion()} (baza APK ${APK_BASE_VERSION})`,
             detail:
               "Ten sam kod co APK: agent pyta przed działaniem (Gate 0) i pieczętuje każdy krok receiptem. " +
               "Baza żyje lokalnie na tym komputerze. CLAIM ≠ PROOF.",
