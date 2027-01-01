@@ -121,6 +121,7 @@ def main() -> int:
         # Pluginy Capacitor z node_modules (np. @capacitor/app: deep link
         # osaproof://pair z kodu QR) — bez nich APK pada przy starcie.
         + list((ROOT / "node_modules/@capacitor/app/android/src/main/java").rglob("*.java"))
+        + list((ROOT / "node_modules/@capacitor/preferences/android/src/main/java").rglob("*.java"))
         + list((ROOT / "android/app/src/main/java").rglob("*.java"))
     )
     print(f"java sources: {len(sources)}")
@@ -141,12 +142,38 @@ def main() -> int:
     unsigned = WORK / "unsigned.apk"
     shutil.copy(ap_, unsigned)
     assets_dir = ROOT / "android/app/src/main/assets"
+    # v48 FIX (anchor nativePromise): Gradle merges library assets
+    # into the APK, this manual packager did not. Without
+    # assets/native-bridge.js (from @capacitor/android) the bridge
+    # never defines Capacitor.nativePromise/toNative, so EVERY
+    # plugin call died with "o.nativePromise is not a function":
+    # CapacitorHttp (Solana anchor/wallet), Preferences, App,
+    # widget plugin. Package library assets exactly like Gradle.
+    library_assets = [
+        ROOT / "node_modules/@capacitor/android/capacitor/src/main/assets",
+        ROOT / "node_modules/@capacitor/app/android/src/main/assets",
+        ROOT / "node_modules/@capacitor/preferences/android/src/main/assets",
+    ]
+    bridge_js = library_assets[0] / "native-bridge.js"
+    if not bridge_js.exists():
+        print(f"Missing {bridge_js}; bridge would be dead in APK. Aborting.")
+        return 1
     with zipfile.ZipFile(unsigned, "a", zipfile.ZIP_DEFLATED) as apk:
         for dex in sorted(dex_dir.glob("*.dex")):
             apk.write(dex, dex.name)
         for asset in sorted(assets_dir.rglob("*")):
             if asset.is_file():
                 apk.write(asset, "assets/" + str(asset.relative_to(assets_dir)))
+        for lib_assets in library_assets:
+            if not lib_assets.exists():
+                continue
+            for asset in sorted(lib_assets.rglob("*")):
+                if asset.is_file():
+                    apk.write(asset, "assets/" + str(asset.relative_to(lib_assets)))
+        # Fail-closed: an APK without the bridge is a broken APK.
+        if "assets/native-bridge.js" not in apk.namelist():
+            print("assets/native-bridge.js missing in APK. Aborting.")
+            return 1
         lib_dir = WORK / "lib"
         if lib_dir.exists():
             for so in sorted(lib_dir.rglob("*.so")):

@@ -9,8 +9,9 @@ export const ENDPOINT_KEY = "osa-proof-endpoint";
 export const TOKEN_KEY = "osa-proof-token";
 export const SESSION_KEY = "osa-proof-session";
 export const USER_KEY = "osa-proof-user";
-// Baked-in owner backend; changeable in settings (⚙).
-export const DEFAULT_ENDPOINT = "https://osa.taile05309.ts.net:8788";
+// v49: brak wpisanego endpointu właściciela w bundlu. Tryb embedded
+// działa lokalnie; tryb zdalny wymaga endpointu z ustawień/parowania.
+export const DEFAULT_ENDPOINT = "";
 
 export function getEndpoint(): string {
   try {
@@ -55,16 +56,24 @@ export function setFailureNoticeText(fn: () => string): void {
   failureNotice = fn;
 }
 
+// Dwa kształty T: rejestr akcji (typeof Actions, wpisy {handler}) oraz
+// klient (typeof api, wpisy-funkcje). Klient w kodzie używa typeof api.
 export type ApiRequest<T, K extends keyof T> = T[K] extends {
-  handler: (ctx: any, args: infer A) => any;
+  readonly __reqIn?: infer A;
+  handler: (...args: any[]) => any;
 }
   ? A
-  : never;
+  : T[K] extends (...args: any[]) => any
+    ? Parameters<T[K]>[0]
+    : never;
 export type ApiResponse<T, K extends keyof T> = T[K] extends {
-  handler: (ctx: any, args: any) => Promise<infer R>;
+  readonly __res?: infer R;
+  handler: (...args: any[]) => any;
 }
   ? R
-  : never;
+  : T[K] extends (...args: any[]) => any
+    ? Awaited<ReturnType<T[K]>>
+    : never;
 
 type ActionClient<T> = {
   [K in keyof T]: (args?: ApiRequest<T, K>) => Promise<ApiResponse<T, K>>;

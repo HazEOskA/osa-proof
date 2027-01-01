@@ -4,4 +4,15 @@
     <string name="title_activity_main">OSA Proof</string>
     <string name="package_name">dev.osatechgpt.osaproof</string>
     <string name="custom_url_scheme">dev.osatechgpt.osaproof</string>
+    <string name="widget_desc_yard">OSA YARD — orkiestracja agentów</string>
+    <string name="widget_desc_tokyo">OSA TOKYO — kolejka misji</string>
+    <string name="widget_desc_pitstop">OSA PIT STOP — diagnostyka</string>
+    <string name="widget_desc_zero">OSA ZERO — Gate 0</string>
+    <string name="widget_desc_dojo">OSA DOJO — benchmarki</string>
+    <string name="widget_desc_capsule">OSA CAPSULE — osobisty agent</string>
+    <string name="widget_desc_cashguard">OSA CASH GUARD — koszty</string>
+    <string name="widget_desc_karczma">OSA KARCZMA — komunikator</string>
+    <string name="widget_desc_brain">OSA BRAIN — pamięć</string>
+    <string name="widget_desc_proof">OSA PROOF — dowody</string>
+    <string name="widget_desc_dolina">Dolina Krzemowa — szablon OSA</string>
 </resources>

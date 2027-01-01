@@ -159,8 +159,8 @@ export function GlobalSettingsPanel({
   });
 
   const save = useMutation({
-    mutationFn: (patch: Parameters<typeof api.updateGlobalSettings>[0]) =>
-      api.updateGlobalSettings(patch),
+    mutationFn: (patch: Parameters<typeof api.updateCodeGlobals>[0]) =>
+      api.updateCodeGlobals(patch),
     onSuccess: (state) => {
       const g = state.globals;
       const msg = `Globalne zapisane server-side: model ${g.model} · harness ${g.harness} · profil MCP ${MCP_PROFILE_LABEL[g.mcpProfile] ?? g.mcpProfile}.`;

@@ -14,3 +14,4 @@ android/capacitor-cordova-android-plugins/build/
 .gradle/
 *.apk
 .env
+dist-backend-node.mjs

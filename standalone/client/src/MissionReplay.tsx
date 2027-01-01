@@ -838,7 +838,7 @@ export function MissionReplayScreen({
           type="button"
           aria-label="Wróć do kolejki wiadomości w Replay"
           onClick={() => setTab("replay")}
-          className="fixed right-5 bottom-safe-offset-28 z-10 flex items-center gap-2 rounded-full px-4 py-3 font-extrabold"
+          className="mx-auto mt-4 flex items-center gap-2 rounded-full px-4 py-3 font-extrabold"
           style={{ background: "var(--surface-2)", border: "1px solid var(--border)" }}
         >
           <MessageSquare size={18} /> Kolejka {queue.length} <X size={14} className="hidden" />

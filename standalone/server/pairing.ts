@@ -26,9 +26,7 @@
 import { buildPairingLink, type PairingPayload } from "../shared/pairing";
 
 // qrcode: rdzeń + renderer SVG (bez fs/png), typy deklarujemy lokalnie.
-// @ts-expect-error brak typów dla wewnętrznych modułów qrcode
 import { create as qrCreate } from "qrcode/lib/core/qrcode.js";
-// @ts-expect-error brak typów dla wewnętrznych modułów qrcode
 import { render as qrRenderSvg } from "qrcode/lib/renderer/svg-tag.js";
 
 export type PairingConfig = {

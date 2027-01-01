@@ -155,7 +155,7 @@ const PROVIDERS: Provider[] = [
   { name: "Nous Portal", badge: "ACCOUNT", detail: "https://portal.nousresearch.com", connectedHost: true, hint: "Konto podpięte na hoście Hermesa. W tej przestrzeni podepniesz własny endpoint OpenAI-compatible w Settings → Agent." },
   { name: "ChatGPT or Codex Subscription", badge: "ACCOUNT", detail: "chatgpt", connectedHost: true, hint: "Subskrypcja zalogowana na hoście. Tu nie przechowujemy sesji ChatGPT — agent działa na wbudowanym modelu, Twoim endpoincie albo webhooku." },
   { name: "xAI Grok OAuth (SuperGrok / Premium+)", badge: "ACCOUNT", detail: "/opt/data/profiles/osa/auth.json", connectedHost: true, hint: "OAuth trzyma host w auth.json. Do tej przestrzeni nie kopiujemy tokenów; klucz API wpiszesz tylko server-side w Settings → Agent." },
-  { name: "OpenRouter", badge: "API KEY", detail: "«redacted:sk-o…b783»", connectedHost: true, hint: "Klucz na hoście jest zredagowany i tak zostaje. W OSA Proof wpisz własny klucz w Settings → Agent — zapisze się tylko server-side i nigdy nie wróci do klienta." },
+  { name: "OpenRouter", badge: "API KEY", detail: "«redacted:klucz API na hoście (zredagowany)»", connectedHost: true, hint: "Klucz na hoście jest zredagowany i tak zostaje. W OSA Proof wpisz własny klucz w Settings → Agent — zapisze się tylko server-side i nigdy nie wróci do klienta." },
   { name: "MiniMax (OAuth)", badge: "ACCOUNT", detail: "Sign in with your browser", connectedHost: false, hint: "Logowanie przez przeglądarkę na hoście. W tej przestrzeni: endpoint OpenAI-compatible + klucz server-side." },
   { name: "Qwen (legacy Qwen CLI login, discontinued)", badge: "ACCOUNT", detail: "Sign in on the Hermes host with its CLI", connectedHost: false, hint: "Legacy login wycofany na hoście. Lokalny Qwen podepniesz jako własny endpoint, jeśli wystawia Chat Completions." },
   { name: "Anthropic Account", badge: "ACCOUNT", detail: "Sign in on the Hermes host with its CLI", connectedHost: false, hint: "Logowanie kontem odbywa się na hoście CLI. Tu działa klucz API zapisany server-side." },
@@ -206,7 +206,7 @@ const CLI_TOOLS: { n: string; name: string; desc: string }[] = [
 ];
 
 const SDK_SNIPPETS: Record<string, string> = {
-  CLI: "# instalacja (lokalnie)\npip install osa-sdk\n\n# uruchomienie CLI\nosa tools\n\n# tylko Ghost-Track\nosa ghost-track -n +15592124961\n\n# z raportem\nosa tookie-osint -n +3069****** \\\n  --report json",
+  CLI: "# instalacja (lokalnie)\npip install osa-sdk\n\n# uruchomienie CLI\nosa tools\n\n# tylko Ghost-Track\nosa ghost-track -n +15550100000\n\n# z raportem\nosa tookie-osint -n +3069****** \\\n  --report json",
   Python: "# przykład integracji z hosta\nfrom osa_sdk import OsaClient\n\nclient = OsaClient(mode=\"read-only\")\nreport = client.tools.run(\n    \"tookie-osint\", target=\"+3069******\",\n)\nprint(report.path)  # ./reports/…json",
   TS: "// przykład integracji z hosta\nimport { OsaClient } from \"osa-sdk\";\n\nconst client = new OsaClient({ mode: \"read-only\" });\nconst report = await client.tools.run(\"tookie-osint\", {\n  target: \"+3069******\",\n});\nconsole.log(report.path);",
   API: "# przykład integracji z hosta\nPOST /v1/tools/tookie-osint/run\n{\n  \"target\": \"+3069******\",\n  \"mode\": \"read-only\",\n  \"report\": \"json\"\n}",

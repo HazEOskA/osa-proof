@@ -2,6 +2,7 @@
 // configuration for the APK. The app UI itself is the exported space
 // 1:1; this screen only stores where the owner's backend lives and
 // the bearer token for it. Termux/MCP/provider secrets stay server-side.
+import { durableRemove, durableSet, exportDurableConfig, importDurableConfig } from "./durable-config";
 import { useState } from "react";
 import { ENDPOINT_KEY, TOKEN_KEY, getEndpoint, getToken } from "../../shim/space-sdk/client";
 
@@ -17,6 +18,8 @@ export function EndpointSettings({ onDone }: { onDone: () => void }) {
   const [endpoint, setEndpoint] = useState(getEndpoint());
   const [token, setToken] = useState(getToken());
   const [status, setStatus] = useState<string>("");
+  const [configJson, setConfigJson] = useState<string>("");
+  const [includeSecrets, setIncludeSecrets] = useState(false);
 
   async function testAndSave() {
     const clean = endpoint.trim().replace(/\/+$/, "");
@@ -30,9 +33,9 @@ export function EndpointSettings({ onDone }: { onDone: () => void }) {
         setStatus(`Backend nie odpowiada poprawnie (HTTP ${res.status}). Sprawdź adres i token.`);
         return;
       }
-      localStorage.setItem(ENDPOINT_KEY, clean);
-      if (token) localStorage.setItem(TOKEN_KEY, token);
-      else localStorage.removeItem(TOKEN_KEY);
+      durableSet(ENDPOINT_KEY, clean);
+      if (token) durableSet(TOKEN_KEY, token);
+      else durableRemove(TOKEN_KEY);
       setStatus(`Połączono: ${data.service} · akcji: ${data.actions}`);
       setTimeout(onDone, 600);
     } catch (e) {
@@ -61,7 +64,7 @@ export function EndpointSettings({ onDone }: { onDone: () => void }) {
         <input
           value={endpoint}
           onChange={(e) => setEndpoint(e.target.value)}
-          placeholder="https://osa.tailnet.ts.net:8787"
+          placeholder="https://twoj-komputer.tailXXXX.ts.net:8787"
           autoCapitalize="none"
           autoCorrect="off"
           style={{
@@ -117,6 +120,42 @@ export function EndpointSettings({ onDone }: { onDone: () => void }) {
         Testuj i zapisz
       </button>
       {status && <p style={{ marginTop: 16, color: "#9a9ac0" }}>{status}</p>}
+      <h2 style={{ fontSize: 18, margin: "32px 0 8px" }}>Backup konfiguracji</h2>
+      <p style={{ color: "#9a9ac0", lineHeight: 1.5 }}>
+        Konfiguracja API żyje w trwałym magazynie apki i przeżywa aktualizację.
+        Po odinstalowaniu Android kasuje dane apki — wtedy ratuje tylko ten plik.
+        Domyślnie tokeny są zredagowane.
+      </p>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+        <input type="checkbox" checked={includeSecrets} onChange={(e) => setIncludeSecrets(e.target.checked)} />
+        Dołącz tokeny (plik trzymaj jak hasło)
+      </label>
+      <button
+        onClick={async () => setConfigJson(await exportDurableConfig(includeSecrets))}
+        style={{ marginTop: 12, width: "100%", padding: 14, borderRadius: 14, border: "1px solid #2a2a55", background: "#171736", color: "#f4f4ff", fontWeight: 700 }}
+      >
+        Eksportuj konfigurację
+      </button>
+      <textarea
+        value={configJson}
+        onChange={(e) => setConfigJson(e.target.value)}
+        placeholder="Tu pojawi się eksport; albo wklej plik konfiguracji do importu"
+        rows={6}
+        style={{ display: "block", width: "100%", marginTop: 12, padding: 12, borderRadius: 14, border: "1px solid #2a2a55", background: "#0b0b26", color: "#f4f4ff", fontSize: 12, boxSizing: "border-box" }}
+      />
+      <button
+        onClick={async () => {
+          try {
+            const r = await importDurableConfig(configJson);
+            setStatus(`Zaimportowano konfigurację: ${r.imported} kluczy, pominięto ${r.skipped} (w tym zredagowane tokeny). Zrestartuj apkę.`);
+          } catch (e) {
+            setStatus(`Import odrzucony: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }}
+        style={{ marginTop: 12, width: "100%", padding: 14, borderRadius: 14, border: "1px solid #2a2a55", background: "#171736", color: "#f4f4ff", fontWeight: 700 }}
+      >
+        Importuj konfigurację
+      </button>
     </div>
   );
 }

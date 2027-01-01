@@ -18,6 +18,85 @@ import { drizzle } from "drizzle-orm/sql-js";
 import type { Ctx } from "../../../shim/space-sdk/index";
 import { Actions } from "../../../server/src/actions";
 import * as schema from "../../../server/src/schema";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
+import { Preferences } from "@capacitor/preferences";
+import { setRpcTransport } from "../../../server/src/devnetRpc";
+import { setDockerTransport } from "../../../server/src/dockerSandbox";
+import {
+  isAlreadyExistsError,
+  makePersistMeta,
+  orderPersistCandidates,
+  type PersistCopy,
+} from "./persistCore";
+
+// v18: publiczne RPC Solana Devnet zwraca 403 dla originu WebView
+// (https://localhost). W natywnej apce wywołania RPC idą przez
+// CapacitorHttp z warstwy natywnej Androida — bez originu i CORS.
+// W przeglądarce (dev) zostaje zwykły fetch.
+// v48: most natywny (native-bridge.js w APK) definiuje
+// Capacitor.nativePromise dopiero przy wstrzyknięciu przez
+// BridgeActivity. Brak pliku w APK (błąd pakowania do v47) dawał
+// gołe "o.nativePromise is not a function" i saldo UNKNOWN bez
+// przyczyny. Czekamy chwilę na most, a jak go nie ma — uczciwy
+// błąd z przyczyną, fail-closed (nigdy udawany anchor).
+async function ensureNativeBridge(): Promise<void> {
+  const cap = () =>
+    (globalThis as { Capacitor?: { nativePromise?: unknown } }).Capacitor;
+  for (let i = 0; i < 40; i++) {
+    if (typeof cap()?.nativePromise === "function") return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(
+    "Most natywny Capacitora niedostępny (brak nativePromise — " +
+      "native-bridge.js nie wstrzyknięty). Saldo UNKNOWN, anchor " +
+      "zablokowany fail-closed; zaktualizuj APK do v48+.",
+  );
+}
+
+if (Capacitor.isNativePlatform()) {
+  setRpcTransport(async (url, payload, timeoutMs, headers) => {
+    await ensureNativeBridge();
+    const res = await CapacitorHttp.post({
+      url,
+      headers: { "Content-Type": "application/json", ...headers },
+      data: payload,
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+    });
+    const body =
+      typeof res.data === "string"
+        ? (() => {
+            try {
+              return JSON.parse(res.data) as unknown;
+            } catch {
+              return {};
+            }
+          })()
+        : res.data;
+    return { status: res.status, body };
+  });
+  // v33: Docker Sandbox API też natywnie (bez CORS WebView);
+  // Location potrzebny do pollingu operacji 202.
+  setDockerTransport(async (method, url, headers, body, timeoutMs) => {
+    await ensureNativeBridge();
+    const res = await CapacitorHttp.request({
+      method, url,
+      headers: { "Content-Type": "application/json", ...headers },
+      data: body,
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+    });
+    const parsed =
+      typeof res.data === "string"
+        ? (() => {
+            try { return JSON.parse(res.data) as unknown; } catch { return res.data; }
+          })()
+        : res.data;
+    const location = res.headers?.location ?? res.headers?.Location;
+    return { status: res.status, body: parsed, location };
+  });
+}
 
 const migrationFiles = import.meta.glob("../../../drizzle/*.sql", {
   query: "?raw",
@@ -55,6 +134,18 @@ async function idbPut(store: string, key: string, value: unknown): Promise<void>
     tx.onerror = () => reject(tx.error);
   });
 }
+// v50: bytes+meta w JEDNEJ transakcji IDB — kill w środku zapisu nie
+// zostawia pary z różnych generacji.
+async function idbPutMany(store: string, entries: [string, unknown][]): Promise<void> {
+  const db = await idb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, "readwrite");
+    for (const [key, value] of entries) tx.objectStore(store).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("IDB tx abort"));
+  });
+}
 async function idbDelete(store: string, key: string): Promise<void> {
   const db = await idb();
   return new Promise((resolve, reject) => {
@@ -73,13 +164,104 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 function persist(): void {
   if (!sqlite) return;
   if (persistTimer) clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => {
-    if (!sqlite) return;
+  persistTimer = setTimeout(() => { void persistNow(); }, 150);
+}
+
+// v17 trwałość: zapis bazy do IndexedDB da się wymusić i doczekać.
+// Wcześniej debounce 150 ms bez flush: ubity proces po parowaniu QR
+// gubił konfigurację MCP zapisaną w bazie embedded.
+const DB_PREF_KEY = "osa-proof-sqlite-v1";
+const DB_META_KEY = "osa-proof-sqlite-meta-v1";
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// v31 trwałość krytyczna: baza NIE żyje tylko w IndexedDB WebView
+// (czyszczenie storage / eviction = dane znikają). Lustro bajtów
+// SQLite w natywnych Capacitor Preferences (SharedPreferences poza
+// WebView) + meta z czasem; przy starcie wygrywa nowsza kopia.
+// v50: kolejka (mutex) zapisów — akcja + pause/pagehide nie przeplatają
+// się; meta z SHA-256+długością; IDB bytes+meta atomowo w jednej tx;
+// błąd obu zapisów propagowany (CLAIM zapisano ≠ PROOF), błąd jednego
+// lustra raportowany w lastPersistError, drugie lustro ratuje dane.
+export interface PersistResult { idb: boolean; preferences: boolean; error: string }
+export let lastPersistError = "";
+let persistChain: Promise<unknown> = Promise.resolve();
+
+function persistNow(): Promise<PersistResult> {
+  if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+  const run = async (): Promise<PersistResult> => {
+    if (!sqlite) return { idb: false, preferences: false, error: "brak bazy" };
     const bytes = sqlite.export();
-    void idbPut("kv", "sqlite", bytes).catch((e) =>
-      console.error("embedded persist failed", e),
-    );
-  }, 150);
+    const meta = await makePersistMeta(bytes);
+    const result: PersistResult = { idb: false, preferences: false, error: "" };
+    try {
+      await idbPutMany("kv", [["sqlite", bytes], ["sqlite_meta", meta]]);
+      result.idb = true;
+    } catch (e) {
+      result.error = `IDB: ${e instanceof Error ? e.message : String(e)}`;
+      console.error("embedded persist IDB failed", e);
+    }
+    try {
+      // Preferences nie ma transakcji: bytes najpierw, meta na końcu;
+      // rozjazd generacji wykrywa walidacja SHA przy starcie.
+      await Preferences.set({ key: DB_PREF_KEY, value: bytesToBase64(bytes) });
+      await Preferences.set({ key: DB_META_KEY, value: meta });
+      result.preferences = true;
+    } catch (e) {
+      result.error = `${result.error} Preferences: ${e instanceof Error ? e.message : String(e)}`.trim();
+      console.error("embedded persist Preferences failed", e);
+    }
+    lastPersistError = result.idb && result.preferences ? "" : result.error;
+    return result;
+  };
+  const queued = persistChain.then(run, run);
+  persistChain = queued.catch(() => undefined);
+  return queued;
+}
+
+async function loadPersistCandidates(): Promise<PersistCopy[]> {
+  const copies: PersistCopy[] = [];
+  const idbBytes = (await idbGet("kv", "sqlite").catch(() => undefined)) as
+    | Uint8Array | undefined;
+  const idbMetaRaw = (await idbGet("kv", "sqlite_meta").catch(() => undefined)) as
+    | string | undefined;
+  if (idbBytes?.length) copies.push({ source: "idb", bytes: idbBytes, metaRaw: idbMetaRaw });
+  try {
+    const pref = await Preferences.get({ key: DB_PREF_KEY });
+    const prefMetaRaw = (await Preferences.get({ key: DB_META_KEY })).value;
+    if (pref.value) {
+      copies.push({ source: "preferences", bytes: base64ToBytes(pref.value), metaRaw: prefMetaRaw });
+    }
+  } catch { /* web/dev bez pluginu */ }
+  return orderPersistCandidates(copies);
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void persistNow();
+  });
+  window.addEventListener("pagehide", () => { void persistNow(); });
+  window.addEventListener("beforeunload", () => { void persistNow(); });
+  // Natywny flush przy pauzie/wyjściu z apki (Android ubija proces).
+  void CapacitorApp.addListener("pause", () => { void persistNow(); }).catch(() => {});
+  void CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+    if (!isActive) void persistNow();
+  }).catch(() => {});
+  // Poproś o trwały storage (anty-eviction IndexedDB).
+  try { void navigator.storage?.persist?.(); } catch { /* ignore */ }
 }
 
 async function init(): Promise<void> {
@@ -87,10 +269,35 @@ async function init(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-      const saved = (await idbGet("kv", "sqlite").catch(() => undefined)) as
-        | Uint8Array
-        | undefined;
-      sqlite = saved && saved.length > 0 ? new SQL.Database(saved) : new SQL.Database();
+      // v50: próbujemy kompletne kopie od najnowszej; uszkodzona
+      // (integrity_check != ok) ustępuje starszej zdrowej. Gdy kopie
+      // istniały, a żadna nie wstaje — STOP z błędem, nie nadpisujemy
+      // ich pustą bazą.
+      const candidates = await loadPersistCandidates();
+      sqlite = null;
+      let lastError: unknown = null;
+      for (const candidate of candidates) {
+        try {
+          const trial = new SQL.Database(candidate.bytes);
+          const check = trial.exec("PRAGMA integrity_check");
+          const verdict = String(check[0]?.values?.[0]?.[0] ?? "");
+          if (verdict !== "ok") throw new Error(`integrity_check: ${verdict}`);
+          sqlite = trial;
+          break;
+        } catch (e) {
+          lastError = e;
+          console.error(`embedded: kopia ${candidate.source} odrzucona`, e);
+        }
+      }
+      if (!sqlite) {
+        if (candidates.length > 0) {
+          throw new Error(
+            "Baza embedded uszkodzona we wszystkich kopiach (IDB+Preferences) — " +
+              `nie nadpisuję pustą. Ostatni błąd: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+          );
+        }
+        sqlite = new SQL.Database();
+      }
       sqlite.exec("PRAGMA foreign_keys=ON;");
       sqlite.exec(
         "CREATE TABLE IF NOT EXISTS __osa_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)",
@@ -107,7 +314,14 @@ async function init(): Promise<void> {
         try {
           for (const stmt of file.sql.split("--> statement-breakpoint")) {
             const trimmed = stmt.trim();
-            if (trimmed) sqlite.exec(trimmed);
+            if (!trimmed) continue;
+            try {
+              sqlite.exec(trimmed);
+            } catch (e) {
+              // v50 bootstrap: baza sprzed __osa_migrations / częściowy
+              // import — istniejące obiekty pomijamy, reszta błędów STOP.
+              if (!isAlreadyExistsError(e)) throw e;
+            }
           }
           sqlite.run("INSERT INTO __osa_migrations (name, applied_at) VALUES (?, ?)", [
             file.name,
@@ -126,17 +340,40 @@ async function init(): Promise<void> {
   await initPromise;
 }
 
+// v50: małe bloby (maskotka/upload ≤256 KB) mają lustro w Preferences,
+// więc czyszczenie WebView nie zostawia wiszących referencji w bazie.
+// Duże zostają tylko w IDB (limit SharedPreferences) — uczciwie.
+const BLOB_MIRROR_MAX = 256 * 1024;
+const blobPrefKey = (key: string) => `osa-blob-v1:${encodeURIComponent(key)}`;
 const blobs: Ctx["blobs"] = {
   async put(key, bytes, opts) {
-    await idbPut("blobs", key, {
-      bytes: new Uint8Array(bytes),
-      type: opts?.contentType ?? "application/octet-stream",
-    });
+    const type = opts?.contentType ?? "application/octet-stream";
+    const data = new Uint8Array(bytes);
+    await idbPut("blobs", key, { bytes: data, type });
+    if (data.length <= BLOB_MIRROR_MAX) {
+      try {
+        await Preferences.set({
+          key: blobPrefKey(key),
+          value: JSON.stringify({ type, b64: bytesToBase64(data) }),
+        });
+      } catch { /* lustro best-effort, IDB jest źródłem */ }
+    }
   },
   async getUrl(key) {
-    const row = (await idbGet("blobs", key)) as
+    let row = (await idbGet("blobs", key)) as
       | { bytes: Uint8Array; type: string }
       | undefined;
+    if (!row) {
+      // Odtworzenie z lustra Preferences po czyszczeniu WebView.
+      try {
+        const pref = await Preferences.get({ key: blobPrefKey(key) });
+        if (pref.value) {
+          const parsed = JSON.parse(pref.value) as { type: string; b64: string };
+          row = { bytes: base64ToBytes(parsed.b64), type: parsed.type };
+          await idbPut("blobs", key, row).catch(() => undefined);
+        }
+      } catch { /* brak lustra */ }
+    }
     if (!row) throw new Error(`Brak bloba ${key}.`);
     let bin = "";
     const chunk = 0x8000;
@@ -147,6 +384,7 @@ const blobs: Ctx["blobs"] = {
   },
   async delete(key) {
     await idbDelete("blobs", key);
+    await Preferences.remove({ key: blobPrefKey(key) }).catch(() => undefined);
   },
 };
 
@@ -164,9 +402,16 @@ const inference: Ctx["inference"] = {
   async complete(prompt, opts) {
     const cfg = inferenceConfig();
     if (!cfg) {
-      throw new Error(
-        "GATED: wbudowany model niedostępny w APK offline — podepnij agenta fleet (openai/webhook) w ustawieniach albo skonfiguruj endpoint inference.",
-      );
+      // OFFLINE/LOCAL: bez API agent odpowiada lokalnie i uczciwie.
+      const text =
+        "[OFFLINE/LOCAL] Brak skonfigurowanego API/modelu — odpowiadam lokalnie z apki, bez sieci. " +
+        "Dane, receipti, Pomysły i Aktualności działają z embedded SQLite; pełny model wróci po wpisaniu API (konfiguracja przetrwa restart i aktualizację).";
+      if (!opts?.schema) return text;
+      try {
+        return opts.schema.parse({ thought: "OFFLINE/LOCAL fallback", reply: text });
+      } catch {
+        return opts.schema.parse(text);
+      }
     }
     const schemaHint = opts?.schema
       ? "\n\nOdpowiedz wyłącznie poprawnym JSON-em zgodnym z wymaganym schematem, bez markdown."
@@ -253,7 +498,13 @@ export async function dispatchEmbedded(
   const parsedArgs = action.request.parse(args ?? {});
   const result = await action.handler(makeCtx(state), parsedArgs);
   const parsed = action.response.safeParse(result);
-  persist();
+  const persisted = await persistNow();
+  if (!persisted.idb && !persisted.preferences) {
+    throw new Error(
+      `Zapis bazy nie powiódł się w żadnym lustrze (IDB+Preferences): ${persisted.error}. ` +
+        "Zmiana jest w pamięci — nie ubijaj apki, zwolnij miejsce i ponów akcję.",
+    );
+  }
   if (!parsed.success) {
     console.error(`response schema mismatch: ${actionName}`, parsed.error.issues);
     throw new Error(`Odpowiedź akcji ${actionName} niezgodna ze schematem.`);
@@ -261,4 +512,3 @@ export async function dispatchEmbedded(
   return { data: parsed.data, invalidated: state.invalidated };
 }
 
-export const EMBEDDED_ACTIONS = Object.keys(Actions).length;

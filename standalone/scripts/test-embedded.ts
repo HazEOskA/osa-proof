@@ -127,7 +127,7 @@ await check("listConversations/getMascots/getIntegrations/runtimeStatus", async 
   await call("runtimeStatus");
 });
 await check("probeTermux GATED uczciwie", async () => {
-  await call("saveTermuxConfig", { host: "100.74.162.91", port: 8022, user: "u0_a343", gateApproved: true });
+  await call("saveTermuxConfig", { host: "100.64.0.1", port: 8022, user: "user", gateApproved: true });
   const s = await call("probeTermux", { gateApproved: true });
   assert(s.status === "fail" || s.probe?.ok === false || JSON.stringify(s).includes("GATED"), JSON.stringify(s).slice(0, 300));
 });
