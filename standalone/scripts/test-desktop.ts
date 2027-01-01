@@ -115,7 +115,12 @@ await check("8 package.json: main, skrypty desktop, wersje przypięte", () => {
 });
 
 await check("9 workflow CI matrix 3 OS buduje artefakty", () => {
-  const wf = read("../.github/workflows/desktop.yml");
+  // Workflow aktywny w .github/workflows/ albo gotowy do skopiowania
+  // w desktop/ci/ (GitHub App agenta nie ma uprawnienia workflows —
+  // plik aktywuje Osa jednym kopiowaniem, patrz desktop/README.md).
+  const wf = existsSync(join(ROOT, "..", ".github/workflows/desktop.yml"))
+    ? read("../.github/workflows/desktop.yml")
+    : read("desktop/ci/desktop.yml");
   for (const needle of ["windows-latest", "macos-latest", "ubuntu-latest", "restore-assets", "electron-builder", "upload-artifact", "CSC_IDENTITY_AUTO_DISCOVERY"]) {
     assert(wf.includes(needle), `workflow brak ${needle}`);
   }

@@ -88,6 +88,10 @@ Assety binarne jadą w repo jako `desktop/assets-bundle.json`
 weryfikuje hashe przed zapisem. Po zmianie grafik:
 `node desktop/scripts/make-assets-bundle.mjs`.
 
-CI: `.github/workflows/desktop.yml` — matrix
-windows/macos/ubuntu buduje wszystkie artefakty; to jest droga do
-prawdziwych binarek Win/Mac (cross-build z Linuxa nie jest używany).
+CI: matrix windows/macos/ubuntu buduje wszystkie artefakty; to jest
+droga do prawdziwych binarek Win/Mac (cross-build z Linuxa nie jest
+używany). **Aktywacja (jeden krok Osy):** GitHub App agenta nie ma
+uprawnienia `workflows` (push `.github/workflows/*` = 403, zweryfikowane),
+więc gotowy workflow leży w `desktop/ci/desktop.yml` — skopiuj go do
+`.github/workflows/desktop.yml` (GitHub UI: Add file albo własny push)
+i workflow ruszy na branchu/PR/tagu `desktop-v*`.
