@@ -166,6 +166,24 @@ export function ChatSettingsScreen({
 
       <div className="pt-4">
         <SettingsCard>
+          <SectionLabel>Tryb czatu</SectionLabel>
+          <Segmented
+            label="Tryb czatu"
+            value={s.chatMode}
+            options={[
+              { id: "standard", name: "Standard" },
+              { id: "compact", name: "Compact" },
+            ]}
+            onChange={(v) => onChange({ chatMode: v })}
+          />
+          <p className="pt-3 text-sm font-semibold" style={{ color: "var(--dim)" }}>
+            Przeniesione z Ustawień globalnych (v51) — tryb czatu mieszka tylko tutaj.
+          </p>
+        </SettingsCard>
+      </div>
+
+      <div className="pt-4">
+        <SettingsCard>
           <SectionLabel>Keyboard</SectionLabel>
           <SettingsToggle
             label="Dismiss keyboard after sending"

@@ -1,7 +1,9 @@
+// MARTWE (v51 mapa dedup): zero importów, plik zostaje (snapshot bez
+// deletions), nie wpinać bez decyzji Osy. Kolor tylko na token accent.
 // Social login screen (standalone/APK addition): GitHub/Google OAuth
 // in the system browser, PKCE polling collects the backend session.
 // No admin token for users; it stays an emergency fallback in settings.
-import { durableRemove, durableSet } from "./durable-config";
+import { durableRemove, durableSet, getSecret } from "./durable-config";
 import { useEffect, useRef, useState } from "react";
 import {
   ENDPOINT_KEY,
@@ -29,7 +31,7 @@ async function pkce(): Promise<{ verifier: string; challenge: string }> {
 
 export async function fetchMe(): Promise<AuthUser | null> {
   const session = getSession();
-  const token = localStorage.getItem(TOKEN_KEY) ?? "";
+  const token = getSecret(TOKEN_KEY) ?? "";
   if (!session && !token) return null;
   try {
     const res = await fetch(`${getEndpoint()}/auth/me`, {
@@ -177,7 +179,7 @@ export function Login({ onDone }: { onDone: () => void }) {
             <input value={adminToken} onChange={(e) => setAdminToken(e.target.value)}
               type="password" autoCapitalize="none" autoCorrect="off" style={input} />
           </label>
-          <button style={{ ...btn, background: "#2b4bff", border: 0 }} onClick={() => void adminLogin()}>
+          <button style={{ ...btn, background: "var(--accent)", border: 0 }} onClick={() => void adminLogin()}>
             Wejdź tokenem admina
           </button>
         </div>

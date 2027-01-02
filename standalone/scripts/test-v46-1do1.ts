@@ -31,7 +31,8 @@ await check("1 paleta przestrzeni wszędzie (theme.css + domyślny motyw), konie
   for (const hex of ["#190f0e", "#211313", "#261616", "#e05a3a", "#f3e9e2", "#b08d84"]) {
     assert(theme.includes(hex), `theme.css brak ${hex}`);
     assert(lookfeel.includes(hex), `LookFeel brak ${hex}`);
-    assert(home.includes(hex), `HomeV46 brak ${hex}`);
+    // v51: HomeV46 używa tokenów var(--*) zamiast kopii hex palety.
+    assert(home.includes("var(--bg)") && home.includes("var(--accent)"), "HomeV46 tokeny palety");
   }
   assert(!theme.includes("--bg: #131313"), "czarne tło v45 w theme.css");
   assert(!lookfeel.includes('"bg": "#131313"'), "czarny motyw domyślny v45");
@@ -55,7 +56,7 @@ await check("4 linia statusu z prawdziwych danych", () => {
 await check("5 góra: drawer badge, Nowy czat/Lokalnie, szukaj, pierścień, OSA ▾", () => {
   for (const t of ["Nowy czat", "Lokalnie", 'aria-label="Szukaj"', "Powiadomienia: ${unread}", "OSA <ChevronDown"])
     assert(home.includes(t), `brak ${t}`);
-  assert(home.includes("pending > 0") && home.includes("#FF453A"), "badge potwierdzeń na drawerze");
+  assert(home.includes("pending > 0") && home.includes("var(--broken)"), "badge potwierdzeń na drawerze (token)");
   assert(!home.includes("Ten telefon</span>\n          <span className=\"flex items-center gap-1.5 text-[11px]"), "stara pigułka Ten telefon na górze");
 });
 await check("6 tryby Praca ▾ + Pytaj zawsze ▾", () => {
@@ -86,9 +87,9 @@ await check("9 composer Zapytaj OSA… + mikrofon + okrągły przycisk głosowy"
 });
 await check("10 dock same ikony bez podpisów, aktywna jasna pigułka, badge prawdziwe", () => {
   assert(app.includes('"chat", "spaces", "ideas", "feed", "tasks", "agent"'), "dock 6");
-  assert(app.includes('background: "#d9c3ba"') && app.includes("width: 44"), "pigułka aktywnej przygaszona 44px (v47, defekt za dużej/jasnej)");
+  assert(app.includes('background: "var(--dock-pill)"') && app.includes("width: 44"), "pigułka aktywnej przygaszona 44px (token --dock-pill=#d9c3ba)");
   assert(app.includes("LayoutGrid") && app.includes("ListChecks") && app.includes("Bot"), "ikony jak referencja");
-  assert(app.includes('background: "#FFD60A"') && app.includes('background: "#FF453A"'), "badge żółty/czerwony");
+  assert(app.includes('background: "var(--soon)"') && app.includes('background: "var(--broken)"'), "badge żółty/czerwony (tokeny)");
   assert(app.includes("ideasFeedBadges.data?.newIdeas") && app.includes("ideasFeedBadges.data?.unreadFeed")
     && app.includes("data.notifications.unread"), "badge z prawdziwych liczników");
 });
@@ -98,16 +99,16 @@ await check("11 drawer/ustawienia/onboarding v45 funkcjonalnie w motywie przestr
     assert(home.includes(t), `brak ${t}`);
   for (const t of ["Agent i model", "Bramka i uprawnienia", "Dane i eksport", "Wygląd", "Dev"])
     assert(settings.includes(t), `brak kategorii ${t}`);
-  assert(settings.includes("#e05a3a"), "ikony ustawień pomarańczowe");
+  assert(settings.includes("var(--accent)"), "ikony ustawień pomarańczowe (token accent)");
 });
 await check("12 import stanu w onboardingu zostaje", () => {
   assert(home.includes("ImportStatePanel compact"), "import w kreatorze");
   assert(home.includes("osa.onboarding.v45"), "klucz onboardingu bez resetu przy upgrade");
 });
 await check("wersja 48/1.46, 286 akcji, Docs v48, brak nowej migracji", () => {
-  assert(gradle.includes("versionCode 50") && gradle.includes('versionName "1.48"'), "gradle");
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'), "gradle");
   assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
-  assert(docs.includes("APK v50 / 1.48") && docs.includes("286 akcji"), "docs");
+  assert(docs.includes("APK v52 / 1.50") && docs.includes("286 akcji"), "docs");
   const mig = readdirSync(join(ROOT, "drizzle")).filter((f) => f.endsWith(".sql")).sort();
   assert(mig.at(-1) === "0016_workspace_loops.sql", `ostatnia migracja ${mig.at(-1)}`);
 });

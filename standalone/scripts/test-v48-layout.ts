@@ -55,7 +55,7 @@ await check("1 natywny: brak paddingu dołu kurczącego WebView, tło okna brąz
 await check("2 dock: fixed bottom-0 poza zoomem shella (portal do body), safe-area", () => {
   assert(app.includes("const bottomNav = data ? createPortal("), "dock przez portal");
   assert(app.includes("</nav>, document.body,"), "portal do body, poza zoomem");
-  assert(app.includes('className="fixed inset-x-0 bottom-0 z-30 pb-safe"'),
+  assert(app.includes('className="osa-dock fixed inset-x-0 bottom-0 z-30 pb-safe"'),
     "dock zakotwiczony przy dolnej krawędzi + pb-safe/env");
   assert(app.includes("px-1 pt-1.5 pb-3"), "wewnętrzny padding dołu docka");
   assert(app.includes('"--osa-zoom": shellZoom'), "shell wystawia --osa-zoom");
@@ -92,7 +92,7 @@ await check("5 maskotka mniejsza, proporcja karty zachowana, pigułka zostaje", 
 });
 
 await check("6 motyw i teksty bez zmian, zero nowych funkcji", () => {
-  assert(home.includes('bg: "#190f0e"'), "brązowa paleta przestrzeni");
+  assert(home.includes('bg: "var(--bg)"'), "brązowa paleta przestrzeni (token --bg=#190f0e)");
   assert(home.includes("Co robimy dziś?") && home.includes("Zapytaj OSA…"),
     "teksty home bez zmian");
   assert(home.includes("Przeglądaj workspace") && home.includes("Wyjaśnij receipt"),
@@ -101,9 +101,9 @@ await check("6 motyw i teksty bez zmian, zero nowych funkcji", () => {
 });
 
 await check("7 wersja 48/1.46 w gradle/docs/UI, brak nowej migracji SQL", () => {
-  assert(gradle.includes("versionCode 50") && gradle.includes('versionName "1.48"'),
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'),
     "gradle 48/1.46");
-  assert(docs.includes("APK v50 / 1.48") && docs.includes("286 akcji"), "docs v48");
+  assert(docs.includes("APK v52 / 1.50") && docs.includes("286 akcji"), "docs v48");
   assert(app.includes('name: "OSA IDE + SDK (v48)"'), "hub v48");
   const mig = readdirSync(join(ROOT, "drizzle")).filter((f) => f.endsWith(".sql")).sort();
   assert(mig.at(-1) === "0016_workspace_loops.sql", `ostatnia migracja ${mig.at(-1)}`);

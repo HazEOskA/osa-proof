@@ -1,5 +1,8 @@
-// Panel Ustawienia globalne (v29): jedyne źródło prawdy dla modułów
-// APK — motywy/home/dock/motion/czat/widgety/pluginy/framework Claude.
+// Panel Ustawienia globalne (v29, dedup v51): tylko ustawienia
+// global-only — widgety/pluginy globalnie/harness/limit/content/
+// framework Claude. Wygląd/home/dock/motion = Look & Feel, czat =
+// ChatSettings (tu tylko linki „przeniesione do …”, zero kopii).
+// Zapis server-side (global_settings_v1), sync legacy<->global v51.
 // Zapis server-side (global_settings_v1), write-through do modułów,
 // reset za Gate 0. Claude: status GATED bez klucza/zgody, klucz tylko
 // server-side (pole hasła, wartość nigdy nie wraca), budżet CASH GUARD.
@@ -8,11 +11,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Globe2, KeyRound, RotateCcw, ShieldCheck } from "lucide-react";
 import { api } from "./api";
 
-const THEMES = ["osa-premium-dark", "osa-premium-light", "absolutely", "ayu-dark", "catppuccin-mocha", "dracula", "everforest-dark", "github-dark", "gruvbox-dark", "linear-dark", "lobster"];
-const DOCK = ["chat", "spaces", "ideas", "feed", "tasks", "agent", "code", "guardian", "tavern", "networkgate", "skills", "widgets", "map", "settings"];
 const WIDGET_THEMES = ["graffiti", "tokyo", "industrial", "cyberpunk"];
 
-export function GlobalSettingsScreen({ onBack }: { onBack: () => void }) {
+export function GlobalSettingsScreen({ onBack, go }: { onBack: () => void; go?: (view: string) => void }) {
   const qc = useQueryClient();
   const [notice, setNotice] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -77,45 +78,18 @@ export function GlobalSettingsScreen({ onBack }: { onBack: () => void }) {
       {notice && <p className="mono mb-3 rounded-2xl px-3 py-2 text-[11px] font-semibold break-all" style={card}>{notice}</p>}
       {!s ? <p className="text-[13px] font-semibold" style={{ color: "var(--dim)" }}>Ładowanie… (brak danych = UNKNOWN, nie fikcja)</p> : (
         <>
-          <Section title="WYGLĄD / HOME / DOCK / MOTION">
-            <div className="rounded-3xl p-4" style={card}>
-              <Label t="Motyw globalny"><select className={sel} style={selStyle} value={s.appearance.themeId}
-                onChange={(e) => update.mutate({ appearance: { themeId: e.target.value } })}>
-                {THEMES.map((t) => <option key={t} value={t}>{t}</option>)}</select></Label>
-              <Label t="Tryb ekranu głównego"><select className={sel} style={selStyle} value={s.appearance.homeMode}
-                onChange={(e) => update.mutate({ appearance: { homeMode: e.target.value } })}>
-                <option value="agent">1 · Agent</option><option value="code-dev">2 · Code Dev</option><option value="ai-chat">3 · AI Czat</option></select></Label>
-              <Label t="Layout"><select className={sel} style={selStyle} value={s.appearance.layoutVariant}
-                onChange={(e) => update.mutate({ appearance: { layoutVariant: e.target.value } })}>
-                {["claude", "muse-dock", "osa-premium", "android-pulpit"].map((t) => <option key={t} value={t}>{t}</option>)}</select></Label>
-              <p className="pt-3 text-[12px] font-bold">Dock (3–6, kolejność = wybór): {s.appearance.dockItems.join(", ")}</p>
-              <div className="flex flex-wrap gap-1.5 pt-2">
-                {DOCK.map((d) => {
-                  const on = s.appearance.dockItems.includes(d);
-                  return <button key={d} type="button" className="rounded-full px-2.5 py-1 text-[11px] font-extrabold"
-                    style={{ background: on ? "var(--accent)" : "transparent", color: on ? "#fff" : "var(--text)", border: "1px solid var(--border)" }}
-                    onClick={() => {
-                      const next = on ? s.appearance.dockItems.filter((x) => x !== d) : [...s.appearance.dockItems, d].slice(0, 6);
-                      if (next.length >= 3) update.mutate({ appearance: { dockItems: next } });
-                      else setNotice("Dock musi mieć co najmniej 3 pozycje.");
-                    }}>{d}</button>;
-                })}
-              </div>
-              <Toggle label="Etykiety docka" value={s.appearance.dockLabels} onChange={(v) => update.mutate({ appearance: { dockLabels: v } })} />
-              <Label t="Motion"><select className={sel} style={selStyle} value={s.appearance.motionIntensity}
-                onChange={(e) => update.mutate({ appearance: { motionIntensity: e.target.value } })}>
-                {["off", "subtle", "normal", "full"].map((t) => <option key={t} value={t}>{t}</option>)}</select></Label>
-              <Toggle label="Reduced motion" value={s.appearance.reduceMotion} onChange={(v) => update.mutate({ appearance: { reduceMotion: v } })} />
-            </div>
-          </Section>
-
-          <Section title="CZAT">
-            <div className="rounded-3xl p-4" style={card}>
-              <Label t="Tryb czatu"><select className={sel} style={selStyle} value={s.chat.chatMode}
-                onChange={(e) => update.mutate({ chat: { chatMode: e.target.value } })}>
-                <option value="standard">standard</option><option value="compact">compact</option></select></Label>
-              <Toggle label="Streaming odpowiedzi" value={s.chat.chatStreamReplies} onChange={(v) => update.mutate({ chat: { chatStreamReplies: v } })} />
-              <Toggle label="Pokaż tool calle" value={s.chat.chatShowToolCalls} onChange={(v) => update.mutate({ chat: { chatShowToolCalls: v } })} />
+          <Section title="PRZENIESIONE (dedup v51 — jedno miejsce na ustawienie)">
+            <div className="grid gap-2">
+              <button type="button" onClick={() => go?.("lookfeel")}
+                className="min-h-14 rounded-3xl px-4 py-3 text-left" style={card}>
+                <span className="block font-extrabold">Wygląd / home / dock / motion — przeniesione do Look &amp; Feel</span>
+                <span className="block text-[13px] font-semibold" style={{ color: "var(--dim)" }}>Motyw, ekran główny, layout, dock, motion i reduced motion tylko tam.</span>
+              </button>
+              <button type="button" onClick={() => go?.("chatSettings")}
+                className="min-h-14 rounded-3xl px-4 py-3 text-left" style={card}>
+                <span className="block font-extrabold">Czat — przeniesione do Ustawień czatu</span>
+                <span className="block text-[13px] font-semibold" style={{ color: "var(--dim)" }}>Tryb czatu, styl, stream i tool calle tylko tam.</span>
+              </button>
             </div>
           </Section>
 
@@ -133,7 +107,7 @@ export function GlobalSettingsScreen({ onBack }: { onBack: () => void }) {
             </div>
           </Section>
 
-          <Section title="PLUGINY">
+          <Section title="PLUGINY GLOBALNIE (per-plugin: Ustawienia → Pluginy)">
             <div className="rounded-3xl p-4" style={card}>
               <Toggle label="Pluginy globalnie włączone (wyłączone = zero wysyłek)" value={s.plugins.enabled}
                 onChange={(v) => update.mutate({ plugins: { enabled: v } })} />
@@ -187,7 +161,7 @@ export function GlobalSettingsScreen({ onBack }: { onBack: () => void }) {
                   style={{ border: "1px solid var(--border)", color: "var(--text)" }}
                   onClick={() => setFeedPrompt(s.contentContract.feedPrompt)}>Anuluj</button>
                 <button type="button" className="rounded-full px-4 py-2.5 text-[13px] font-extrabold"
-                  style={{ background: "var(--accent)", color: "#fff" }}
+                  style={{ background: "var(--accent)", color: "var(--on-accent)" }}
                   onClick={() => update.mutate({ contentContract: { feedPrompt: feedPrompt ?? "" } })}>Zapisz</button>
                 <button type="button" disabled={runContract.isPending}
                   className="rounded-full px-4 py-2.5 text-[13px] font-extrabold disabled:opacity-40"
@@ -242,7 +216,7 @@ export function GlobalSettingsScreen({ onBack }: { onBack: () => void }) {
                   <input type="password" autoComplete="off" className={sel} style={selStyle} value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)} placeholder="sk-ant-…" />
                   <button type="button" className="mt-1 flex shrink-0 items-center gap-1 rounded-xl px-3 text-[12px] font-extrabold"
-                    style={{ background: "var(--accent)", color: "#fff" }} onClick={() => setKey.mutate()}>
+                    style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={() => setKey.mutate()}>
                     <KeyRound size={14} /> Zapisz
                   </button>
                 </span></Label>
@@ -251,7 +225,7 @@ export function GlobalSettingsScreen({ onBack }: { onBack: () => void }) {
                   placeholder="Prompt do Claude…" /></Label>
               <button type="button" disabled={!prompt || call.isPending}
                 className="mt-2 rounded-full px-4 py-2.5 text-[13px] font-extrabold disabled:opacity-40"
-                style={{ background: "var(--accent)", color: "#fff" }} onClick={() => call.mutate()}>
+                style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={() => call.mutate()}>
                 Wywołaj Claude (płatne, za bramką)
               </button>
               <p className="pt-2 text-[11px] font-semibold" style={{ color: "var(--dim)" }}>
@@ -261,7 +235,7 @@ export function GlobalSettingsScreen({ onBack }: { onBack: () => void }) {
           </Section>
 
           <button type="button" className="mt-6 flex items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-extrabold"
-            style={{ background: "#FF453A", color: "#fff" }}
+            style={{ background: "var(--broken)", color: "var(--bg)" }}
             onClick={() => { if (window.confirm("Reset ustawień globalnych do domyślnych v30?")) reset.mutate(); }}>
             <RotateCcw size={15} /> Reset do domyślnych (Gate 0)
           </button>
@@ -283,7 +257,7 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
       className="flex w-full items-center justify-between pt-3 text-left text-[13px] font-bold">
       {label}
       <span className="rounded-full px-2.5 py-1 text-[11px] font-extrabold"
-        style={{ background: value ? "#30D158" : "var(--border)", color: value ? "#fff" : "var(--text)" }}>
+        style={{ background: value ? "var(--working)" : "var(--border)", color: value ? "var(--bg)" : "var(--text)" }}>
         {value ? "ON" : "OFF"}
       </span>
     </button>

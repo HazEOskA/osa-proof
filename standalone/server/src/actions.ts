@@ -3212,15 +3212,50 @@ const globalSettingsV1Out = z.object({
 // dock w Look & Feel — flaga pilnuje, by reset był jednorazowy.
 const DOCK_V47_DEFAULT = ["chat", "spaces", "ideas", "feed", "tasks", "agent"];
 const DOCK_LAYOUT_V47_KEY = "dock_layout_v47_applied";
-async function syncDockToGlobal(ctx: Ctx, items: string[], labels: boolean): Promise<void> {
+// v51 dedup ustawień: sync legacy -> global dla WSZYSTKICH wspólnych pól
+// (wcześniej tylko dock — zmiana motywu/home/motion/czatu w Look & Feel /
+// ChatSettings nie trafiała do JSON global_settings_v1, a zapis z panelu
+// globalnego nadpisywał ją starą wartością). Te same klucze i ten sam
+// JSON co wcześniej; brak globalnych = powstaną z legacy przy odczycie.
+type LegacySharedSettings = {
+  themeId: string; layoutVariant: string; homeMode: string;
+  dockItems: string[]; dockLabels: boolean;
+  motionIntensity: string; motionTransition: string;
+  motionDock: boolean; motionLists: boolean; reduceMotion: boolean;
+  chatMode: string; chatStyle: string;
+  chatStreamReplies: boolean; chatShowToolCalls: boolean;
+};
+async function syncLegacyToGlobal(ctx: Ctx, legacy: LegacySharedSettings): Promise<void> {
   const raw = await getSetting(ctx, GLOBAL_SETTINGS_KEY);
   if (!raw) return; // brak globalnych: powstaną z legacy przy pierwszym odczycie
+  try {
+    const merged = mergeGlobalSettings(JSON.parse(raw));
+    merged.appearance.themeId = legacy.themeId;
+    merged.appearance.layoutVariant = legacy.layoutVariant;
+    merged.appearance.homeMode = legacy.homeMode;
+    merged.appearance.dockItems = legacy.dockItems;
+    merged.appearance.dockLabels = legacy.dockLabels;
+    merged.appearance.motionIntensity = legacy.motionIntensity;
+    merged.appearance.motionTransition = legacy.motionTransition;
+    merged.appearance.motionDock = legacy.motionDock;
+    merged.appearance.motionLists = legacy.motionLists;
+    merged.appearance.reduceMotion = legacy.reduceMotion;
+    merged.chat.chatMode = legacy.chatMode;
+    merged.chat.chatStyle = legacy.chatStyle;
+    merged.chat.chatStreamReplies = legacy.chatStreamReplies;
+    merged.chat.chatShowToolCalls = legacy.chatShowToolCalls;
+    await setSetting(ctx, GLOBAL_SETTINGS_KEY, JSON.stringify(mergeGlobalSettings(merged)));
+  } catch { /* uszkodzony JSON globalnych: readGlobalSettingsV1 zmigruje z legacy */ }
+}
+async function syncDockToGlobal(ctx: Ctx, items: string[], labels: boolean): Promise<void> {
+  const raw = await getSetting(ctx, GLOBAL_SETTINGS_KEY);
+  if (!raw) return;
   try {
     const merged = mergeGlobalSettings(JSON.parse(raw));
     merged.appearance.dockItems = items;
     merged.appearance.dockLabels = labels;
     await setSetting(ctx, GLOBAL_SETTINGS_KEY, JSON.stringify(merged));
-  } catch { /* uszkodzony JSON globalnych: readGlobalSettingsV1 zmigruje z legacy */ }
+  } catch { /* jak wyżej */ }
 }
 async function applyDockLayoutV47(ctx: Ctx): Promise<void> {
   if ((await getSetting(ctx, DOCK_LAYOUT_V47_KEY)) === "1") return;
@@ -5470,7 +5505,8 @@ async function buildMissionReplay(ctx: Ctx) {
         input: clip(m.thought ?? ""),
         output: clip(m.content),
         hash: "",
-        status: "PASS",
+        // Bez receiptu/weryfikacji odpowiedź agenta nie ma dowodu PASS.
+        status: "UNKNOWN",
         receiptId: null,
         durationMs: m.durationMs,
       });
@@ -5676,7 +5712,8 @@ async function buildMissionReplay(ctx: Ctx) {
       input: clip(m.prompt ?? m.story),
       output: clip(m.story),
       hash: m.blobKey,
-      status: "PASS",
+      // Istnienie wiersza maskotki != zweryfikowany PASS.
+      status: "UNKNOWN",
       receiptId: null,
       durationMs: null,
     });
@@ -5694,6 +5731,9 @@ async function buildMissionReplay(ctx: Ctx) {
   const edges: { from: string; to: string; label: string }[] = [];
   for (const r of graphReceipts) {
     const at = r.createdAt.toISOString();
+    // PASS tylko z prawdziwej weryfikacji tego receiptu; brak = UNKNOWN.
+    const graphVerif = latestVerif.get(r.id);
+    const graphStatus = graphVerif ? (graphVerif.result === "pass" ? "PASS" : "FAIL") : "UNKNOWN";
     nodes.push(
       {
         id: `task-${r.id}`,
@@ -5712,7 +5752,7 @@ async function buildMissionReplay(ctx: Ctx) {
         label: `Evidence · payload #${r.id}`,
         sub: `sha256 ${r.payloadHash.slice(0, 12)}…`,
         hash: r.payloadHash,
-        status: "PASS",
+        status: graphStatus,
         receiptId: r.id,
         at,
         detail: clip(r.payload, 900),
@@ -5723,7 +5763,7 @@ async function buildMissionReplay(ctx: Ctx) {
         label: `Receipt #${r.id} · ${clip(r.title, 44)}`,
         sub: `hash ${r.receiptHash.slice(0, 12)}… · prev ${r.prevHash.slice(0, 8)}…`,
         hash: r.receiptHash,
-        status: "PASS",
+        status: graphStatus,
         receiptId: r.id,
         at,
         detail: `receiptHash ${r.receiptHash}\nprevHash ${r.prevHash}\nmerkleRoot ${r.merkleRoot}\npodpis Ed25519 ${clip(r.signature, 120)}`,
@@ -6866,8 +6906,6 @@ export const Actions = {
       if (args.homeMode !== undefined) await setSetting(ctx, "home_mode", args.homeMode);
       if (args.dockItems !== undefined) await setSetting(ctx, "dock_items", JSON.stringify(args.dockItems));
       if (args.dockLabels !== undefined) await setSetting(ctx, "dock_labels", args.dockLabels ? "on" : "off");
-      if (args.dockItems !== undefined || args.dockLabels !== undefined)
-        await syncDockToGlobal(ctx, args.dockItems ?? before.dockItems, args.dockLabels ?? before.dockLabels);
       if (args.motionIntensity !== undefined) await setSetting(ctx, "motion_intensity", args.motionIntensity);
       if (args.motionTransition !== undefined) await setSetting(ctx, "motion_transition", args.motionTransition);
       if (args.motionDock !== undefined) await setSetting(ctx, "motion_dock", args.motionDock ? "on" : "off");
@@ -6894,8 +6932,13 @@ export const Actions = {
       if (args.chatActivityEmoji !== undefined) await setSetting(ctx, "chat_activity_emoji", args.chatActivityEmoji ? "on" : "off");
       if (args.chatCollapsedVoiceButton !== undefined) await setSetting(ctx, "chat_collapsed_voice_button", args.chatCollapsedVoiceButton);
       if (args.chatDictation !== undefined) await setSetting(ctx, "chat_dictation", args.chatDictation);
+      // v51: po zapisie legacy synchronizuj wspólne pola do JSON
+      // globalnego (motyw/home/layout/dock/motion/reduce/czat), inaczej
+      // panel globalny wskrzeszałby starą wartość przy swoim zapisie.
+      const after = await readSettings(ctx);
+      await syncLegacyToGlobal(ctx, after);
       ctx.invalidateQueries();
-      return { settings: await readSettings(ctx) };
+      return { settings: after };
     },
   }),
 
@@ -8030,6 +8073,29 @@ export const Actions = {
       let prefix = 0;
       while (prefix < common && currentHashes[prefix] === importedHashes[prefix]) prefix++;
       const conflict = prefix < common;
+      // BRAMKA BAZY: starszy eksport (prefiks lokalnego łańcucha,
+      // lokalnie są nowsze receipti) nie może cofnąć ustawień/fleet/
+      // MCP do stanu z eksportu bez jawnej bramki replace. Równy
+      // łańcuch = idempotentny re-import, dłuższy = dokładanie.
+      const staleImport =
+        !conflict && receipts.length < current.length && prefix === receipts.length;
+      if (staleImport && !args.replaceLocalChain) {
+        const detail = `Starszy eksport: lokalnie ${current.length} receiptów, w eksporcie ${receipts.length} (eksport jest prefiksem lokalnego łańcucha). Import cofnąłby ustawienia do starszego stanu — nic nie zapisano. Jeśli świadomie chcesz zastąpić lokalny stan eksportem, zaznacz gate „Zastąp lokalny łańcuch eksportem” i importuj ponownie.`;
+        await recordSelfHostStatus(ctx, "fail", detail);
+        ctx.invalidateQueries();
+        return {
+          ok: false,
+          detail,
+          receiptsImported: 0,
+          receiptsSkipped: receipts.length,
+          merkleRoot: audit.merkleRoot,
+          conflict: true,
+          localReceipts: current.length,
+          importedReceipts: receipts.length,
+          replacedLocalReceipts: 0,
+          selfHost: await readSelfHostState(ctx),
+        };
+      }
       if (conflict && !args.replaceLocalChain) {
         const detail = `Konflikt łańcuchów: eksport rozjeżdża się z lokalnym przy pozycji ${prefix + 1} (lokalny #${current[prefix]?.id ?? "?"}, eksport #${receipts[prefix]?.id ?? "?"}; lokalnie ${current.length} receiptów, w eksporcie ${receipts.length}). Nic nie zapisano. Jeśli lokalny łańcuch to seed/startowy albo świadomie chcesz go zastąpić, zaznacz gate „Zastąp lokalny łańcuch eksportem” i importuj ponownie.`;
         await recordSelfHostStatus(ctx, "fail", detail);

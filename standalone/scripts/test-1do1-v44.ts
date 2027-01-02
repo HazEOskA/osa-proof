@@ -141,7 +141,7 @@ await check("dock 6 ikon + badge, bez podpisów v46, konfiguracja z ustawień/im
 });
 await check("import stanu: UI pierwszego startu + ustawienia, plik, Gate 0, QR ograniczenie nazwane", () => {
   assert(desktop.includes("isEmpty") && desktop.includes("ImportStatePanel"), "pierwszy start przy pustej bazie");
-  assert(app.includes("<ImportStatePanel />"), "wejście w ustawieniach");
+  assert(read("client/src/SettingsHub.tsx").includes('label: "Import stanu"'), "wejście w ustawieniach (v51: link do Self-Hosted)");
   assert(imp.includes('type="file"') && imp.includes("importState") && imp.includes("Gate 0"), "plik + Gate 0");
   assert(imp.includes("za duży na QR"), "ograniczenie QR nazwane");
 });
@@ -179,14 +179,14 @@ await check("hub Agent: karta 172 + ostatni receipt, 14 modułów, dev siatka 4 
 await check("IDE+SDK 1 klik z pulpitu/huba/ustawień Dev; zakładki SDK S1/IDE I1/CLI, podtytuł, fale, linia łańcucha", () => {
   assert(desktop.includes('label: "IDE+SDK", view: "idesdk"'), "pulpit 1 klik");
   assert(hub.includes('label: "OSA IDE+SDK", view: "idesdk"'), "hub Agent 1 klik");
-  assert(app.includes('label="OSA IDE + SDK · Dev"'), "Ustawienia Dev");
+  assert(read("client/src/SettingsHub.tsx").includes('label: "IDE + SDK"'), "Ustawienia Dev");
   for (const t of ['label: "SDK S1"', 'label: "IDE I1"', "Jedna powierzchnia API, trzy twarze",
     "Łańcuch:", "Źródło:", "receipt:"])
     assert(ide.includes(t), `IDE+SDK: brak ${t}`);
 });
 await check("wersja 48/1.46, pakiet bez zmian, 286 akcji", () => {
   const gradle = read("android/app/build.gradle");
-  assert(gradle.includes("versionCode 50") && gradle.includes('versionName "1.48"'), "48/1.46");
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'), "48/1.46");
   assert(gradle.includes('applicationId "dev.osatechgpt.osaproof"'), "pakiet");
   assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
 });

@@ -20,6 +20,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // OSA-WIDGET-ENGINE-001: most panelu do natywnego silnika widgetów.
         registerPlugin(WidgetEnginePlugin.class);
+        // P0-02 (v51): bezpieczny magazyn sekretów (Android Keystore).
+        registerPlugin(SecureStorePlugin.class);
         super.onCreate(savedInstanceState);
         handleWidgetIntent(getIntent());
 

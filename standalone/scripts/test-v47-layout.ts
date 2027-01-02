@@ -45,7 +45,7 @@ await check("2 maskotka proporcjonalna 301×506, bez ucięcia napisu", () => {
   assert(!home.includes("object-cover\""), "object-cover ucinał napis");
 });
 await check("3 dock: pigułka 44×32 przygaszona, badge mniejsze, bez scale 1.12", () => {
-  assert(app.includes('background: "#d9c3ba", width: 44'), "pigułka 44px przygaszona");
+  assert(app.includes('background: "var(--dock-pill)", width: 44'), "pigułka 44px przygaszona (token)");
   assert(!app.includes("width: 56"), "pigułka 56px v46 usunięta");
   assert(app.includes("h-4 min-w-4"), "badge 16px");
   assert(!theme.includes("scale(1.12)"), "motion-dock nie powiększa pigułki");
@@ -58,7 +58,7 @@ await check("4 migracja docka w kodzie: flaga jednorazowa + sync globalnych + im
   assert(server.includes("import nie przywraca docka sprzed naprawy"), "import normalizuje dock");
 });
 await check("5 wersja 48/1.46, 286 akcji, brak nowej migracji SQL", () => {
-  assert(gradle.includes("versionCode 50") && gradle.includes('versionName "1.48"'), "gradle 48/1.46");
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'), "gradle 48/1.46");
   assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
   const mig = readdirSync(join(ROOT, "drizzle")).filter((f) => f.endsWith(".sql")).sort();
   assert(mig.at(-1) === "0016_workspace_loops.sql", `ostatnia migracja ${mig.at(-1)}`);

@@ -173,7 +173,7 @@ const BUNDLE_MUST = [
   "Gate 0: zatwierdzam wykonanie",
   "BLOCKED — STOP nowe funkcje",
   "osa.mobile_docs.v1",
-  "APK v50 / 1.48",
+  "APK v52 / 1.50",
   "Ponów test połączenia",
   "Kredyt: UNKNOWN",
   "286 akcji",
@@ -238,10 +238,10 @@ const hubEvidence = HUB_ROWS.map((row) => {
 
 // v50: baseline liczników hubu — regresja statusu ma wywalić werdykt.
 const hubBaselineOk =
-  HUB_ROWS.length === 75 && counts.WORKING === 56 && counts.GATED === 9 &&
-  counts.BLOCKED === 2 && counts.UNKNOWN === 8;
+  HUB_ROWS.length === 77 && counts.WORKING === 57 && counts.GATED === 9 &&
+  counts.BLOCKED === 2 && counts.UNKNOWN === 9;
 const allFail = [
-  ...(hubBaselineOk ? [] : ["hub-baseline-75-56/9/2/8"]),
+  ...(hubBaselineOk ? [] : ["hub-baseline-77-57/9/2/9"]),
   ...(buildResult && buildResult.status === "FAIL" ? [buildResult.suite] : []),
   ...suites.filter((s) => s.status === "FAIL").map((s) => s.suite),
   ...probes.filter((p) => p.status === "FAIL").map((p) => `smoke:${p.probe}`),

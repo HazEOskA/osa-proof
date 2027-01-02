@@ -3,7 +3,7 @@
 // Statusy WORKING/GATED/UNKNOWN/SOON liczy serwer z prawdziwego stanu;
 // włączenie/wyłączenie i zapis sekretu tylko gate'em człowieka, sekrety
 // wyłącznie server-side (UI widzi tylko „zapisany: tak/nie", redacted).
-// 3 ustawienia globalne: model, harness, profil MCP. Desktop Commander
+// 3 ustawienia integracji: model, harness, profil MCP. Desktop Commander
 // Remote MCP: nazwana integracja GATED READ_ONLY zamiast generycznego
 // tunelu URL/token; allowlista startuje pusta, etapy zatwierdza człowiek.
 import { useMemo, useState, type ReactNode } from "react";
@@ -141,7 +141,7 @@ function useIntegrationsInvalidate() {
   };
 }
 
-/* ===== 3 ustawienia globalne: model / harness / profil MCP ===== */
+/* ===== 3 ustawienia integracji: model / harness / profil MCP ===== */
 
 export function GlobalSettingsPanel({
   compact = false,
@@ -196,7 +196,7 @@ export function GlobalSettingsPanel({
       }}
     >
       <p className="flex items-center gap-2 font-extrabold">
-        <Cpu size={20} /> 3 ustawienia globalne
+        <Cpu size={20} /> 3 ustawienia integracji
         {save.isPending && <span className="text-sm font-bold text-[var(--dim)]">zapisuję…</span>}
       </p>
       <p className="pt-1 text-sm leading-snug font-semibold text-[var(--dim)]">

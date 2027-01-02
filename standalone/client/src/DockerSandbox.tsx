@@ -1,4 +1,8 @@
-// Docker Sandbox (v33) — panel karty w Podpinkach + CodeSpace live.
+// Docker Sandbox (v33, dedup v51) — JEDNA kanoniczna sesja/exec:
+// Providers → Sesja Sandbox (SandboxScreen). Panel w Podpinkach i
+// CodeSpace (mode connect/codespace) to tylko krótki status + link
+// tam, bez drugiego formularza exec. Pełna karta Podłącz/agent/
+// sekcje/secrets (connect-compact) żyje tylko w kanonicznej sesji.
 // Kreator laika: 1) agent 2) username+PAT (wkleja tylko Osa w apce,
 // pole password, nigdy czat/log) 3) test API -> receipt.
 // Kredyt i zużycie UNKNOWN bez dowodu API (kwoty nie pokazujemy, v49). Sesja 1h z licznikiem,
@@ -11,10 +15,10 @@ import { api } from "./api";
 import { startAgentCommand } from "./connectAgent";
 
 function color(s: string): string {
-  if (s === "CONNECTED" || s === "PASS") return "#30D158";
-  if (s === "GATED" || s === "UNKNOWN") return "#FF9F0A";
-  if (s === "FAIL") return "#FF453A";
-  return "#8E8E93";
+  if (s === "CONNECTED" || s === "PASS") return "var(--working)";
+  if (s === "GATED" || s === "UNKNOWN") return "var(--soon)";
+  if (s === "FAIL") return "var(--broken)";
+  return "var(--dim)";
 }
 function mmss(sec: number): string {
   const m = Math.floor(sec / 60); const s = sec % 60;
@@ -121,6 +125,37 @@ export function DockerSandboxPanel({ mode, onOpenSandbox, onOpenChat }: { mode: 
   const busy = connect.isPending || test.isPending || start.isPending
     || stop.isPending || exec.isPending || disconnect.isPending;
 
+  // v51 dedup: poza kanoniczną sesją panel tylko linkuje/skraca.
+  if (mode !== "connect-compact") {
+    return (
+      <div className="rounded-2xl p-4" style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 font-semibold">
+              <Container size={18} /> Docker Sandbox
+            </div>
+            <div className="text-sm" style={{ color: "var(--dim)" }}>
+              Sesja i exec kanonicznie w Providers → Sesja Sandbox. Tu tylko status.
+            </div>
+          </div>
+          <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
+            style={{ color: color(d?.status ?? "UNKNOWN"), border: `1px solid ${color(d?.status ?? "UNKNOWN")}` }}>
+            {d?.statusPl ?? "UNKNOWN"}
+          </span>
+        </div>
+        <div className="mt-2 text-sm">{d?.detail ?? "Ładuję status…"}</div>
+        <div className="mt-2 text-sm"><DockerCreditLine detail={d?.creditDetail} /></div>
+        {onOpenSandbox && (
+          <button className="mt-3 flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold"
+            style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+            onClick={onOpenSandbox}>
+            <Container size={16} /> Otwórz Providers — sesja Sandbox
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-2xl border border-sky-400/30 bg-sky-400/5 p-4">
       <div className="flex items-start justify-between gap-3">
@@ -158,7 +193,7 @@ export function DockerSandboxPanel({ mode, onOpenSandbox, onOpenChat }: { mode: 
       {onOpenSandbox && (
         <button className="mt-2 flex items-center gap-1.5 rounded-full bg-sky-500 px-4 py-2 text-sm font-semibold text-black"
           onClick={onOpenSandbox}>
-          <Container size={16} /> Otwórz widok Sandbox
+          <Container size={16} /> Otwórz Providers — sesja Sandbox
         </button>
       )}
       {d && (
@@ -228,60 +263,6 @@ export function DockerSandboxPanel({ mode, onOpenSandbox, onOpenChat }: { mode: 
         )}
       </div>
 
-      {/* Sesja + exec (CodeSpace live). W widoku Sandbox terminal jest
-          kanoniczny, więc panel connect-compact nie dubluje formularza. */}
-      {mode !== "connect-compact" && (
-      <div className="mt-4 border-t border-white/10 pt-3">
-        <div className="font-semibold">Sesja CodeSpace live</div>
-        {d?.session ? (
-          <div className="mt-1 text-sm">
-            {d.session.id} · agent {d.session.agent} · status {d.session.status}
-            <div className="text-xs opacity-60">
-              Start {new Date(d.session.startedAt).toLocaleString("pl-PL")} ·
-              stop po 1h: {new Date(d.session.expiresAt).toLocaleString("pl-PL")} ·
-              zostało <b>{remaining !== null ? mmss(remaining) : "—"}</b>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-1 text-sm opacity-70">
-            Brak aktywnej sesji. {d?.tokenSet ? "Kliknij Start sesji." : "Najpierw Podłącz token powyżej — bez niego GATED, zero udawania."}
-          </div>
-        )}
-        <div className="mt-2 flex flex-wrap gap-2">
-          <button disabled={busy || !d?.tokenSet || Boolean(d?.session)}
-            className="flex items-center gap-1.5 rounded-full bg-sky-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40"
-            onClick={() => { if (confirm(`Start sesji ${agent} (micro, stop po 1h, kredyt UNKNOWN)?`)) start.mutate(); }}>
-            <Play size={16} /> Start sesji
-          </button>
-          <button disabled={busy || !d?.session}
-            className="flex items-center gap-1.5 rounded-full border border-red-400/40 px-4 py-2 text-sm text-red-300 disabled:opacity-40"
-            onClick={() => { if (confirm("Komenda 0: zatrzymać sesję teraz?")) stop.mutate(); }}>
-            <Square size={16} /> Stop / Komenda 0
-          </button>
-        </div>
-        <label className="mt-3 block text-sm">
-          Komenda w sandboxie (izolacja, receipt z hashem i exit code)
-          <input className="mt-1 w-full rounded-xl border border-white/15 bg-black/30 p-2.5 font-mono text-sm"
-            value={command} onChange={(e) => setCommand(e.target.value)} />
-        </label>
-        <button disabled={busy || !command.trim()}
-          className="mt-2 flex items-center gap-1.5 rounded-full bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40"
-          onClick={() => { if (confirm("Wykonać komendę w Docker Sandbox?")) exec.mutate(); }}>
-          <Terminal size={16} /> Wykonaj
-        </button>
-        {(d?.execs ?? []).slice(0, 5).map((e) => (
-          <div key={e.id} className="mt-2 rounded-xl bg-black/40 p-3 font-mono text-xs">
-            <div style={{ color: color(e.exitCode === 0 ? "PASS" : "FAIL") }}>
-              {e.id} · exit={e.exitCode ?? "—"} · {e.durationMs} ms · #{e.hash.slice(0, 12)} · {new Date(e.at).toLocaleString("pl-PL")}
-            </div>
-            <div className="opacity-70">$ {e.command}</div>
-            {e.stdout && <pre className="whitespace-pre-wrap break-words">{e.stdout}</pre>}
-            {e.stderr && <pre className="whitespace-pre-wrap break-words text-red-300">{e.stderr}</pre>}
-          </div>
-        ))}
-      </div>
-
-      )}
       {/* Sekcje panelu Docker drugiego rzędu */}
       <div className="mt-4 grid gap-2 border-t border-white/10 pt-3">
         {(d?.sections ?? []).map((s) => (
@@ -333,11 +314,9 @@ export function DockerSandboxPanel({ mode, onOpenSandbox, onOpenChat }: { mode: 
           ))}
         </div>
       )}
-      {mode === "codespace" && (
-        <div className="mt-2 text-xs opacity-50">
-          Worker PC zostaje osobną drogą; Docker Sandbox to chmura Docker (kredyt UNKNOWN bez dowodu API).
-        </div>
-      )}
+      <div className="mt-2 text-xs opacity-50">
+        Worker PC zostaje osobną drogą; Docker Sandbox to chmura Docker (kredyt UNKNOWN bez dowodu API).
+      </div>
     </div>
   );
 }

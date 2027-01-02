@@ -22,7 +22,7 @@ const e2b = base({ provider_id: "e2b", pricing_policy: "unknown", supported_regi
 const paid = base({ provider_id: "paid-sbx", pricing_policy: "paid", supported_regions: ["eu"], data_policy: "external", priority: 0 });
 const all = [docker, base(), e2b, paid];
 
-await check("D01", () => { const d = routeProvider(all, "AUTO", { provider_type: "SANDBOX" }); assert(d.provider_id === "osa-remote-worker", JSON.stringify(d)); return "AUTO omija BLOCKED/unknown/paid przy 0 EUR"; });
+await check("D01", () => { const d = routeProvider(all, "AUTO", { provider_type: "SANDBOX" }); assert(d.status === "BLOCKED" && d.provider_id === null, JSON.stringify(d)); assert(d.rejected.some((r) => r.provider_id === "osa-remote-worker" && r.reason.includes("GATED/UNKNOWN")), JSON.stringify(d.rejected)); return "AUTO: unverified/health UNKNOWN = kandydat GATED/UNKNOWN, nie ROUTED (v51)"; });
 await check("D02", () => { const d = routeProvider(all, "LOCAL_ONLY", { provider_type: "SANDBOX" }); assert(d.provider_id === "osa-remote-worker", d.reason); return "LOCAL_ONLY tylko własny/lokalny"; });
 await check("D03", () => { const d = routeProvider([e2b, paid], "FREE_ONLY", { provider_type: "SANDBOX" }); assert(d.status === "BLOCKED", d.reason); return "FREE_ONLY blokuje unknown/paid, brak płatnego fallbacku"; });
 await check("D04", () => { const d = routeProvider(all, "MANUAL", { provider_type: "SANDBOX", manual_provider_id: "e2b" }); assert(d.status === "BLOCKED", d.reason); return "MANUAL nie omija budżetu/nieznanego kosztu"; });

@@ -1,0 +1,139 @@
+/* OSA Proof Desktop — warstwa UI pod rozdzielczość PC (0.1.0, baza v50).
+   Ten sam kod, te same ekrany/teksty/motyw/maskotka co APK 1:1;
+   zmienia się TYLKO układ przy szerokim oknie z myszą.
+   Poniżej 1024 px albo na dotyku: zero reguł = zachowanie mobilne
+   bez regresji (APK nietknięte). Klasy osa-* są semantycznymi
+   hakami dodanymi do istniejących komponentów, bez forka ekranów. */
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  :root {
+    --osa-rail: 84px;
+    --osa-content: 1100px;
+    --osa-content-wide: 1280px;
+    --osa-chat: 860px;
+  }
+
+  html, body { background: var(--bg); }
+
+  /* Scrollbar desktopowy, w palecie motywu. */
+  * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb {
+    background: var(--border); border-radius: 8px;
+    border: 2px solid var(--bg);
+  }
+  *::-webkit-scrollbar-track { background: transparent; }
+
+  /* Hover/focus jak na PC, bez zmiany kolorów motywu. */
+  button { cursor: pointer; }
+  button:hover { filter: brightness(1.08); }
+  button:active { filter: brightness(0.97); }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  input, textarea, select { cursor: text; }
+
+  /* --- Dock mobilny -> lewy rail (te same 6 ikon, bez podpisów) --- */
+  .osa-dock {
+    inset: 0 auto 0 0 !important;
+    width: var(--osa-rail);
+    border-right: 1px solid var(--border);
+    border-top: none !important;
+    padding-bottom: 0 !important;
+  }
+  .osa-dock-grid {
+    grid-template-columns: 1fr !important;
+    grid-auto-rows: minmax(56px, auto);
+    align-content: start;
+    gap: 6px;
+    max-width: none;
+    height: 100%;
+    padding: 20px 10px;
+  }
+  .osa-dock-btn { min-height: 56px; border-radius: 20px; }
+  .osa-dock-btn:hover { background: var(--surface-2); }
+
+  /* Treść omija rail; kolumna treści wyśrodkowana jak czatbot na PC. */
+  .osa-view { padding-left: var(--osa-rail); }
+  .osa-main {
+    max-width: var(--osa-content) !important;
+    padding-inline: 32px;
+    padding-bottom: 48px !important;
+  }
+  .osa-main-wide { max-width: var(--osa-content-wide) !important; }
+  .osa-main-home { padding-bottom: 24px !important; }
+
+  /* --- Home 1:1, tylko szerzej --- */
+  .osa-home {
+    min-height: calc((100dvh - 24px) / var(--osa-zoom, 1)) !important;
+    max-width: var(--osa-content);
+    margin-inline: auto;
+    width: 100%;
+  }
+  .osa-home-header { padding-top: 12px; }
+  .osa-home-body { justify-content: center; }
+  .osa-home-cards {
+    max-width: var(--osa-content) !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-rows: minmax(150px, auto) !important;
+    flex: none !important;
+    gap: 14px;
+    padding-top: 28px;
+  }
+  .osa-home-cards > button { min-height: 150px; padding: 20px; }
+  .osa-home-cards > button:hover { border-color: var(--accent) !important; }
+  .osa-home-tip {
+    max-width: var(--osa-content) !important;
+    margin-top: 18px;
+    padding: 10px 12px;
+    border-radius: 16px;
+  }
+  .osa-home-tip:hover { background: var(--surface); }
+  .osa-home-composer {
+    bottom: 20px !important;
+    max-width: var(--osa-chat);
+    width: 100%;
+    margin-inline: auto;
+    margin-top: 22px;
+  }
+
+  /* --- Drawer czatów: szerszy panel boczny, ten sam środek --- */
+  .osa-drawer {
+    width: 380px !important;
+    max-width: 380px !important;
+    left: var(--osa-rail) !important;
+    box-shadow: 24px 0 60px rgba(0, 0, 0, 0.45);
+    padding: 20px;
+  }
+
+  /* --- Czat: kolumna 860 wyśrodkowana --- */
+  .osa-chat-root { max-width: var(--osa-chat) !important; }
+  .osa-composer { max-width: var(--osa-chat); margin-inline: auto; width: 100%; }
+
+  /* --- Siatki modułów/aplikacji wielokolumnowe --- */
+  .osa-modules-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 14px; }
+  .osa-apps-grid { grid-template-columns: repeat(8, minmax(0, 1fr)) !important; }
+
+  /* --- Ustawienia: dwie kolumny kategorii --- */
+  .osa-settings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 24px;
+    align-items: start;
+  }
+  .osa-settings > * { margin-top: 0 !important; min-width: 0; }
+
+  /* Sheety/dialogi: wyśrodkowane karty zamiast bottom-sheet na całą szerokość. */
+  [role="dialog"] > div[class*="max-w-xl"] {
+    max-width: 640px;
+  }
+}
+
+@media (min-width: 1600px) and (hover: hover) and (pointer: fine) {
+  :root {
+    --osa-content: 1200px;
+    --osa-content-wide: 1440px;
+  }
+  .osa-modules-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+}

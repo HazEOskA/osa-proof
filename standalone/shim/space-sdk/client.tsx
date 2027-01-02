@@ -3,6 +3,7 @@
 // and bearer token live in localStorage (set on the endpoint config
 // screen); secrets for Termux/MCP/providers never enter the APK.
 import { QueryClient } from "@tanstack/react-query";
+import { durableRemove, getSecret } from "../../client/src/durable-config";
 import type { CSSProperties, ReactNode } from "react";
 
 export const ENDPOINT_KEY = "osa-proof-endpoint";
@@ -22,27 +23,19 @@ export function getEndpoint(): string {
 }
 
 export function getSession(): string {
-  try {
-    return localStorage.getItem(SESSION_KEY) ?? "";
-  } catch {
-    return "";
-  }
+  return getSecret(SESSION_KEY) ?? "";
 }
 
 export function clearSession(): void {
+  durableRemove(SESSION_KEY);
   try {
-    localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(USER_KEY);
   } catch { /* ignore */ }
   window.dispatchEvent(new Event("osa-auth-expired"));
 }
 
 export function getToken(): string {
-  try {
-    return localStorage.getItem(TOKEN_KEY) ?? "";
-  } catch {
-    return "";
-  }
+  return getSecret(TOKEN_KEY) ?? "";
 }
 
 export const spaceQueryClient = new QueryClient({

@@ -11,6 +11,7 @@ export type Settings = ApiResponse<typeof api, "getState">["settings"];
 export type SettingsPatch = Parameters<typeof api.updateSettings>[0];
 
 export const ACCENTS: { name: string; hex: string }[] = [
+  { name: "OSA", hex: "#e05a3a" },
   { name: "Blue", hex: "#4a7dff" },
   { name: "Sky", hex: "#0a84ff" },
   { name: "Purple", hex: "#8b7cf6" },
@@ -86,7 +87,8 @@ export function themeVars(s: Settings, systemDark: boolean): { dark: boolean; va
     vars: {
       "--bg": tk.bg!, "--surface": tk.card!, "--surface-2": tk.soft!,
       "--text": tk.ink!, "--dim": tk.muted!, "--border": tk.line!,
-      "--accent": s.accent, "--on-accent": "#ffffff",
+      "--accent": s.accent, "--on-accent": tk.bg!,
+      "--icon-inactive": "#cbb3aa", "--dock-pill": "#d9c3ba",
       "--osa-red": tk["osa-red"]!, "--amber": tk.amber!, "--green": tk.green!,
       "--working": tk.green!, "--soon": tk.amber!, "--broken": tk["osa-red"]!,
       "--space-surface": tk.card!, "--space-surface-alt": tk.soft!,
@@ -478,22 +480,9 @@ export function LookFeelScreen({
         </p>
       </SettingsCard>
 
-      <div className="pt-6">
-        <SettingsCard>
-          <p className="flex items-center gap-2 pb-3 text-[17px] font-extrabold"><Smile size={20} /> Characters</p>
-          <SettingsToggle label="Animate bot characters" value={s.animateCharacters}
-            sub="Bot characters breathe while idle and move about while an agent is working. Turn this off to keep them still."
-            onChange={(v) => onChange({ animateCharacters: v })} />
-        </SettingsCard>
-      </div>
-
-      <div className="pt-4">
-        <SettingsCard>
-          <SettingsToggle label="Reduce motion" value={s.reduceMotion}
-            sub="Wyłącza animacje i przejścia w całej aplikacji."
-            onChange={(v) => onChange({ reduceMotion: v })} />
-        </SettingsCard>
-      </div>
+      {/* v51 dedup: „Animate bot characters” i „Reduce motion” były tu
+          drugi raz — kanoniczne toggle'e są w sekcji Motion wyżej
+          (Ruch maskotki / Reduced motion). Jedna kontrolka = jedno miejsce. */}
 
       <div className="pt-4">
         <SettingsCard>

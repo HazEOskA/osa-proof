@@ -1,0 +1,93 @@
+# OSA Proof Desktop — instalatory Windows / macOS / Linux z tego samego
+# kodu co APK (standalone/). Unsigned: brak certyfikatów (zero budżetu),
+# podpis/notaryzacja GATED. Artefakty jako workflow artifacts; na tag
+# desktop-v* dodatkowo GitHub Release.
+name: desktop
+on:
+  workflow_dispatch: {}
+  push:
+    tags: ["desktop-v*"]
+    branches: ["feat/desktop-win-linux-mac"]
+    paths:
+      - "standalone/desktop/**"
+      - "standalone/client/**"
+      - "standalone/package.json"
+      - "standalone/bun.lock"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: standalone
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Instalacja zależności
+        run: bun install --frozen-lockfile
+      - name: Odtwórz assety binarne (maskotka, karty, ikona)
+        run: node desktop/scripts/restore-assets.mjs
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Test desktop (config, bezpieczeństwo, UI)
+        run: bun scripts/test-desktop.ts
+      - name: BRAMKA BAZY (restart/aktualizacja/korupcja/migracja/import)
+        run: bun scripts/test-db-recovery-gate.ts
+      - name: Build klienta
+        run: bun run build:client
+      - name: Cache Electrona
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            %LOCALAPPDATA%\electron\Cache
+            %LOCALAPPDATA%\electron-builder\Cache
+          key: electron-${{ matrix.os }}-${{ hashFiles('standalone/bun.lock') }}
+      - name: Pakowanie instalatorów
+        run: npx electron-builder --config desktop/electron-builder.yml --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Artefakty
+        uses: actions/upload-artifact@v4
+        with:
+          name: osa-proof-desktop-${{ matrix.os }}
+          path: |
+            standalone/release/*.exe
+            standalone/release/*.dmg
+            standalone/release/*.zip
+            standalone/release/*.AppImage
+            standalone/release/*.deb
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: GitHub Release (tag desktop-v*)
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

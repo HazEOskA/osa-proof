@@ -390,3 +390,98 @@ runtime na Galaxy A56 5G UNKNOWN do jego testu.
   persona/feed-prompt, kontakty garażu, Login/EndpointSettings +
   tryb remote, `allowBackup`/szyfrowanie sekretów at-rest, transport
   workera PC, podpis release (debug = NO-GO publiczny).
+
+## Desktop 0.1.0 — Windows / Linux / macOS (01.01.2027, baza v50)
+
+Ten sam klient i embedded runtime co APK, powłoka Electron
+(`desktop/main.cjs`), UI tylko pod PC (`client/src/desktop.css`,
+≥1024 px + mysz: dock→lewy rail 84 px, karty home 4 w rzędzie,
+czat 860 px, ustawienia 2 kolumny; mobile bez zmian). Natywny fetch
+z main process zastępuje CapacitorHttp (anchor/Docker bez CORS),
+flush bazy przed zamknięciem, protokół `app://osa`, CSP, sandbox.
+Pakiety: Win NSIS+portable x64, macOS dmg+zip arm64+x64 (unsigned,
+Gatekeeper/SmartScreen — instrukcje w `desktop/README.md`), Linux
+AppImage+deb x64. CI matrix: `.github/workflows/desktop.yml`.
+Assety binarne w repo jako `desktop/assets-bundle.json`
+(base64+SHA-256, snapshot GitHub jest UTF-8 only), odtwarzanie
+`node desktop/scripts/restore-assets.mjs`. Hub: 77 funkcji
+(57/9/2/9), desktop UNKNOWN do testu Win/Mac przez Osę.
+
+## v52 / 1.50 (02.01.2027) — naprawa hardcoded PASS w APK
+
+Punkt 3 niezależnego odbioru PR #103: Replay/maskotka bez dowodu =
+UNKNOWN, węzły grafu dowodów biorą status z prawdziwej weryfikacji
+receiptu (PASS/FAIL), brak weryfikacji = UNKNOWN. Zero
+`status: "PASS"` na sztywno w `server/src/actions.ts` i w bundlu APK.
+Bump 52/1.50, hub 77 (57/9/2/9), zero nowych funkcji.
+APK debug: 12694308 B, SHA-256
+`5772e3b62163fb97d29b1db8ff536427e286778185f354e1fcf8c1b4614a8ac9`,
+allowBackup=false, native-bridge w APK, instalacja jako aktualizacja
+v51 na Galaxy A56 (runtime UNKNOWN).
+
+## v51 / 1.49 + Desktop 0.1.1 (01.01.2027) — Providers i dedup UX
+
+Słowa Osy: sandbox providery zniknęły, kolory się rozjechały, te same
+ustawienia w innych miejscach, dublowanie funkcji. Naprawa bez nowych
+funkcji produktowych, dock 6 nietknięty, klucze danych bez zmian.
+
+### Providers — zakładka pierwszej klasy (`view="providers"`)
+
+Trzy sekcje: **Modele i routing** (kanoniczne karty-linki: Agent
+primary, Fleet fallbacki, Pro/Console audyt routingu, CLI Agent +
+lista 16 providerów CliAgent ze statusami migawki hosta — „HOST”
+≠ połączone tutaj), **Sandbox providery** (pełny rejestr
+osa-local-docker BLOCKED / osa-remote-worker CONFIGURED unverified /
+e2b, vercel-sandbox, daytona DISABLED; routing SANDBOX nazwany
+wprost; **AUTO nie claimuje ROUTED dla unverified/health UNKNOWN** —
+kandydat GATED/UNKNOWN), **Sesja Sandbox** (osadzony SandboxScreen
+embedded, bez własnego Wróć). Ścieżki klików: dock Agent → Providers
+(2 kliki), drawer (☰) → Providers/Sandbox (2 kliki), Ustawienia →
+Połączenia → Providers albo Sandbox. Desktop: ten sam rail 84 px,
+te same ścieżki.
+
+### Mapa dedup ustawień (stare → nowe)
+
+| Było | Jest |
+|---|---|
+| Ustawienia klasyczne (drugi indeks) | scalone w SettingsHub; `settingsClassic` = alias → `settings` |
+| Provider Hub w Połączeniach, Sandbox w Dev (ostatni) | Providers + Sandbox obok siebie w Połączeniach; Providers też w Agent i drawerze |
+| Plugins tylko w classic | Ustawienia → Połączenia → Pluginy (per-plugin); globalnie: Ustawienia globalne → Pluginy globalnie |
+| Runtime/Pro/CLI/Documentation tylko w classic | Ustawienia → Dev |
+| Zakon tylko w classic | Ustawienia → Przestrzenie i moduły |
+| ImportStatePanel w classic + Self-Hosted | jeden import: Self-Hosted / eksport (+ wpis „Import stanu” linkuje tam) |
+| Contact SOON | usunięty |
+| Notifications toggle w classic | kanoniczne Alerty i kanały (NotificationsScreen) |
+| Security toggle w classic (martwy) | Bramka → Bezpieczeństwo — blokada, oznaczone NIEegzekwowane, klucz bez zmian |
+| GlobalSettings: WYGLĄD/CZAT (kopie LookFeel/ChatSettings) | linki „przeniesione do Look & Feel / Ustawień czatu” |
+| chatMode tylko w GlobalSettings | ChatSettings → Tryb czatu |
+| motion/animateCharacters ×2 w LookFeel | jedna kontrolka w sekcji Motion |
+| Ustawienia globalne w kategorii Wygląd | kategoria „Globalne i framework” |
+| „3 ustawienia globalne” w Integracjach | „3 ustawienia integracji” (model/harness/profil MCP) |
+| Sync legacy→global tylko dock | wszystkie wspólne pola (theme/home/layout/dock/motion/reduce/chatMode/chatStyle/stream/toolCalls); zapis globalny nie wskrzesza starej wartości |
+
+### Mapa dedup funkcji
+
+| Było | Jest |
+|---|---|
+| Routing w 5 miejscach bez wspólnego stanu | Providers → Modele i routing: linki kanoniczne, zero kopii ustawień |
+| Docker: panel Connect + panel CodeSpace (drugi exec) + sesja Sandbox + CodingBackendCard | jedna kanoniczna sesja/exec w Providers → Sesja Sandbox; panele = krótki status + link; w CodeSpace jeden status (CodingBackendCard) |
+| Login.tsx / EndpointSettings.tsx (zero importów) | MARTWE, pliki zostają (snapshot bez deletions), nie wpinać bez decyzji; kolor `#2b4bff` → `--accent` |
+| MainDesktopScreen (importowany, nierenderowany) | MARTWY, oznaczony w App.tsx, plik zostaje |
+
+### Kolory
+
+Paleta bazowa bez zmian (`#190f0e/#211313/#261616/#e05a3a/#f3e9e2/#b08d84`).
+Backdropy ciepłe `color-mix(--bg)` alpha ≤0,55 (koniec czarnego
+screenshota ×0,3), czat tło `var(--bg)` + gradient color-mix + tekst
+`var(--text)` + placeholder `var(--dim)`, SPACE_PALETTE na tokenach,
+tokeny `--icon-inactive #cbb3aa` / `--dock-pill #d9c3ba` (wartości bez
+zmian), statusy `--working/--soon/--broken` = tokeny motywu
+(`#6ee7a0/#f2c14e/#e5484d`, theme.css = themeVars), ACCENTS + OSA
+`#e05a3a`, `.bg-art` na accent, `.pill-primary` na tokenach, pigułka
+maskotki surface-2/accent, `--on-accent` = `--bg` (kontrast ≥4,5).
+CLI/codespace/docs cyan = świadoma tożsamość, allowlista.
+
+Dowód: `scripts/test-nav-dedup.ts` (w tester-env), typecheck 0,
+tester-env pełny, test-db-recovery-gate 9/9. Runtime Win/Mac/A56
+nadal UNKNOWN do testu Osy.

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P0-03 (v51): sekrety i baza embedded NIE idą do backupu chmurowego
+     ani transferu urządzenie-urządzenie. allowBackup=false w manifeście
+     jest główną bramką; te reguły wykluczają wszystko także na
+     Androidzie 12+, gdyby allowBackup kiedyś wróciło. Odzysk danych:
+     eksport stanu w apce (bez sekretów) + ponowne parowanie. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>

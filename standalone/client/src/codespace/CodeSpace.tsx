@@ -992,10 +992,11 @@ export function CodeSpaceScreen(props: CodeSpaceProps) {
         </div>
       </header>
 
+      {/* v51: jeden status backendu = CodingBackendCard; panel niżej tylko link do Providers */}
       <CodingBackendCard notice={props.notice} />
 
       <div id="cs-docker-panel">
-        <DockerSandboxPanel mode="codespace" onOpenSandbox={() => props.go("sandbox")} onOpenChat={() => props.go("chat")} />
+        <DockerSandboxPanel mode="codespace" onOpenSandbox={() => props.go("providers")} onOpenChat={() => props.go("chat")} />
       </div>
 
       <details className="cs-card">

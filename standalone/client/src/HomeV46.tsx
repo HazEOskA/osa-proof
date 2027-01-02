@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines, Beer, Bell, BookOpen, Camera, Check, ChevronDown,
-  ChevronRight, Code2, Folder, Ghost, LayoutGrid, Lightbulb, Menu,
+  ChevronRight, Code2, FlaskConical, Folder, Ghost, LayoutGrid, Lightbulb, Menu, Network,
   MessageSquare, Mic, MonitorSmartphone, PenLine, Plus, Receipt,
   Search, Settings, ShieldCheck, Smartphone, X,
 } from "lucide-react";
@@ -25,11 +25,15 @@ type Mode = "praca" | "towarzysz" | "karczma";
 type Confirmation = ApiResponse<typeof api, "getMainDesktop">["confirmations"][number];
 
 const ONBOARD_KEY = "osa.onboarding.v45";
-// Paleta zdjęta z referencji przestrzeni (próbkowanie pikseli).
+// v51: paleta przestrzeni = tokeny motywu (theme.css/themeVars),
+// zero duplikatów hex — zmiana motywu zmienia też home.
 export const SPACE_PALETTE = {
-  bg: "#190f0e", card: "#211313", pill: "#261616",
-  icon: "#e05a3a", text: "#f3e9e2", dim: "#b08d84",
+  bg: "var(--bg)", card: "var(--surface)", pill: "var(--surface-2)",
+  icon: "var(--accent)", text: "var(--text)", dim: "var(--dim)",
 } as const;
+// Ciepły backdrop: color-mix z --bg, alpha <= 0,55 (nie czarna nakładka 70%,
+// który przyciemniał screenshot do czerni x0,3).
+const BACKDROP = "color-mix(in srgb, var(--bg) 55%, transparent)";
 
 export function greetingForHour(h: number): string {
   if (h >= 5 && h < 12) return "Dzień dobry, Osa";
@@ -120,10 +124,10 @@ export function HomeV46({
   ];
 
   const drawerEl = drawer ? createPortal(
-    <div className="fixed inset-0 z-[80]" role="dialog" aria-label="Panel czatów">
-      <button type="button" aria-label="Zamknij panel czatów" className="absolute inset-0 bg-black/60"
+    <div className="osa-drawer-wrap fixed inset-0 z-[80]" role="dialog" aria-label="Panel czatów">
+      <button type="button" aria-label="Zamknij panel czatów" className="absolute inset-0" style={{ background: BACKDROP }}
         onClick={() => setDrawer(false)} />
-      <aside className="absolute inset-y-0 left-0 flex w-[82%] max-w-[340px] flex-col p-4"
+      <aside className="osa-drawer absolute inset-y-0 left-0 flex w-[82%] max-w-[340px] flex-col p-4"
         style={{ background: "var(--surface)", borderRight: "1px solid var(--border)", color: "var(--text)" }}>
         <div className="flex items-center gap-2">
           <span className="flex-1 text-xl font-black tracking-wide">OSA</span>
@@ -191,6 +195,16 @@ export function HomeV46({
             style={{ background: "var(--surface-2)" }}>
             <Beer size={18} /> Pokoje Karczmy
           </button>
+          <button type="button" onClick={() => { setDrawer(false); go("providers"); }}
+            className="mt-2 flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left font-bold"
+            style={{ background: "var(--surface-2)" }}>
+            <Network size={18} /> Providers — modele, sandbox, sesja
+          </button>
+          <button type="button" onClick={() => { setDrawer(false); go("sandbox"); }}
+            className="mt-2 flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left font-bold"
+            style={{ background: "var(--surface-2)" }}>
+            <FlaskConical size={18} /> Sandbox — sesja Docker
+          </button>
         </div>
         <div className="flex items-center gap-2 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full" style={{ background: "var(--surface-2)" }}>
@@ -199,7 +213,7 @@ export function HomeV46({
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[14px] font-extrabold">Ten telefon</span>
             <span className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: "var(--dim)" }}>
-              <span className="h-2 w-2 rounded-full" style={{ background: integrity ? "#30D158" : "#FF453A" }} />
+              <span className="h-2 w-2 rounded-full" style={{ background: integrity ? "var(--working)" : "var(--broken)" }} />
               {integrity ? "Działa" : "Łańcuch FAIL"} · {chainCount} receiptów
             </span>
           </span>
@@ -216,7 +230,7 @@ export function HomeV46({
     </div>, document.body) : null;
 
   const sheetEl = sheet ? createPortal(
-    <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/70" role="dialog" aria-label="Potwierdzenia Gate 0">
+    <div className="fixed inset-0 z-[85] flex items-end justify-center" style={{ background: BACKDROP }} role="dialog" aria-label="Potwierdzenia Gate 0">
       <button type="button" aria-label="Zamknij potwierdzenia" className="absolute inset-0" onClick={() => setSheet(false)} />
       <div className="relative max-h-[82dvh] w-full max-w-xl overflow-y-auto rounded-t-[28px] p-5"
         style={{ background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }}>
@@ -265,21 +279,21 @@ export function HomeV46({
   const pill = { background: SPACE_PALETTE.pill, border: "1px solid var(--border)" } as const;
 
   return (
-    <div className="relative flex min-h-[calc((100dvh-76px)/var(--osa-zoom,1))] flex-col" style={{ background: SPACE_PALETTE.bg }}>
-      <header className="flex items-center gap-2 pt-1">
+    <div className="osa-home relative flex min-h-[calc((100dvh-76px)/var(--osa-zoom,1))] flex-col" style={{ background: SPACE_PALETTE.bg }}>
+      <header className="osa-home-header flex items-center gap-2 pt-1">
         <button type="button" aria-label={`Otwórz panel czatów, potwierdzeń: ${pending}`} onClick={() => setDrawer(true)}
           className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full" style={pill}>
           <Menu size={20} />
           {pending > 0 && (
             <span aria-hidden className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-black text-white"
-              style={{ background: "#FF453A" }}>{pending > 99 ? "99+" : pending}</span>
+              style={{ background: "var(--broken)", color: "var(--bg)" }}>{pending > 99 ? "99+" : pending}</span>
           )}
         </button>
         <button type="button" onClick={() => openChat(null)}
           className="shrink-0 rounded-full px-4 py-2 text-left whitespace-nowrap" style={pill}>
           <span className="block text-[14px] leading-tight font-extrabold">Nowy czat</span>
           <span className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: "var(--dim)" }}>
-            <span className="h-2 w-2 rounded-full" style={{ background: "#30D158" }} /> Lokalnie
+            <span className="h-2 w-2 rounded-full" style={{ background: "var(--working)" }} /> Lokalnie
           </span>
         </button>
         <span className="flex-1" />
@@ -291,7 +305,7 @@ export function HomeV46({
           className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-[13px] font-extrabold"
           style={{ background: "transparent", border: "2px solid #4a2c28" }}>
           <span aria-hidden className="absolute -top-[3px] left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full"
-            style={{ background: "#FF9F0A" }} />
+            style={{ background: "var(--soon)" }} />
           {unread > 99 ? "99+" : unread}
         </button>
         <button type="button" aria-label="Agent OSA" onClick={() => go("agentSettings")}
@@ -303,7 +317,7 @@ export function HomeV46({
       {/* v48: sekcja środkowa rośnie (flex-1), a wolną przestrzeń
           biorą karty 2×2 — koniec martwej dziury między tipem
           Gate 0 a composerem (spacer flex-1 z v47 usunięty). */}
-      <div className="flex w-full flex-1 flex-col items-center pt-3 text-center">
+      <div className="osa-home-body flex w-full flex-1 flex-col items-center pt-3 text-center">
         {/* Maskotka Guardian jak w przestrzeni: kolorowa grafika
             (order/card-guardian, kadr z kulą), pigułka statusu u dołu,
             bez czerwonej kropki v45. */}
@@ -316,12 +330,12 @@ export function HomeV46({
           <img src={guardianImg} alt="" aria-hidden draggable={false}
             className="h-full w-full rounded-[18px] object-contain" />
           <span role="status"
-            className="absolute -bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full py-1 pr-1 pl-3 text-[12px] font-extrabold whitespace-nowrap text-white shadow-lg"
-            style={{ background: "#17102e" }}>
-            <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: "#a78bfa" }} />
+            className="absolute -bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full py-1 pr-1 pl-3 text-[12px] font-extrabold whitespace-nowrap shadow-lg"
+            style={{ background: "var(--surface-2)", color: "var(--text)", border: "1px solid var(--border)" }}>
+            <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />
             {MASCOT_PILL[mascotState]}
-            <span aria-hidden className="grid h-6 w-6 place-items-center rounded-full" style={{ background: "#a78bfa" }}>
-              <AudioLines size={14} color="#17102e" />
+            <span aria-hidden className="grid h-6 w-6 place-items-center rounded-full" style={{ background: "var(--accent)" }}>
+              <AudioLines size={14} color="var(--on-accent)" />
             </span>
           </span>
         </div>
@@ -339,7 +353,7 @@ export function HomeV46({
             <Folder size={17} /> Pytaj zawsze <ChevronDown size={14} />
           </button>
         </div>
-        <div className="grid w-full max-w-xl flex-1 grid-cols-2 grid-rows-2 gap-2.5 pt-4 text-left">
+        <div className="osa-home-cards grid w-full max-w-xl flex-1 grid-cols-2 grid-rows-2 gap-2.5 pt-4 text-left">
           {cards.map((c) => (
             <button key={c.title} type="button" onClick={c.act}
               className="flex flex-col items-start justify-center rounded-3xl p-3.5 text-left"
@@ -353,9 +367,9 @@ export function HomeV46({
         </div>
         <button type="button" onClick={() => setSheet(true)}
           aria-label={pending > 0 ? `Gate 0 czeka: ${pending} decyzji` : "Gate 0 czysty: 0 decyzji"}
-          className="mt-3.5 flex w-full max-w-xl items-center gap-2 text-left text-[13px] font-bold"
+          className="osa-home-tip mt-3.5 flex w-full max-w-xl items-center gap-2 text-left text-[13px] font-bold"
           style={{ color: "var(--dim)" }}>
-          <Lightbulb size={17} style={{ color: "#FF9F0A" }} className="shrink-0" />
+          <Lightbulb size={17} style={{ color: "var(--soon)" }} className="shrink-0" />
           <span className="min-w-0 flex-1">
             {pending > 0
               ? `Gate 0 czeka: ${pending} decyzji do zatwierdzenia albo odrzucenia`
@@ -369,7 +383,7 @@ export function HomeV46({
           screenie v47) — wolny pion biorą karty, composer stoi
           tuż pod tipem i tuż nad dockiem. Sticky na niskie ekrany,
           offset kompensowany zoomem shella. */}
-      <form className="sticky bottom-[calc(70px/var(--osa-zoom,1))] z-20 mt-3 flex items-center gap-1.5 rounded-full p-1.5 shadow-xl"
+      <form className="osa-home-composer sticky bottom-[calc(70px/var(--osa-zoom,1))] z-20 mt-3 flex items-center gap-1.5 rounded-full p-1.5 shadow-xl"
         style={{ background: SPACE_PALETTE.pill, border: "1px solid var(--border)" }}
         onSubmit={(e) => { e.preventDefault(); openChat(mainConversationId); }}>
         <button type="button" aria-label="Więcej możliwości" onClick={() => go("hub")}
@@ -385,7 +399,7 @@ export function HomeV46({
         </button>
         <button type="submit" aria-label="Czat głosowy OSA"
           className="grid h-11 w-11 shrink-0 place-items-center rounded-full"
-          style={{ background: "#d8c9c2", color: SPACE_PALETTE.bg }}>
+          style={{ background: "var(--dock-pill)", color: "var(--bg)" }}>
           <AudioLines size={20} />
         </button>
       </form>
@@ -485,7 +499,7 @@ function Onboarding({ chainCount, go, openChat, done }: {
     </div>,
   ];
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/70 p-3" role="dialog" aria-label="Samouczek pierwszego uruchomienia">
+    <div className="fixed inset-0 z-[90] flex items-end justify-center p-3" style={{ background: BACKDROP }} role="dialog" aria-label="Samouczek pierwszego uruchomienia">
       <div className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-[28px] p-5"
         style={{ background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }}>
         <div className="flex items-center gap-2 pb-4">

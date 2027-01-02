@@ -167,7 +167,7 @@ await check("UI: ekran Sandbox + nawigacja pulpit/Podpinki/CodeSpace, zero martw
   const app = readFileSync(join(root, "client/src/App.tsx"), "utf8");
   assert(app.includes('view: "sandbox"') && app.includes("SandboxScreen"), "pulpit+routing sandbox");
   assert(readFileSync(join(root, "client/src/ConnectGate.tsx"), "utf8").includes("onOpenSandbox"), "Podpinki -> Sandbox");
-  assert(readFileSync(join(root, "client/src/codespace/CodeSpace.tsx"), "utf8").includes('props.go("sandbox")'), "CodeSpace -> Sandbox");
+  assert(readFileSync(join(root, "client/src/codespace/CodeSpace.tsx"), "utf8").includes('props.go("providers")'), "CodeSpace -> Providers (sesja Sandbox kanonicznie, v51)");
 });
 await check("mutacja bez gateApproved odrzucona", async () => {
   let threw = false;

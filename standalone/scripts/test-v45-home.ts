@@ -58,11 +58,11 @@ check("hub: sonda bez mutacji, brak PASS z deklaracji", () => {
   assert(!testhub.includes('done("PASS", `dowód suite'), "PASS z deklaracji usunięty");
 });
 check("Docs: 286/73/v48", () => {
-  assert(docs.includes("286 akcji") && docs.includes("75 funkcji") && docs.includes("v50"), "liczby Docs");
+  assert(docs.includes("286 akcji") && docs.includes("76 funkcji") && docs.includes("v50"), "liczby Docs");
   assert(!docs.includes("285 (176"), "brak 285");
 });
 check("wersja 48/1.46, 286 akcji bez zmian", () => {
-  assert(gradle.includes("versionCode 50") && gradle.includes('versionName "1.48"'), "gradle");
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'), "gradle");
   assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
 });
 

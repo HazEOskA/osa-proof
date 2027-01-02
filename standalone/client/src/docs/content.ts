@@ -35,9 +35,9 @@ export const DOCS_META = {
   source: "https://github.com/HazEOskA/osa-proof",
   repo: "HazEOskA/osa-proof",
   repoUrl: "https://github.com/HazEOskA/osa-proof",
-  version: "APK v50 / 1.48",
+  version: "APK v52 / 1.50",
   warning:
-    "To dokumentacja aplikacji mobilnej OSA Proof (APK v50 / 1.48), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
+    "To dokumentacja aplikacji mobilnej OSA Proof (APK v52 / 1.50), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
 } as const;
 
 export interface DocsSearchHit {
@@ -82,10 +82,10 @@ OSA Proof to **warstwa dowodowa dla agentów AI** w telefonie. Agent może gada�
 ## Najważniejsze w skrócie
 
 - **Backend w środku APK** — SQLite/WASM + IndexedDB działają lokalnie w apce, „na klik”. Nie stawiasz osobnego serwera na własnych plecach.
-- **286 akcji** embedded (176/176 nazw przestrzeni) w stanie v50 / 1.48 (pakiet \`dev.osatechgpt.osaproof\`).
+- **286 akcji** embedded (176/176 nazw przestrzeni) w stanie v52 / 1.50 (pakiet \`dev.osatechgpt.osaproof\`).
 - **Trzy tryby główne**: 1 Agent, 2 Code Dev, 3 AI Czat — plus układy ekranu A/B/C/D i 11 motywów premium.
 - **Podpinki na klik**: GitHub, Google, MCP, Docker Sandbox i inne — agent pyta kartą Gate 0, zanim cokolwiek podepnie.
-- **Hub testowy z czerwonym światłem**: audyt 75 funkcji mówi wprost, co działa (56 WORKING), a co nie (9 GATED, 2 BLOCKED, 8 UNKNOWN).
+- **Hub testowy z czerwonym światłem**: audyt 77 funkcji mówi wprost, co działa (57 WORKING), a co nie (9 GATED, 2 BLOCKED, 9 UNKNOWN).
 
 > Ta dokumentacja opisuje aplikację mobilną i działa offline. Statusy przy sekcjach są uczciwe: GATED i BLOCKED nie udają WORKING, a UNKNOWN znaczy brak dowodu z urządzenia.
 
@@ -103,7 +103,7 @@ OSA Proof to **warstwa dowodowa dla agentów AI** w telefonie. Agent może gada�
     status: "WORKING",
     body: `## Instalacja
 
-1. Pobierz APK z folderu „Osa apk” na Dysku Google (najnowsza wersja: **v50 / 1.48**, ekran główny 1:1 z przestrzenią: brązowy motyw, maskotka Guardian, karty 2×2, tip Gate 0, dock bez podpisów).
+1. Pobierz APK z folderu „Osa apk” na Dysku Google (najnowsza wersja: **v52 / 1.50**, ekran główny 1:1 z przestrzenią: brązowy motyw, maskotka Guardian, karty 2×2, tip Gate 0, dock bez podpisów).
 2. Zainstaluj jako **aktualizację poprzedniej wersji, bez odinstalowania** — dane, konfiguracja, dock i łańcuch receiptów zostają na miejscu. Migracje bazy dokładają tabele, nie kasują stanu.
 3. Po pierwszym uruchomieniu apka działa lokalnie: backend jest w środku APK, więc Proof, receipti i większość modułów nie potrzebują sieci ani osobnego serwera.
 
@@ -508,7 +508,7 @@ Wersja v37 / 1.35 zmieniła wyłącznie logo aplikacji (wyjątek od czerwonego �
 
 Hub testowy mówi wprost: **co wprowadzaliśmy od v1 do v41 i co faktycznie działa** wg dowodu — testu lokalnego, sondy w apce albo urządzenia. GATED nie udaje PASS, UNKNOWN nie udaje WORKING.
 
-## Stan bieżący (v50): 75 funkcji — 56 WORKING / 9 GATED / 2 BLOCKED / 8 UNKNOWN
+## Stan bieżący (v51 + desktop 0.1.1): 76 funkcji — 56 WORKING / 9 GATED / 2 BLOCKED / 9 UNKNOWN
 
 ## Audyt 68 funkcji — historyczny (v41, 26.12.2026; audyt bazowy v36: 60 funkcji 37/8/4/11)
 
@@ -521,7 +521,7 @@ Hub testowy mówi wprost: **co wprowadzaliśmy od v1 do v41 i co faktycznie dzia
 
 ## Czerwone światło
 
-19 z 75 funkcji nie ma statusu WORKING, więc obowiązuje **STOP dla nowych funkcji** do czasu domknięcia braków. v39 to tylko naprawy i środowisko testerskie (tester-env, domyślny backend Docker Sandbox, coding framework, bramka sieciowa agenta) — czerwone światło zostaje.
+20 z 76 funkcji nie ma statusu WORKING, więc obowiązuje **STOP dla nowych funkcji** do czasu domknięcia braków. v39 to tylko naprawy i środowisko testerskie (tester-env, domyślny backend Docker Sandbox, coding framework, bramka sieciowa agenta) — czerwone światło zostaje.
 
 ## Testuj wszystko
 
@@ -551,17 +551,17 @@ NeurOSA to **wspólna pamięć agentów** ekosystemu OSA, dostępna przez MCP: r
     group: "Status",
     title: "Reference: 286 akcji i statusy",
     status: "REFERENCE",
-    body: `## Liczby stanu v50 / 1.48
+    body: `## Liczby stanu v52 / 1.50
 
 | Pozycja | Wartość |
 |---|---|
-| Wersja APK | v50 / 1.48 (versionCode 50) |
+| Wersja APK | v52 / 1.50 (versionCode 52) |
 | Pakiet | \`dev.osatechgpt.osaproof\` |
 | Akcje embedded | 286 (176/176 nazw przestrzeni) |
 | Skill Engine | S01–S25 komplet |
 | Widgety | 10 + szablon Dolina Krzemowa |
 | Motywy / układy | 11 motywów, układy A/B/C/D, tryby 1/2/3 |
-| Audyt hubu | 75 funkcji: 56 WORKING / 9 GATED / 2 BLOCKED / 8 UNKNOWN |
+| Audyt hubu | 77 funkcji: 57 WORKING / 9 GATED / 2 BLOCKED / 9 UNKNOWN |
 | Suite'y testowe | tester-env v39: wszystkie suite'y + smoke + probe bundla (raport JSON+MD) |
 
 ## Słownik statusów
@@ -598,7 +598,7 @@ Nie, jeśli instalujesz jako aktualizację bez odinstalowania. Dane, konfiguracj
 
 ## Dlaczego hub pokazuje czerwone światło?
 
-Bo 19 z 75 funkcji nie ma statusu WORKING (9 GATED, 2 BLOCKED, 8 UNKNOWN). Czerwone światło to STOP dla nowych funkcji do czasu domknięcia braków — uczciwy stan zamiast dokładania kolejnych modułów na niepewny fundament.
+Bo 20 z 76 funkcji nie ma statusu WORKING (9 GATED, 2 BLOCKED, 9 UNKNOWN). Czerwone światło to STOP dla nowych funkcji do czasu domknięcia braków — uczciwy stan zamiast dokładania kolejnych modułów na niepewny fundament.
 
 ## Czat odpowiada [OFFLINE/LOCAL]. Czy coś się zepsuło?
 

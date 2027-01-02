@@ -143,7 +143,7 @@ function SectionLabel({ children, right }: { children: ReactNode; right?: string
 
 /* ---------------- Providers (screenshot hosta) ---------------- */
 
-type Provider = {
+export type CliProvider = {
   name: string;
   badge: "ACCOUNT" | "API KEY";
   detail: string;
@@ -151,7 +151,7 @@ type Provider = {
   hint: string;
 };
 
-const PROVIDERS: Provider[] = [
+export const CLI_PROVIDERS: CliProvider[] = [
   { name: "Nous Portal", badge: "ACCOUNT", detail: "https://portal.nousresearch.com", connectedHost: true, hint: "Konto podpięte na hoście Hermesa. W tej przestrzeni podepniesz własny endpoint OpenAI-compatible w Settings → Agent." },
   { name: "ChatGPT or Codex Subscription", badge: "ACCOUNT", detail: "chatgpt", connectedHost: true, hint: "Subskrypcja zalogowana na hoście. Tu nie przechowujemy sesji ChatGPT — agent działa na wbudowanym modelu, Twoim endpoincie albo webhooku." },
   { name: "xAI Grok OAuth (SuperGrok / Premium+)", badge: "ACCOUNT", detail: "/opt/data/profiles/osa/auth.json", connectedHost: true, hint: "OAuth trzyma host w auth.json. Do tej przestrzeni nie kopiujemy tokenów; klucz API wpiszesz tylko server-side w Settings → Agent." },
@@ -232,7 +232,7 @@ export function CliAgentScreen({
   const [tab, setTab] = useState<Tab>("cli");
   const [cliTab, setCliTab] = useState<CliTab>("cli");
   const [providerQuery, setProviderQuery] = useState("");
-  const [provider, setProvider] = useState<Provider>(PROVIDERS[3] ?? PROVIDERS[0]!);
+  const [provider, setProvider] = useState<CliProvider>(CLI_PROVIDERS[3] ?? CLI_PROVIDERS[0]!);
   const [node, setNode] = useState<MemoryNode>(MEMORY_NODES[5] ?? MEMORY_NODES[0]!);
   const [tool, setTool] = useState<(typeof CLI_TOOLS)[number]>(CLI_TOOLS[0]!);
   const [sdkLang, setSdkLang] = useState<string>("CLI");
@@ -258,8 +258,8 @@ export function CliAgentScreen({
 
   const filteredProviders = useMemo(() => {
     const q = providerQuery.trim().toLowerCase();
-    if (!q) return PROVIDERS;
-    return PROVIDERS.filter(
+    if (!q) return CLI_PROVIDERS;
+    return CLI_PROVIDERS.filter(
       (p) => p.name.toLowerCase().includes(q) || p.detail.toLowerCase().includes(q),
     );
   }, [providerQuery]);
