@@ -186,7 +186,7 @@ await check("IDE+SDK 1 klik z pulpitu/huba/ustawień Dev; zakładki SDK S1/IDE I
 });
 await check("wersja 48/1.46, pakiet bez zmian, 286 akcji", () => {
   const gradle = read("android/app/build.gradle");
-  assert(gradle.includes("versionCode 51") && gradle.includes('versionName "1.49"'), "48/1.46");
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'), "48/1.46");
   assert(gradle.includes('applicationId "dev.osatechgpt.osaproof"'), "pakiet");
   assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
 });

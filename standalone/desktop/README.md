@@ -1,6 +1,6 @@
 # OSA Proof Desktop 0.1.1 — Windows / Linux / macOS
 
-Ten sam kod co APK v51, 1:1 funkcje, ekrany, teksty, motyw brązowy
+Ten sam kod co APK v52, 1:1 funkcje, ekrany, teksty, motyw brązowy
 `#190f0e` i maskotka. Zmienione tylko UI pod rozdzielczość PC.
 Zero forka ekranów, zero nowych funkcji produktowych.
 

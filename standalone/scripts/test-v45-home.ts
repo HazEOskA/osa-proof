@@ -62,7 +62,7 @@ check("Docs: 286/73/v48", () => {
   assert(!docs.includes("285 (176"), "brak 285");
 });
 check("wersja 48/1.46, 286 akcji bez zmian", () => {
-  assert(gradle.includes("versionCode 51") && gradle.includes('versionName "1.49"'), "gradle");
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'), "gradle");
   assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
 });
 

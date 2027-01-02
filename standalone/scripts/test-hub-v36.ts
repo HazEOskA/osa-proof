@@ -43,8 +43,8 @@ check("czerwone światło BLOCKED aktywne (nie wszystko WORKING)", hubRedLight()
 // WORKING→UNKNOWN nie przeszła po cichu.
 check("WORKING bez gap", HUB_ROWS.filter(r => r.status === "WORKING").every(r => !(r.gap ?? "").length),
   HUB_ROWS.filter(r => r.status === "WORKING" && (r.gap ?? "").length).map(r => r.id).join(","));
-check("baseline hubu desktop: 76 = 56/9/2/9",
-  HUB_ROWS.length === 76 && counts.WORKING === 56 && counts.GATED === 9 &&
+check("baseline hubu desktop: 77 = 57/9/2/9",
+  HUB_ROWS.length === 77 && counts.WORKING === 57 && counts.GATED === 9 &&
   counts.BLOCKED === 2 && counts.UNKNOWN === 9,
   `${HUB_ROWS.length} = ${counts.WORKING}/${counts.GATED}/${counts.BLOCKED}/${counts.UNKNOWN}`);
 check("są wiersze BLOCKED/GATED/UNKNOWN (uczciwa lista braków)",

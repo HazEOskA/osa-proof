@@ -106,9 +106,9 @@ await check("12 import stanu w onboardingu zostaje", () => {
   assert(home.includes("osa.onboarding.v45"), "klucz onboardingu bez resetu przy upgrade");
 });
 await check("wersja 48/1.46, 286 akcji, Docs v48, brak nowej migracji", () => {
-  assert(gradle.includes("versionCode 51") && gradle.includes('versionName "1.49"'), "gradle");
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'), "gradle");
   assert(Object.keys(Actions).length === 286, `akcji=${Object.keys(Actions).length}`);
-  assert(docs.includes("APK v51 / 1.49") && docs.includes("286 akcji"), "docs");
+  assert(docs.includes("APK v52 / 1.50") && docs.includes("286 akcji"), "docs");
   const mig = readdirSync(join(ROOT, "drizzle")).filter((f) => f.endsWith(".sql")).sort();
   assert(mig.at(-1) === "0016_workspace_loops.sql", `ostatnia migracja ${mig.at(-1)}`);
 });

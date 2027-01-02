@@ -191,9 +191,11 @@ check("P0-01: release signing z env/pliku poza repo, debuggable false",
   check("about: app.getVersion() + APK_BASE_VERSION, bez hardcode 0.1.0/v50",
     main.includes("app.getVersion()") && main.includes("APK_BASE_VERSION") &&
     !main.includes("Desktop 0.1.0") && !main.includes("baza APK v50"));
+  const vc = gradle.match(/versionCode (\d+)/)?.[1];
+  const vn = gradle.match(/versionName "([\d.]+)"/)?.[1];
   check("about: APK_BASE_VERSION zgodna z gradle versionCode/versionName",
-    versionCjs.includes("APK_VERSION_CODE: 51") && gradle.includes("versionCode 51") &&
-    versionCjs.includes("v51 / 1.49") && gradle.includes('versionName "1.49"') && pkg.version === "0.1.1");
+    !!vc && !!vn && versionCjs.includes(`APK_VERSION_CODE: ${vc}`) &&
+    versionCjs.includes(`v${vc} / ${vn}`) && pkg.version === "0.1.1");
   check("builder: nowe moduły desktop w paczce asar",
     read("desktop/electron-builder.yml").includes("desktop/secure-store-file.cjs") &&
     read("desktop/electron-builder.yml").includes("desktop/version.cjs"));

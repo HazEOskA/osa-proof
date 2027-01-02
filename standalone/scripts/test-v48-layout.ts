@@ -101,9 +101,9 @@ await check("6 motyw i teksty bez zmian, zero nowych funkcji", () => {
 });
 
 await check("7 wersja 48/1.46 w gradle/docs/UI, brak nowej migracji SQL", () => {
-  assert(gradle.includes("versionCode 51") && gradle.includes('versionName "1.49"'),
+  assert(gradle.includes("versionCode 52") && gradle.includes('versionName "1.50"'),
     "gradle 48/1.46");
-  assert(docs.includes("APK v51 / 1.49") && docs.includes("286 akcji"), "docs v48");
+  assert(docs.includes("APK v52 / 1.50") && docs.includes("286 akcji"), "docs v48");
   assert(app.includes('name: "OSA IDE + SDK (v48)"'), "hub v48");
   const mig = readdirSync(join(ROOT, "drizzle")).filter((f) => f.endsWith(".sql")).sort();
   assert(mig.at(-1) === "0016_workspace_loops.sql", `ostatnia migracja ${mig.at(-1)}`);

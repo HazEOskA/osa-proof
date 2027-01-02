@@ -1,16 +1,16 @@
 {
   "format": "osa-proof-release-manifest",
   "version": 1,
-  "release": "Release 01 RC (APK v51 / 1.49, Desktop 0.1.1)",
-  "generatedAt": "2027-01-01T22:14:46Z",
-  "sourceCommit": "fcf545f4fc66cb31637a54d243914de599604f2e + patch odbioru (secure-store P0/about/PASS) na branchu PR #103; desktop przebudowany z patchem 2027-01-01",
+  "release": "Release 01 RC (APK v52 / 1.50, Desktop 0.1.1)",
+  "generatedAt": "2027-01-02T08:54:35Z",
+  "sourceCommit": "5fbe18f3390a55d02d928fb16ebe60bbd1c2abe7 + bump v52 (naprawa PASS w APK) na branchu PR #103",
   "applicationId": "dev.osatechgpt.osaproof",
   "buildLog": "tester-env 54/54, test-secure-store 25/25, db-gate 9/9, desktop 9/9, typecheck 0; buildi lokalne Win zip + Linux AppImage/deb",
   "artifacts": [
     {
-      "file": "osa-proof-standalone-debug-v51.apk",
-      "bytes": 13380539,
-      "sha256": "88427a94046c9a72bcbd3bd8169f9358aa6fb299091040e582beb9b9637b0296",
+      "file": "osa-proof-standalone-debug-v52.apk",
+      "bytes": 12694308,
+      "sha256": "5772e3b62163fb97d29b1db8ff536427e286778185f354e1fcf8c1b4614a8ac9",
       "os": "android",
       "arch": "universal",
       "signing": "podpisany: C=US, O=Android, CN=Android Debug; cert SHA-256 6a3f0b49b3fa8522c33cb09927cfafb472b8cd804af501bbf59a6631a9a560f0"

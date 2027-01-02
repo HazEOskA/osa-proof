@@ -404,8 +404,20 @@ Gatekeeper/SmartScreen — instrukcje w `desktop/README.md`), Linux
 AppImage+deb x64. CI matrix: `.github/workflows/desktop.yml`.
 Assety binarne w repo jako `desktop/assets-bundle.json`
 (base64+SHA-256, snapshot GitHub jest UTF-8 only), odtwarzanie
-`node desktop/scripts/restore-assets.mjs`. Hub: 76 funkcji
-(56/9/2/9), desktop UNKNOWN do testu Win/Mac przez Osę.
+`node desktop/scripts/restore-assets.mjs`. Hub: 77 funkcji
+(57/9/2/9), desktop UNKNOWN do testu Win/Mac przez Osę.
+
+## v52 / 1.50 (02.01.2027) — naprawa hardcoded PASS w APK
+
+Punkt 3 niezależnego odbioru PR #103: Replay/maskotka bez dowodu =
+UNKNOWN, węzły grafu dowodów biorą status z prawdziwej weryfikacji
+receiptu (PASS/FAIL), brak weryfikacji = UNKNOWN. Zero
+`status: "PASS"` na sztywno w `server/src/actions.ts` i w bundlu APK.
+Bump 52/1.50, hub 77 (57/9/2/9), zero nowych funkcji.
+APK debug: 12694308 B, SHA-256
+`5772e3b62163fb97d29b1db8ff536427e286778185f354e1fcf8c1b4614a8ac9`,
+allowBackup=false, native-bridge w APK, instalacja jako aktualizacja
+v51 na Galaxy A56 (runtime UNKNOWN).
 
 ## v51 / 1.49 + Desktop 0.1.1 (01.01.2027) — Providers i dedup UX
 

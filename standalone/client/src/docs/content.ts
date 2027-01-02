@@ -35,9 +35,9 @@ export const DOCS_META = {
   source: "https://github.com/HazEOskA/osa-proof",
   repo: "HazEOskA/osa-proof",
   repoUrl: "https://github.com/HazEOskA/osa-proof",
-  version: "APK v51 / 1.49",
+  version: "APK v52 / 1.50",
   warning:
-    "To dokumentacja aplikacji mobilnej OSA Proof (APK v51 / 1.49), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
+    "To dokumentacja aplikacji mobilnej OSA Proof (APK v52 / 1.50), działa offline w apce. Nie jest dowodem gotowości produkcyjnej. Statusy WORKING, GATED, BLOCKED i UNKNOWN są częścią dokumentacji, nie marketingiem: WORKING = potwierdzone testami, GATED = za bramką, zgodą albo sekretem, BLOCKED = brak warunku, UNKNOWN = brak dowodu z urządzenia. CLAIM ≠ PROOF.",
 } as const;
 
 export interface DocsSearchHit {
@@ -82,10 +82,10 @@ OSA Proof to **warstwa dowodowa dla agentów AI** w telefonie. Agent może gada�
 ## Najważniejsze w skrócie
 
 - **Backend w środku APK** — SQLite/WASM + IndexedDB działają lokalnie w apce, „na klik”. Nie stawiasz osobnego serwera na własnych plecach.
-- **286 akcji** embedded (176/176 nazw przestrzeni) w stanie v51 / 1.49 (pakiet \`dev.osatechgpt.osaproof\`).
+- **286 akcji** embedded (176/176 nazw przestrzeni) w stanie v52 / 1.50 (pakiet \`dev.osatechgpt.osaproof\`).
 - **Trzy tryby główne**: 1 Agent, 2 Code Dev, 3 AI Czat — plus układy ekranu A/B/C/D i 11 motywów premium.
 - **Podpinki na klik**: GitHub, Google, MCP, Docker Sandbox i inne — agent pyta kartą Gate 0, zanim cokolwiek podepnie.
-- **Hub testowy z czerwonym światłem**: audyt 76 funkcji mówi wprost, co działa (56 WORKING), a co nie (9 GATED, 2 BLOCKED, 9 UNKNOWN).
+- **Hub testowy z czerwonym światłem**: audyt 77 funkcji mówi wprost, co działa (57 WORKING), a co nie (9 GATED, 2 BLOCKED, 9 UNKNOWN).
 
 > Ta dokumentacja opisuje aplikację mobilną i działa offline. Statusy przy sekcjach są uczciwe: GATED i BLOCKED nie udają WORKING, a UNKNOWN znaczy brak dowodu z urządzenia.
 
@@ -103,7 +103,7 @@ OSA Proof to **warstwa dowodowa dla agentów AI** w telefonie. Agent może gada�
     status: "WORKING",
     body: `## Instalacja
 
-1. Pobierz APK z folderu „Osa apk” na Dysku Google (najnowsza wersja: **v51 / 1.49**, ekran główny 1:1 z przestrzenią: brązowy motyw, maskotka Guardian, karty 2×2, tip Gate 0, dock bez podpisów).
+1. Pobierz APK z folderu „Osa apk” na Dysku Google (najnowsza wersja: **v52 / 1.50**, ekran główny 1:1 z przestrzenią: brązowy motyw, maskotka Guardian, karty 2×2, tip Gate 0, dock bez podpisów).
 2. Zainstaluj jako **aktualizację poprzedniej wersji, bez odinstalowania** — dane, konfiguracja, dock i łańcuch receiptów zostają na miejscu. Migracje bazy dokładają tabele, nie kasują stanu.
 3. Po pierwszym uruchomieniu apka działa lokalnie: backend jest w środku APK, więc Proof, receipti i większość modułów nie potrzebują sieci ani osobnego serwera.
 
@@ -551,17 +551,17 @@ NeurOSA to **wspólna pamięć agentów** ekosystemu OSA, dostępna przez MCP: r
     group: "Status",
     title: "Reference: 286 akcji i statusy",
     status: "REFERENCE",
-    body: `## Liczby stanu v51 / 1.49
+    body: `## Liczby stanu v52 / 1.50
 
 | Pozycja | Wartość |
 |---|---|
-| Wersja APK | v51 / 1.49 (versionCode 51) |
+| Wersja APK | v52 / 1.50 (versionCode 52) |
 | Pakiet | \`dev.osatechgpt.osaproof\` |
 | Akcje embedded | 286 (176/176 nazw przestrzeni) |
 | Skill Engine | S01–S25 komplet |
 | Widgety | 10 + szablon Dolina Krzemowa |
 | Motywy / układy | 11 motywów, układy A/B/C/D, tryby 1/2/3 |
-| Audyt hubu | 76 funkcji: 56 WORKING / 9 GATED / 2 BLOCKED / 9 UNKNOWN |
+| Audyt hubu | 77 funkcji: 57 WORKING / 9 GATED / 2 BLOCKED / 9 UNKNOWN |
 | Suite'y testowe | tester-env v39: wszystkie suite'y + smoke + probe bundla (raport JSON+MD) |
 
 ## Słownik statusów

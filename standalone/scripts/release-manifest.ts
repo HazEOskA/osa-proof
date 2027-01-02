@@ -61,7 +61,7 @@ const artifacts = files.map((path) => {
 const manifest = {
   format: "osa-proof-release-manifest",
   version: 1,
-  release: "Release 01 RC (APK v51 / 1.49, Desktop 0.1.1)",
+  release: "Release 01 RC (APK v52 / 1.50, Desktop 0.1.1)",
   generatedAt: new Date().toISOString(),
   sourceCommit,
   applicationId: "dev.osatechgpt.osaproof",
