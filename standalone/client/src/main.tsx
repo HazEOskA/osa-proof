@@ -4,7 +4,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App as CapacitorApp } from "@capacitor/app";
 import { App } from "./App";
-import { hydrateDurableConfig } from "./durable-config";
+import { getSecureStoreStatus, hydrateDurableConfig } from "./durable-config";
 import { PairWizard, stashPendingPairingLink, takePendingPairingLink } from "./PairWizard";
 import "./theme.css";
 import "./desktop.css";
@@ -68,6 +68,37 @@ function PairDeepLinkOverlay() {
   );
 }
 
+
+// Błąd bezpiecznego magazynu musi być widoczny. Błąd ze startu powstaje
+// przed renderem (czytamy status), późniejsze przychodzą zdarzeniem.
+function SecureStoreAlert() {
+  const [detail, setDetail] = useState("");
+  useEffect(() => {
+    const onError = (e: Event) => setDetail(String((e as CustomEvent).detail));
+    window.addEventListener("osa-secure-store-error", onError);
+    const status = getSecureStoreStatus();
+    if (status.mode === "unavailable") setDetail(status.detail);
+    return () => window.removeEventListener("osa-secure-store-error", onError);
+  }, []);
+  if (!detail) return null;
+  return (
+    <div role="alert" data-testid="secure-store-alert" style={{
+      position: "fixed", left: 12, right: 12, top: "calc(env(safe-area-inset-top, 0px) + 12px)",
+      zIndex: 150, maxWidth: 640, maxHeight: "50vh", overflowY: "auto", margin: "0 auto",
+      padding: "14px 18px", borderRadius: 18, background: "#261616", color: "#f3e9e2",
+      border: "1px solid #e05a3a", fontFamily: "system-ui, sans-serif", fontSize: 14,
+    }}>
+      <strong>Bezpieczny magazyn sekretów: błąd</strong>
+      <p style={{ margin: "6px 0 10px", lineHeight: 1.45, wordBreak: "break-word" }}>{detail}</p>
+      <button type="button" onClick={() => setDetail("")} style={{
+        padding: "8px 18px", borderRadius: 999, fontWeight: 800,
+        background: "transparent", color: "inherit", border: "1px solid #e05a3a",
+      }}>
+        Zamknij
+      </button>
+    </div>
+  );
+}
 
 // BRAMKA BAZY: STOP odzyskiwania = pełnoekranowy komunikat PL,
 // eksport ratunkowy i świeży start wyłącznie za bramką (fraza).
@@ -162,6 +193,7 @@ function Root() {
       <App />
       <PairDeepLinkOverlay />
       <RecoveryStopOverlay />
+      <SecureStoreAlert />
     </>
   );
 }

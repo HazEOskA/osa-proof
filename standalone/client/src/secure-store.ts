@@ -51,6 +51,8 @@ export interface MigrationResult {
   migrated: number;
   plaintextRemoved: number;
   mode: "secure" | "memory-only";
+  /** Błędy odczytu magazynu per klucz. Caller MUSI je pokazać. */
+  errors?: string[];
 }
 
 /**
@@ -69,10 +71,20 @@ export async function migratePlaintextSecrets(deps: MigrationDeps): Promise<Migr
     throw new SecureStoreUnavailableError(deps.secure?.kind ?? "brak adaptera");
   }
 
+  const errors: string[] = [];
   for (const key of deps.keys) {
     const plain = await deps.readPlain(key).catch(() => null);
     if (secureOk && deps.secure) {
-      const stored = await deps.secure.get(key).catch(() => null);
+      let stored: string | null;
+      try {
+        stored = await deps.secure.get(key);
+      } catch (e) {
+        // Błąd odczytu to NIE brak sekretu: nic nie zapisuj ani nie
+        // kasuj, wartość z plaintext (jeśli jest) tylko do pamięci.
+        errors.push(`${key}: ${e instanceof Error ? e.message : String(e)}`);
+        if (plain !== null) values[key] = plain;
+        continue;
+      }
       if (stored !== null && stored !== undefined) {
         values[key] = stored;
         if (plain !== null) {
@@ -104,5 +116,9 @@ export async function migratePlaintextSecrets(deps: MigrationDeps): Promise<Migr
     }
   }
 
-  return { values, migrated, plaintextRemoved, mode: secureOk ? "secure" : "memory-only" };
+  return {
+    values, migrated, plaintextRemoved,
+    mode: secureOk ? "secure" : "memory-only",
+    ...(errors.length ? { errors } : {}),
+  };
 }

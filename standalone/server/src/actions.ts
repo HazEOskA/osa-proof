@@ -5450,10 +5450,11 @@ function payloadField(obj: Record<string, unknown> | null, keys: string[]): stri
 }
 
 function statusFromText(raw: string): MissionStep["status"] {
-  const t = raw.toUpperCase();
+  const t = raw.trim().toUpperCase();
   if (/\b(FAIL|FAILED|ERROR|DENIED|REJECTED)\b/.test(t)) return "FAIL";
   if (/\b(BLOCKED|GATED|STOP)\b/.test(t)) return "BLOCKED";
-  if (/\b(PASS|OK|WORKING|SUCCESS|DONE|ZAPAMIĘTANO|ANCHORED|SEALED)\b/.test(t)) return "PASS";
+  // Tylko na początku („NOT OK” to nie PASS); samo zapieczętowanie też nie.
+  if (/^(PASS|OK|WORKING|SUCCESS|DONE|ZAPAMIĘTANO|ANCHORED)(?![\p{L}\p{N}_])/u.test(t)) return "PASS";
   return "UNKNOWN";
 }
 
@@ -5462,7 +5463,9 @@ async function buildMissionReplay(ctx: Ctx) {
   const [receiptRows, verifs, msgs, convs, deliveries, notifs, tasks, mascotRows] =
     await Promise.all([
       allReceipts(ctx),
-      db.select().from(schema.verifications).orderBy(asc(schema.verifications.id)).limit(200),
+      // Najnowsze 200 (potem chronologicznie): status z ostatniej weryfikacji.
+      db.select().from(schema.verifications).orderBy(desc(schema.verifications.id)).limit(200)
+        .then((rows: any[]) => rows.reverse()),
       db.select().from(schema.messages).orderBy(asc(schema.messages.id)).limit(400),
       db.select().from(schema.conversations),
       db
@@ -5513,8 +5516,17 @@ async function buildMissionReplay(ctx: Ctx) {
     }
   }
 
+  // Dowód = ostatnia weryfikacja TEGO hasha (po imporcie id się powtarzają).
+  const latestVerif = new Map<number, (typeof verifs)[number]>();
+  for (const v of verifs) if (v.receiptId) latestVerif.set(v.receiptId, v);
+  const verifiedResult = (r: { id: number; receiptHash: string }) => {
+    const v = latestVerif.get(r.id);
+    return v && v.receiptHash === r.receiptHash ? v.result : undefined;
+  };
+
   for (const r of receiptRows) {
     const at = r.createdAt.toISOString();
+    const proof = verifiedResult(r);
     let payloadObj: Record<string, unknown> | null = null;
     try {
       const parsed = JSON.parse(r.payload) as unknown;
@@ -5532,6 +5544,7 @@ async function buildMissionReplay(ctx: Ctx) {
           ? (raw as Record<string, unknown>)
           : null;
       const tool = payloadField(s, ["tool", "name", "command", "cmd", "action"]) || "krok misji";
+      const claimed = statusFromText(payloadField(s, ["status", "result", "verdict"]));
       const isCommand = Boolean(payloadField(s, ["command", "cmd"])) || /command|shell|ssh/i.test(tool);
       steps.push({
         id: `receipt-${r.id}-step-${i}`,
@@ -5543,7 +5556,8 @@ async function buildMissionReplay(ctx: Ctx) {
         input: clip(payloadField(s, ["input", "args", "arguments", "command", "cmd", "query"])),
         output: clip(payloadField(s, ["output", "result", "detail", "evidence", "summary"])),
         hash: payloadField(s, ["hash", "output_hash", "evidence_hash"]) || r.payloadHash,
-        status: statusFromText(payloadField(s, ["status", "result", "verdict"])),
+        // Deklaracja z payloadu: PASS dopiero po weryfikacji receiptu.
+        status: proof === "fail" ? "FAIL" : claimed === "PASS" && !proof ? "UNKNOWN" : claimed,
         receiptId: r.id,
         durationMs: null,
       });
@@ -5551,6 +5565,7 @@ async function buildMissionReplay(ctx: Ctx) {
     const toolName =
       payloadField(payloadObj, ["tool", "command", "cmd", "action", "source", "kind"]) ||
       "proof-core · seal";
+    const claimedSeal = statusFromText(payloadField(payloadObj, ["status", "verdict", "result"]));
     steps.push({
       id: `receipt-${r.id}`,
       at,
@@ -5564,9 +5579,11 @@ async function buildMissionReplay(ctx: Ctx) {
           r.payload,
       ),
       hash: r.receiptHash,
-      status: statusFromText(
-        payloadField(payloadObj, ["status", "verdict", "result"]) || "SEALED",
-      ),
+      status:
+        proof === "fail" ? "FAIL"
+        : claimedSeal === "FAIL" || claimedSeal === "BLOCKED" ? claimedSeal
+        : proof === "pass" ? "PASS"
+        : "UNKNOWN",
       receiptId: r.id,
       durationMs: null,
     });
@@ -5660,7 +5677,8 @@ async function buildMissionReplay(ctx: Ctx) {
       input: t.repo,
       output: `status kolejki: ${t.status} (wykonawca niepodpięty, status zmienia człowiek)`,
       hash: "",
-      status: t.status === "done" ? "PASS" : t.status === "blocked" ? "BLOCKED" : "UNKNOWN",
+      // „done” ustawia człowiek bez dowodu — to nie PASS.
+      status: t.status === "blocked" ? "BLOCKED" : "UNKNOWN",
       receiptId: null,
       durationMs: null,
     });
@@ -5725,15 +5743,13 @@ async function buildMissionReplay(ctx: Ctx) {
   // Graf dowodów: ostatnie receipty, kolumny task → evidence → receipt →
   // anchor/weryfikacja + ogniwa prev_hash.
   const graphReceipts = receiptRows.slice(-24);
-  const latestVerif = new Map<number, (typeof verifs)[number]>();
-  for (const v of verifs) if (v.receiptId) latestVerif.set(v.receiptId, v);
   const nodes: z.infer<typeof missionNodeOut>[] = [];
   const edges: { from: string; to: string; label: string }[] = [];
   for (const r of graphReceipts) {
     const at = r.createdAt.toISOString();
     // PASS tylko z prawdziwej weryfikacji tego receiptu; brak = UNKNOWN.
-    const graphVerif = latestVerif.get(r.id);
-    const graphStatus = graphVerif ? (graphVerif.result === "pass" ? "PASS" : "FAIL") : "UNKNOWN";
+    const proof = verifiedResult(r);
+    const graphStatus = proof ? (proof === "pass" ? "PASS" : "FAIL") : "UNKNOWN";
     nodes.push(
       {
         id: `task-${r.id}`,
@@ -5792,7 +5808,7 @@ async function buildMissionReplay(ctx: Ctx) {
       edges.push({ from: `receipt-${r.id}`, to: `anchor-${r.id}`, label: "merkle anchor" });
     }
     const v = latestVerif.get(r.id);
-    if (v) {
+    if (v && proof) {
       nodes.push({
         id: `verify-${r.id}`,
         kind: "verify",

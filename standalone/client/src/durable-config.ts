@@ -195,6 +195,7 @@ export async function hydrateDurableConfig(): Promise<{ restored: number; migrat
       ? { mode: "secure", detail: adapter?.kind ?? "secure" }
       : { mode: "memory-only", detail: "web/dev: brak magazynu platformowego, sekrety tylko w pamięci sesji (GATED)" };
     if (result.mode !== "secure") console.warn(`[OSA secure-store] ${secureStatus.detail}`);
+    if (result.errors?.length) reportSecureError(new Error(result.errors[0]));
   } catch (err) {
     reportSecureError(err);
     // Fail-closed, ale bez utraty: stare kopie plaintext zostają na
