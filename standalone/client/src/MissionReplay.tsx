@@ -155,6 +155,9 @@ export function MissionReplayScreen({
     return all.filter((s) => s.status === filter);
   }, [data, filter]);
 
+  const tally = (status: Step["status"]) => steps.filter((s) => s.status === status).length;
+  const allPass = steps.length > 0 && tally("PASS") === steps.length;
+
   const shown = cursor === null ? steps.length : Math.min(cursor, steps.length);
   const current = shown > 0 ? steps[shown - 1] : undefined;
   const firstAt = steps[0] ? new Date(steps[0].at).getTime() : 0;
@@ -380,11 +383,15 @@ export function MissionReplayScreen({
                 onClick={() => setGroupOpen(!groupOpen)}
                 className="mt-4 flex w-full items-center gap-2.5 rounded-full px-4 py-3 text-left"
                 style={{
-                  background: "color-mix(in srgb, var(--working) 18%, var(--surface))",
-                  border: "1px solid color-mix(in srgb, var(--working) 55%, var(--border))",
+                  background: `color-mix(in srgb, var(${allPass ? "--working" : "--dim"}) 18%, var(--surface))`,
+                  border: `1px solid color-mix(in srgb, var(${allPass ? "--working" : "--dim"}) 55%, var(--border))`,
                 }}
               >
-                <CheckCircle2 size={22} style={{ color: "var(--working)" }} />
+                {allPass ? (
+                  <CheckCircle2 size={22} style={{ color: "var(--working)" }} />
+                ) : (
+                  <ListTree size={22} style={{ color: "var(--dim)" }} />
+                )}
                 <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold">
                   Ran {data.commands} commands i made {data.toolCalls} tool calls
                 </span>
@@ -481,7 +488,7 @@ export function MissionReplayScreen({
               >
                 {playing ? (
                   <CirclePause size={24} style={{ color: "var(--soon)" }} />
-                ) : shown >= steps.length ? (
+                ) : shown >= steps.length && allPass ? (
                   <CheckCircle2 size={24} style={{ color: "var(--working)" }} />
                 ) : (
                   <CircleAlert size={24} style={{ color: "var(--dim)" }} />
@@ -490,7 +497,9 @@ export function MissionReplayScreen({
                   {playing
                     ? `Odtwarzam… ${current?.title ?? ""}`
                     : shown >= steps.length
-                      ? "Replay zakończony — wszystkie kroki z dowodem"
+                      ? allPass
+                        ? "Replay zakończony — wszystkie kroki PASS"
+                        : `Koniec: ${tally("PASS")} PASS · ${tally("FAIL")} FAIL · ${tally("BLOCKED")} BLOCKED · ${tally("UNKNOWN")} UNKNOWN`
                       : `Pauza na kroku ${shown}/${steps.length}`}
                 </span>
                 <span className="mono font-bold text-[var(--dim)]">{fmtClock(elapsed)}</span>

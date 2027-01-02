@@ -263,11 +263,17 @@ const slotCache: Record<StoreName, Record<SlotName, ClassifiedCopy | null>> = {
 };
 
 async function quarantineCopy(copy: PersistCopy, why: string): Promise<string> {
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const hash = await sha256Hex(copy.bytes);
-  const key = `quarantine:${stamp}:${copy.source}`;
+  // Klucz z treści (bajty + meta), nie z czasu: restart z tą samą
+  // uszkodzoną kopią nie dokłada kolejnej pełnej kopii do IDB.
+  const identity = await sha256Hex(new TextEncoder().encode(`${hash}\n${copy.metaRaw ?? ""}`));
+  const key = `quarantine:${copy.source}:${identity}`;
+  if ((await idbGet("kv", key)) !== undefined) {
+    if (!recoveryState.quarantined.includes(key)) recoveryState.quarantined.push(key);
+    return key;
+  }
   const record = JSON.stringify({
-    why, source: copy.source, metaRaw: copy.metaRaw ?? null,
+    at: new Date().toISOString(), why, source: copy.source, metaRaw: copy.metaRaw ?? null,
     bytes: copy.bytes.length, sha256: hash, b64: bytesToBase64(copy.bytes),
   });
   // Kwarantanna w IDB (duże bajty); Preferences tylko mały ślad meta,

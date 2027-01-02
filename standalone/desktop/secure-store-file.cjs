@@ -26,15 +26,27 @@ function validateSecureData(data, filePath) {
   return data;
 }
 
+const sha256File = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+
 function quarantineSecureFile(filePath) {
+  // Jedna kopia na unikalne bajty: kolejne odczyty i restarty wskazują
+  // istniejącą kwarantannę zamiast mnożyć pliki.
+  const dir = path.dirname(filePath);
+  const prefix = `${path.basename(filePath)}.corrupt-`;
+  const original = sha256File(filePath);
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.startsWith(prefix)) continue;
+    const existing = path.join(dir, name);
+    try {
+      if (sha256File(existing) === original) return existing;
+    } catch { /* nieczytelna stara kopia: zrób nową */ }
+  }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const quarantinePath = `${filePath}.corrupt-${stamp}`;
   // Kopia bajtów 1:1; oryginał zostaje nietknięty. COPYFILE_EXCL: nigdy
   // nie nadpisuj wcześniejszej kwarantanny.
   fs.copyFileSync(filePath, quarantinePath, fs.constants.COPYFILE_EXCL);
-  const before = crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
-  const after = crypto.createHash("sha256").update(fs.readFileSync(quarantinePath)).digest("hex");
-  if (before !== after) {
+  if (sha256File(quarantinePath) !== original) {
     throw new Error(`secure-store: kwarantanna ${quarantinePath} nie zgadza się z oryginałem (sha256)`);
   }
   return quarantinePath;

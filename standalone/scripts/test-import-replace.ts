@@ -20,7 +20,7 @@ async function call(a:string,args:any={}){const d=(Actions as any)[a];const r=aw
 function assert(c:any,m:string){if(!c)throw new Error(m);}
 await call("createReceipt",{title:"seed startowy",intent:"lokalny start APK",payloadText:JSON.stringify({seed:true}),gateApproved:true,agentName:"OSA"});
 let s=await call("getState"); assert(s.receipts.length===1,"seed=1 got "+s.receipts.length);
-const json=readFileSync(join(import.meta.dir,"..","..","osa-proof-import-apk-2026-12-22.json"),"utf8");
+const json=readFileSync(join(import.meta.dir,"fixtures","import-26-receipts.synthetic.json"),"utf8");
 const noGate=await call("importState",{json,gateApproved:true});
 console.log("bez replace gate:",noGate.ok,noGate.conflict,noGate.localReceipts,noGate.importedReceipts);
 assert(!noGate.ok&&noGate.conflict===true,"konflikt bez gate");

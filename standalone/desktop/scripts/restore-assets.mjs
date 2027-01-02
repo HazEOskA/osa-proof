@@ -2,7 +2,7 @@
 // oraz ikonę desktop z desktop/assets-bundle.json (base64 + SHA-256).
 // Powód: snapshot do GitHuba jest UTF-8 only, więc binarki nie mogą
 // jechać wprost w PR — bundle jest tekstowy i weryfikowalny hashem.
-// Użycie: node desktop/scripts/restore-assets.mjs [--check]
+// Użycie: node desktop/scripts/restore-assets.mjs [--check] [--bundle <plik>]
 //   --check: tylko weryfikacja, exit 1 gdy czegoś brak / hash zły.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,7 +11,14 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const checkOnly = process.argv.includes("--check");
-const bundle = JSON.parse(readFileSync(join(ROOT, "desktop", "assets-bundle.json"), "utf8"));
+// --bundle <ścieżka względem standalone/> wybiera inny bundle (np. ikony Androida).
+const flag = process.argv.indexOf("--bundle");
+const bundlePath = flag === -1 ? "desktop/assets-bundle.json" : process.argv[flag + 1];
+if (!bundlePath) {
+  console.error("FAIL --bundle wymaga ścieżki");
+  process.exit(1);
+}
+const bundle = JSON.parse(readFileSync(join(ROOT, bundlePath), "utf8"));
 
 let restored = 0;
 let ok = 0;
